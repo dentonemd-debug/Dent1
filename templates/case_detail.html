@@ -195,7 +195,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field"><label>Tip lucrare</label><select name="work_type_id" data-price-src><option value="">—</option>
           {% for cat, items in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
-          {% for w in items %}<option value="{{ w.id }}" data-price="{{ w.price }}" data-cad="{{ w.price_cad if w.price_cad is not none else '' }}" data-cur="{{ w.currency }}" {{ 'selected' if w.id == c.work_type_id }}>{{ w.name }}</option>{% endfor %}
+          {% for w in items %}{% set e = prices.get(w.id) or {'price': w.price, 'price_cad': w.price_cad} %}<option value="{{ w.id }}" data-price="{{ e.price }}" data-cad="{{ e.price_cad if e.price_cad is not none else '' }}" data-cur="{{ w.currency }}" {{ 'selected' if w.id == c.work_type_id }}>{{ w.name }}</option>{% endfor %}
           </optgroup>{% endfor %}</select></div>
         <div class="row">
           <div class="field"><label>Variantă</label><select name="variant" data-variant-sel>
@@ -207,6 +207,7 @@
           <div class="field"><label>Cantitate</label><input type="number" min="1" name="quantity" value="{{ c.quantity }}" data-qty></div>
           <div class="field"><label>Total</label><input name="price_total" value="{{ '%.2f'|format(c.price_total) }}" data-total></div>
         </div>
+        <p class="muted small" style="margin:0 0 10px">La schimbarea lucrării se propun prețurile clientului · <a href="{{ url_for('admin_client_prices', user_id=c.doctor_id) }}">prețurile acestui client</a></p>
         <button class="btn">Salvează prețul</button>
       </form>
     </div>

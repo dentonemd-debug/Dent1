@@ -116,6 +116,16 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Prețuri personalizate pe client (doctor/clinică). Lipsa unui rând = prețul din lista generală.
+CREATE TABLE IF NOT EXISTS client_prices (
+  doctor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  work_type_id INTEGER NOT NULL REFERENCES work_types(id) ON DELETE CASCADE,
+  price REAL,
+  price_cad REAL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (doctor_id, work_type_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_cases_doctor ON cases(doctor_id);
 CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
 CREATE INDEX IF NOT EXISTS idx_files_case ON files(case_id);

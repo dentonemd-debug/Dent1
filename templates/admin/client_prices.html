@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Prețuri · {{ doc.name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <p class="muted small" style="margin:0"><a href="{{ url_for('admin_users') }}">← Utilizatori</a></p>
+    <h1>Prețuri personalizate</h1>
+    <p class="muted" style="margin:0">{{ doc.name }}{% if doc.clinic %} · {{ doc.clinic }}{% endif %}.
+      Lasă o căsuță goală ca să se folosească prețul general (cu reducerea de mai jos, dacă există).</p>
+  </div>
+</div>
+
+<form method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card" style="margin-bottom:16px">
+    <div class="row">
+      <div class="field" style="flex:0 0 220px;margin:0"><label>Reducere generală (%)</label>
+        <input name="discount" value="{{ '%g'|format(doc.discount or 0) if doc.discount else '' }}" inputmode="decimal" placeholder="0"></div>
+      <p class="muted small" style="flex:3;margin:0">Se aplică la toate lucrările care nu au preț personalizat. Prețurile noi contează doar pentru cazurile create de acum înainte; cazurile existente își păstrează prețul.</p>
+      <div class="field shrink" style="margin:0"><button class="btn primary">Salvează prețurile</button></div>
+    </div>
+  </div>
+
+  {% for cat, items in groups.items() %}
+  <div class="card table-card" style="margin-bottom:16px">
+    <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }}</h2></div>
+    <table>
+      <thead><tr><th>Lucrare</th><th class="right">Preț general STL / unic</th><th style="width:150px">Preț client</th>
+        <th class="right">Preț general CAD</th><th style="width:150px">Preț client CAD</th><th class="right">Se aplică</th></tr></thead>
+      <tbody>
+      {% for w in items %}{% set c = custom.get(w.id) %}{% set e = effective[w.id] %}
+        <tr style="{{ 'opacity:.55' if not w.active }}">
+          <td>{{ w.name }} <span class="muted small">/ {{ w.unit }}</span></td>
+          <td class="right nowrap muted">{{ w.price|money(w.currency) }}</td>
+          <td><input name="p{{ w.id }}" value="{{ '%.2f'|format(c.price) if c and c.price is not none else '' }}" inputmode="decimal" placeholder="—"></td>
+          <td class="right nowrap muted">{{ w.price_cad|money(w.currency) if w.price_cad is not none else '—' }}</td>
+          <td>{% if w.price_cad is not none %}<input name="c{{ w.id }}" value="{{ '%.2f'|format(c.price_cad) if c and c.price_cad is not none else '' }}" inputmode="decimal" placeholder="—">{% endif %}</td>
+          <td class="right nowrap">
+            <b>{{ e.price|money(w.currency) }}</b>{% if e.price_cad is not none %} / <b>{{ e.price_cad|money(w.currency) }}</b>{% endif %}
+            {% if e.custom %}<span class="badge k-design">personalizat</span>{% elif e.discounted %}<span class="badge st-aprobare">−{{ '%g'|format(doc.discount) }}%</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+  <button class="btn primary">Salvează prețurile</button>
+</form>
+{% endblock %}

@@ -30,6 +30,7 @@
         <td class="right">{{ u.n_cases if u.role == 'doctor' else '' }}</td>
         <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
         <td class="right nowrap">
+          {% if u.role == 'doctor' %}<a class="btn sm" href="{{ url_for('admin_client_prices', user_id=u.id) }}">Prețuri{% if u.n_prices or u.discount %} ★{% endif %}</a>{% endif %}
           <details style="display:inline-block;text-align:left">
             <summary class="btn sm">Gestionează</summary>
             <div class="card" style="position:absolute;right:40px;z-index:5;width:320px;margin-top:6px;box-shadow:0 10px 30px rgba(0,0,0,.12)">

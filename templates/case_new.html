@@ -22,7 +22,7 @@
         <div class="field" style="flex:2"><label>Tip lucrare</label>
           <select name="work_type_id" data-wt><option value="">— alege —</option>
             {% for cat, items in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
-            {% for w in items %}<option value="{{ w.id }}" data-cad="{{ 1 if w.price_cad is not none else 0 }}" {{ 'selected' if form.get('work_type_id')|string == w.id|string }}>{{ w.name }} — {% if w.price_cad is not none %}STL {{ w.price|money(w.currency) }} / CAD {{ w.price_cad|money(w.currency) }}{% else %}{{ w.price|money(w.currency) }}{% endif %}</option>{% endfor %}
+            {% for w in items %}{% set e = prices.get(w.id) or {'price': w.price, 'price_cad': w.price_cad} %}<option value="{{ w.id }}" data-cad="{{ 1 if w.price_cad is not none else 0 }}" {{ 'selected' if form.get('work_type_id')|string == w.id|string }}>{{ w.name }} — {% if e.price_cad is not none %}STL {{ e.price|money(w.currency) }} / CAD {{ e.price_cad|money(w.currency) }}{% else %}{{ e.price|money(w.currency) }}{% endif %}</option>{% endfor %}
             </optgroup>{% endfor %}
           </select></div>
         <div class="field"><label>Cantitate</label><input type="number" name="quantity" min="1" value="{{ form.get('quantity', 1) }}"></div>

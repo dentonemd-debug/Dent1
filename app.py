@@ -123,6 +123,7 @@ def init_db():
 
 
 MIGRATIONS = {
+    "users": [("discount", "REAL NOT NULL DEFAULT 0")],
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''")],
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
@@ -305,11 +306,39 @@ def fmt_moneys(d):
     return " · ".join(parts) or fmt_money(0)
 
 
-def unit_price(wt, variant):
-    """Prețul pe unitate și varianta efectivă (STL = doar producție, CAD = design + producție)."""
-    if variant == "stl" or wt["price_cad"] is None:
-        return wt["price"], variant
-    return wt["price_cad"], "cad"
+def client_prices(doctor_id):
+    """Prețurile unui client pentru fiecare lucrare: {work_type_id: {"price", "price_cad", "custom"}}.
+
+    Ordinea: prețul personalizat al clientului → reducerea generală a clientului (%) → lista generală.
+    Un preț CAD personalizat contează doar dacă lucrarea are variantă CAD în lista generală.
+    """
+    disc = 0.0
+    if doctor_id:
+        u = q("SELECT discount FROM users WHERE id=?", (doctor_id,), one=True)
+        disc = (u["discount"] or 0) if u else 0
+    custom = {r["work_type_id"]: r for r in q("SELECT * FROM client_prices WHERE doctor_id=?", (doctor_id or 0,))}
+    k = 1 - disc / 100
+    out = {}
+    for w in q("SELECT id, price, price_cad FROM work_types"):
+        c = custom.get(w["id"])
+        p = c["price"] if c and c["price"] is not None else round(w["price"] * k, 2)
+        pc = None
+        if w["price_cad"] is not None:
+            pc = c["price_cad"] if c and c["price_cad"] is not None else round(w["price_cad"] * k, 2)
+        out[w["id"]] = {"price": p, "price_cad": pc,
+                        "custom": bool(c and (c["price"] is not None or c["price_cad"] is not None)),
+                        "discounted": bool(disc) and not (c and c["price"] is not None)}
+    return out
+
+
+def unit_price(wt, variant, doctor_id=None):
+    """Prețul pe unitate pentru client și varianta efectivă (STL = doar producție, CAD = design + producție)."""
+    p = client_prices(doctor_id).get(wt["id"]) if doctor_id else None
+    price = p["price"] if p else wt["price"]
+    price_cad = p["price_cad"] if p else wt["price_cad"]
+    if variant == "stl" or price_cad is None:
+        return price, variant
+    return price_cad, "cad"
 
 
 @app.template_filter("phones")
@@ -460,23 +489,25 @@ def case_new():
     work_types = q("""SELECT * FROM work_types WHERE active=1
                       ORDER BY category = 'Colaborare laboratoare' DESC, category, id""")
     doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 ORDER BY name") if g.user["role"] == "admin" else []
+    # Doctorul vede prețurile lui; administratorul vede lista generală (prețul clientului se aplică la salvare)
+    prices = client_prices(g.user["id"]) if g.user["role"] == "doctor" else {}
     if request.method == "POST":
         f = request.form
         doctor_id = int(f.get("doctor_id") or 0) if g.user["role"] == "admin" else g.user["id"]
         if g.user["role"] == "admin" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True):
             flash("Alege doctorul.", "error")
-            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f)
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
         patient = f.get("patient_code", "").strip()
         if not patient:
             flash("Codul pacientului este obligatoriu.", "error")
-            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f)
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
         wt_id = int(f.get("work_type_id") or 0) or None
         qty = max(1, int(f.get("quantity") or 1))
         wt = q("SELECT * FROM work_types WHERE id=?", (wt_id,), one=True) if wt_id else None
         variant = "stl" if f.get("variant") == "stl" else "cad"
         price, currency = 0, "MDL"
         if wt:
-            unit, variant = unit_price(wt, variant)
+            unit, variant = unit_price(wt, variant, doctor_id)
             price, currency = unit * qty, wt["currency"]
         code = next_case_code()
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
@@ -489,7 +520,7 @@ def case_new():
             log_event(case_id, f"Încărcate {saved} fișiere")
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
-    return render_template("case_new.html", work_types=work_types, doctors=doctors, form={})
+    return render_template("case_new.html", work_types=work_types, doctors=doctors, form={}, prices=prices)
 
 
 @app.route("/cazuri/<int:case_id>")
@@ -509,9 +540,10 @@ def case_detail(case_id):
     models = [f for f in files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
     images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
     dicoms = [f for f in files if is_dicom_file(f)]
+    prices = client_prices(c["doctor_id"]) if g.user["role"] == "admin" else {}
     return render_template("case_detail.html", c=c, files=files, comments=comments, events=events,
                            techs=techs, stock=stock, models=models, images=images, dicoms=dicoms,
-                           work_types=work_types)
+                           work_types=work_types, prices=prices)
 
 
 def is_dicom_file(f):
@@ -792,7 +824,8 @@ def admin_users():
                 generate_password_hash(pw)))
             flash(f"Cont creat pentru {email}. Trimite-i parola pe un canal sigur.", "ok")
         return redirect(url_for("admin_users"))
-    users = q("""SELECT u.*, (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases
+    users = q("""SELECT u.*, (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases,
+                        (SELECT COUNT(*) FROM client_prices p WHERE p.doctor_id=u.id) AS n_prices
                  FROM users u ORDER BY u.role, u.name""")
     return render_template("admin/users.html", users=users, prefill=request.args)
 
@@ -824,6 +857,60 @@ def admin_user_update(user_id):
             f.get("phone", "").strip(), user_id))
         flash("Datele au fost salvate.", "ok")
     return redirect(url_for("admin_users"))
+
+
+def _num_or_none(v):
+    """„” → None; număr valid ≥ 0 → float; altfel ValueError."""
+    v = (v or "").replace(",", ".").replace(" ", "").strip()
+    if not v:
+        return None
+    x = float(v)
+    if x < 0:
+        raise ValueError(v)
+    return x
+
+
+@app.route("/admin/utilizatori/<int:user_id>/preturi", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_client_prices(user_id):
+    doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (user_id,), one=True)
+    if not doc:
+        abort(404)
+    items = q("""SELECT * FROM work_types ORDER BY category = 'Colaborare laboratoare' DESC, category,
+                 active DESC, id""")
+    if request.method == "POST":
+        f = request.form
+        try:
+            disc = _num_or_none(f.get("discount")) or 0
+            if disc >= 100:
+                raise ValueError
+            rows = []
+            for w in items:
+                p = _num_or_none(f.get(f"p{w['id']}"))
+                pc = _num_or_none(f.get(f"c{w['id']}")) if w["price_cad"] is not None else None
+                rows.append((w["id"], p, pc))
+        except ValueError:
+            flash("Verifică valorile: prețurile trebuie să fie numere pozitive, iar reducerea sub 100%.", "error")
+            return redirect(url_for("admin_client_prices", user_id=user_id))
+        db = get_db()
+        db.execute("UPDATE users SET discount=? WHERE id=?", (disc, user_id))
+        db.execute("DELETE FROM client_prices WHERE doctor_id=?", (user_id,))
+        n = 0
+        for wid, p, pc in rows:
+            if p is not None or pc is not None:
+                db.execute("INSERT INTO client_prices (doctor_id, work_type_id, price, price_cad) VALUES (?,?,?,?)",
+                           (user_id, wid, p, pc))
+                n += 1
+        db.commit()
+        flash(f"Prețurile pentru {doc['name']} au fost salvate ({n} personalizate"
+              f"{f', reducere generală {disc:g}%' if disc else ''}). Se aplică la cazurile noi.", "ok")
+        return redirect(url_for("admin_client_prices", user_id=user_id))
+    custom = {r["work_type_id"]: r for r in q("SELECT * FROM client_prices WHERE doctor_id=?", (user_id,))}
+    groups = {}
+    for w in items:
+        groups.setdefault(w["category"] or "Fără categorie", []).append(w)
+    return render_template("admin/client_prices.html", doc=doc, groups=groups, custom=custom,
+                           effective=client_prices(user_id))
 
 
 @app.route("/admin/preturi", methods=["GET", "POST"])
