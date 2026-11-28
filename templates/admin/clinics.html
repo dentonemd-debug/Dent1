@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+{% block title %}Clinici{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Clinici stomatologice</h1><p class="muted" style="margin:0">{{ total }} clinici găsite · baza de potențiali clienți ai laboratorului</p></div>
+  <div class="row" style="flex:0 0 auto">
+    <a class="btn" href="{{ url_for('admin_export', what='clinici') }}">⬇ Export</a>
+    <details style="position:relative">
+      <summary class="btn primary">Importă Excel</summary>
+      <div class="card" style="position:absolute;right:0;z-index:5;width:360px;margin-top:6px;box-shadow:0 10px 30px rgba(0,0,0,.12)">
+        <form method="post" action="{{ url_for('admin_clinics_import') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <p class="small muted" style="margin-top:0">Fișier .xls sau .csv cu coloanele „Denumirea companiei”, „IDNO”, „Telefoane”, etc. Clinicile existente se actualizează (după IDNO), statusul și notițele se păstrează.</p>
+          <div class="field"><input type="file" name="file" accept=".xls,.csv" required></div>
+          <button class="btn primary">Importă</button>
+        </form>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="tabs">
+  {% set base = params.copy() %}{% set _ = base.pop('status', None) %}
+  <a href="{{ url_for('admin_clinics', **base) }}" class="{{ 'on' if not params.get('status') }}">Toate<span class="n">{{ by_status.values()|sum }}</span></a>
+  {% for k, l in CLINIC_STATUSES %}
+    <a href="{{ url_for('admin_clinics', status=k, **base) }}" class="{{ 'on' if params.get('status') == k }}">{{ l }}<span class="n">{{ by_status.get(k, 0) }}</span></a>
+  {% endfor %}
+</div>
+
+<form method="get" class="card row" style="margin-bottom:16px;padding:14px">
+  {% if params.get('status') %}<input type="hidden" name="status" value="{{ params.status }}">{% endif %}
+  <div class="field" style="flex:3;margin:0"><label>Caută</label><input name="q" value="{{ params.get('q','') }}" placeholder="Denumire, IDNO, director, telefon, email, adresă…"></div>
+  <div class="field" style="margin:0"><label>Regiune</label><select name="region"><option value="">Toate</option>
+    {% for r in regions %}<option value="{{ r.region }}" {{ 'selected' if params.get('region') == r.region }}>{{ r.region }} ({{ r.n }})</option>{% endfor %}</select></div>
+  <div class="field" style="margin:0"><label>Mărime</label><select name="size"><option value="">Toate</option>
+    {% for r in sizes %}<option value="{{ r.size }}" {{ 'selected' if params.get('size') == r.size }}>{{ r.size }} ({{ r.n }})</option>{% endfor %}</select></div>
+  <div class="field" style="margin:0"><label>Sortare</label><select name="sort">
+    {% for k, l in [('venit','Venituri 2024'),('angajati','Nr. angajați'),('nume','Denumire'),('actiune','Următoarea acțiune')] %}
+      <option value="{{ k }}" {{ 'selected' if params.get('sort','venit') == k }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="field shrink" style="margin:0"><button class="btn">Filtrează</button></div>
+</form>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Clinică</th><th>Localitate</th><th>Conducător</th><th>Telefon</th><th class="right">Angajați</th><th class="right">Venituri 2024</th><th>Status</th><th>Următoarea acțiune</th></tr></thead>
+    <tbody>
+    {% for c in rows %}
+      {% set ph = c.phones|phones %}
+      <tr class="click" data-href="{{ url_for('admin_clinic_detail', clinic_id=c.id) }}">
+        <td><a href="{{ url_for('admin_clinic_detail', clinic_id=c.id) }}"><b>{{ c.name }}</b></a>
+          {% if c.web %}<div class="muted small">{{ (c.web|split)[0] }}</div>{% endif %}</td>
+        <td>{{ c.locality or '—' }}</td>
+        <td class="small">{{ (c.leaders or '—')[:60] }}</td>
+        <td class="nowrap">{% if ph %}<a href="tel:{{ ph[0][0] }}">{{ ph[0][1] }}</a>{% if ph|length > 1 %} <span class="muted small">+{{ ph|length - 1 }}</span>{% endif %}{% else %}—{% endif %}</td>
+        <td class="right">{{ c.employees if c.employees is not none else '—' }}</td>
+        <td class="right nowrap">{{ c.revenue|mdl }}</td>
+        <td><span class="badge cs-{{ c.status }}">{{ CLINIC_STATUS_LABEL[c.status] }}</span></td>
+        <td class="nowrap {{ 'overdue' if c.next_action and c.next_action <= today }}">{{ c.next_action|d if c.next_action else '' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted" style="text-align:center;padding:40px">Nicio clinică. Apasă „Importă Excel” pentru a încărca baza.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pages > 1 %}
+<div class="row" style="justify-content:center;margin-top:14px;gap:6px">
+  {% for p in range(1, pages + 1) %}
+    <a class="btn sm shrink {{ 'primary' if p == page }}" href="{{ url_for('admin_clinics', p=p, **params) }}">{{ p }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

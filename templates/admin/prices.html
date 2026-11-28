@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Listă de prețuri{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Listă de prețuri</h1>
+  <p class="muted" style="margin:0">Prețul unui caz = preț × cantitate. <b>STL</b>: clientul trimite designul gata, laboratorul doar produce. <b>CAD</b>: laboratorul face și designul.</p></div></div>
+<div class="card" style="margin-bottom:16px">
+  <h2>Adaugă lucrare</h2>
+  <form method="post" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field" style="flex:1.4"><label>Categorie</label><input name="category" list="cats" placeholder="ex. Clinici"></div>
+    <div class="field" style="flex:3"><label>Denumire</label><input name="name" required placeholder="ex. Coroană zirconiu monolit"></div>
+    <div class="field"><label>Unitate</label><input name="unit" value="element"></div>
+    <div class="field"><label>Preț STL / unic</label><input name="price" required inputmode="decimal"></div>
+    <div class="field"><label>Preț CAD</label><input name="price_cad" inputmode="decimal" placeholder="opțional"></div>
+    <div class="field" style="flex:0 0 105px"><label>Monedă</label><select name="currency">{% for c in CURRENCIES %}<option>{{ c }}</option>{% endfor %}</select></div>
+    <div class="field shrink"><button class="btn primary">Adaugă</button></div>
+  </form>
+  <datalist id="cats">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</datalist>
+</div>
+{% for cat, items in groups.items() %}
+  {% for w in items %}
+  <form method="post" id="w{{ w.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ w.id }}"><input type="hidden" name="category" value="{{ w.category }}"></form>
+  {% endfor %}
+  <div class="card table-card" style="margin-bottom:16px">
+    <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }} <span class="muted small" style="font-weight:400">· {{ items|length }} lucrări</span></h2></div>
+    <table>
+      <thead><tr><th>Denumire</th><th>Unitate</th><th>Preț STL / unic</th><th>Preț CAD</th><th>Monedă</th><th>Activ</th><th></th></tr></thead>
+      <tbody>
+      {% for w in items %}
+        <tr style="{{ 'opacity:.55' if not w.active }}">
+          <td><input form="w{{ w.id }}" name="name" value="{{ w.name }}"></td>
+          <td style="width:110px"><input form="w{{ w.id }}" name="unit" value="{{ w.unit }}"></td>
+          <td style="width:120px"><input form="w{{ w.id }}" name="price" value="{{ '%.2f'|format(w.price) }}"></td>
+          <td style="width:120px"><input form="w{{ w.id }}" name="price_cad" value="{{ '%.2f'|format(w.price_cad) if w.price_cad is not none else '' }}" placeholder="—"></td>
+          <td style="width:110px"><select form="w{{ w.id }}" name="currency">{% for c in CURRENCIES %}<option {{ 'selected' if c == w.currency }}>{{ c }}</option>{% endfor %}</select></td>
+          <td style="width:60px"><input form="w{{ w.id }}" type="checkbox" name="active" value="1" {{ 'checked' if w.active }} style="width:auto"></td>
+          <td style="width:100px" class="right"><button form="w{{ w.id }}" class="btn sm">Salvează</button></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}<div class="card muted">Lista e goală.</div>{% endfor %}
+{% endblock %}

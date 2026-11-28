@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block title %}Cazuri{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{% if g.user.role == 'doctor' %}Cazurile mele{% else %}Toate cazurile{% endif %}</h1>
+    <p class="muted" style="margin:0">{{ rows|length }} rezultate</p>
+  </div>
+  <div class="row" style="flex:0 1 520px">
+    <form method="get" class="row" style="flex:1">
+      <input type="hidden" name="status" value="{{ status }}">
+      {% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
+      <input name="q" value="{{ search }}" placeholder="Caută după cod, pacient, doctor, clinică…">
+    </form>
+    {% if g.user.role in ('doctor','admin') %}<a class="btn primary shrink" href="{{ url_for('case_new') }}">+ Caz nou</a>{% endif %}
+  </div>
+</div>
+
+{% set total = counts.values()|sum %}
+<div class="tabs">
+  <a href="{{ url_for('cases', q=search, mine=mine) }}" class="{{ 'on' if not status }}">Toate<span class="n">{{ total }}</span></a>
+  <a href="{{ url_for('cases', status='active', q=search, mine=mine) }}" class="{{ 'on' if status == 'active' }}">Active</a>
+  {% for key, label in STATUSES %}
+    {% if counts.get(key) %}
+    <a href="{{ url_for('cases', status=key, q=search, mine=mine) }}" class="{{ 'on' if status == key }}">{{ label }}<span class="n">{{ counts[key] }}</span></a>
+    {% endif %}
+  {% endfor %}
+  {% if g.user.role == 'tech' %}
+    <a href="{{ url_for('cases', status=status, q=search, mine='' if mine else '1') }}" class="{{ 'on' if mine }}" style="margin-left:auto">Doar ale mele</a>
+  {% endif %}
+</div>
+
+<div class="card table-card">
+  <table>
+    <thead><tr>
+      <th>Cod</th><th>Pacient</th>{% if g.user.role != 'doctor' %}<th>Doctor / clinică</th>{% endif %}
+      <th>Lucrare</th><th>Dinți</th><th>Termen</th><th>Status</th>{% if g.user.role != 'doctor' %}<th>Tehnician</th>{% endif %}<th class="right">Fișiere</th>
+    </tr></thead>
+    <tbody>
+    {% for c in rows %}
+      {% set late = c.due_date and c.due_date < today and c.status not in ('gata','livrat','anulat') %}
+      <tr class="click" data-href="{{ url_for('case_detail', case_id=c.id) }}">
+        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a></td>
+        <td>{{ c.patient_code }}</td>
+        {% if g.user.role != 'doctor' %}<td>{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>{% endif %}
+        <td>{{ c.work_name or '—' }}{% if c.quantity > 1 %} <span class="muted">×{{ c.quantity }}</span>{% endif %}</td>
+        <td>{{ c.teeth or '—' }}</td>
+        <td class="nowrap {{ 'overdue' if late }}">{{ c.due_date|d }}</td>
+        <td><span class="badge st-{{ c.status }}">{{ STATUS_LABEL[c.status] }}</span></td>
+        {% if g.user.role != 'doctor' %}<td>{{ c.tech_name or '—' }}</td>{% endif %}
+        <td class="right muted nowrap">{{ c.n_files }} 📎 · {{ c.n_comments }} 💬</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted" style="text-align:center;padding:40px">Niciun caz găsit.
+        {% if g.user.role == 'doctor' %}<a href="{{ url_for('case_new') }}">Trimite primul caz</a>.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

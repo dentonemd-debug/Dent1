@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}Utilizatori{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Utilizatori</h1><p class="muted" style="margin:0">Doctorii nu se pot înregistra singuri. Laboratorul le creează contul.</p></div></div>
+
+<div class="card" style="margin-bottom:16px">
+  <h2>Cont nou</h2>
+  <form method="post" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label>Nume</label><input name="name" required placeholder="Dr. Nume Prenume" value="{{ prefill.get('name','') }}"></div>
+    <div class="field"><label>Email</label><input type="email" name="email" required value="{{ prefill.get('email','') }}"></div>
+    <div class="field" style="flex:0 0 150px"><label>Rol</label><select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Clinică</label><input name="clinic" value="{{ prefill.get('clinic','') }}"></div>
+    <div class="field" style="flex:0 0 140px"><label>Telefon</label><input name="phone" value="{{ prefill.get('phone','') }}"></div>
+    <div class="field"><label>Parolă inițială</label><input name="password" minlength="8" required></div>
+    <div class="field shrink"><button class="btn primary">Creează</button></div>
+  </form>
+</div>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Nume</th><th>Email</th><th>Rol</th><th>Clinică / telefon</th><th class="right">Cazuri</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr style="{{ 'opacity:.5' if not u.active }}">
+        <td><b>{{ u.name }}</b></td>
+        <td>{{ u.email }}</td>
+        <td><span class="role">{{ ROLES[u.role] }}</span></td>
+        <td>{{ u.clinic or '—' }}<div class="muted small">{{ u.phone }}</div></td>
+        <td class="right">{{ u.n_cases if u.role == 'doctor' else '' }}</td>
+        <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
+        <td class="right nowrap">
+          <details style="display:inline-block;text-align:left">
+            <summary class="btn sm">Gestionează</summary>
+            <div class="card" style="position:absolute;right:40px;z-index:5;width:320px;margin-top:6px;box-shadow:0 10px 30px rgba(0,0,0,.12)">
+              <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit">
+                <div class="field"><label>Nume</label><input name="name" value="{{ u.name }}"></div>
+                <div class="field"><label>Clinică</label><input name="clinic" value="{{ u.clinic }}"></div>
+                <div class="field"><label>Telefon</label><input name="phone" value="{{ u.phone }}"></div>
+                <button class="btn sm">Salvează</button>
+              </form>
+              <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:14px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="password">
+                <div class="row"><input name="password" placeholder="Parolă nouă" minlength="8" required><button class="btn sm shrink">Resetează</button></div>
+              </form>
+              <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:14px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle">
+                <button class="btn sm {{ 'danger' if u.active }}">{{ 'Dezactivează contul' if u.active else 'Reactivează contul' }}</button>
+              </form>
+            </div>
+          </details>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

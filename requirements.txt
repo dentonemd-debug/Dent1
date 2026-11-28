@@ -1,0 +1,4 @@
+Flask>=3.0
+xlrd>=2.0
+numpy>=1.26
+gunicorn>=22

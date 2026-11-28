@@ -1,0 +1,1155 @@
+"""1lab.md — platformă comună doctor ↔ laborator (Untiladent).
+
+Rulare locală:
+    pip install -r requirements.txt
+    flask --app app init-db
+    flask --app app create-admin
+    flask --app app run --debug
+"""
+import csv
+import io
+import os
+import secrets
+import sqlite3
+import uuid
+import zipfile
+from datetime import date, datetime
+from functools import wraps
+
+import click
+from flask import (Flask, Response, abort, flash, g, redirect, render_template,
+                   request, send_file, session, url_for)
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+import storage
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+DEMO_MODE = os.environ.get("DEMO_MODE", "1" if ON_VERCEL else "0") == "1"
+
+# Fișierele statice stau în public/static (pe Vercel le servește CDN-ul direct)
+app = Flask(__name__, static_folder=os.path.join(BASE_DIR, "public", "static"), static_url_path="/static")
+app.config.update(
+    SECRET_KEY=os.environ.get("SECRET_KEY", "schimba-asta-in-productie"),
+    # Pe Vercel singurul loc în care se poate scrie este /tmp (temporar!)
+    DATA_DIR=os.environ.get("DATA_DIR", "/tmp/1lab-data" if ON_VERCEL else os.path.join(BASE_DIR, "data")),
+    # Vercel acceptă maxim ~4.5 MB pe o cerere
+    MAX_CONTENT_LENGTH=int(os.environ.get("MAX_UPLOAD_MB", "4" if ON_VERCEL else "2048")) * 1024 * 1024,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
+)
+
+# --------------------------------------------------------------------------
+# Constante
+# --------------------------------------------------------------------------
+ROLES = {"doctor": "Doctor", "tech": "Tehnician", "admin": "Administrator"}
+
+STATUSES = [
+    ("nou", "Nou"),
+    ("primit", "Primit în laborator"),
+    ("design", "Design în lucru"),
+    ("aprobare", "Așteaptă aprobarea doctorului"),
+    ("corecturi", "Corecturi cerute"),
+    ("productie", "În producție"),
+    ("gata", "Gata"),
+    ("livrat", "Livrat"),
+    ("anulat", "Anulat"),
+]
+STATUS_LABEL = dict(STATUSES)
+VARIANTS = {"cad": "Design + producție (CAD)", "stl": "Doar producție, din STL-ul clientului"}
+BILLABLE = ("gata", "livrat")  # cazurile care intră în datoria clinicii
+
+FILE_KINDS = [
+    ("scan", "Scanare intraorală"),
+    ("foto", "Poze"),
+    ("cbct", "CBCT / DICOM"),
+    ("design", "Design (laborator)"),
+    ("document", "Document / fișă"),
+]
+FILE_KIND_LABEL = dict(FILE_KINDS)
+MODEL_EXT = {".stl", ".ply", ".obj"}
+DICOM_EXT = {".dcm", ".dicom"}
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+# --------------------------------------------------------------------------
+# Baza de date
+# --------------------------------------------------------------------------
+def db_path():
+    return os.path.join(app.config["DATA_DIR"], "1lab.sqlite3")
+
+
+def upload_dir(case_id=None):
+    base = os.path.join(app.config["DATA_DIR"], "uploads")
+    return os.path.join(base, str(case_id)) if case_id is not None else base
+
+
+def get_db():
+    if "db" not in g:
+        os.makedirs(app.config["DATA_DIR"], exist_ok=True)
+        g.db = sqlite3.connect(db_path())
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_exc):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def q(sql, args=(), one=False):
+    cur = get_db().execute(sql, args)
+    rows = cur.fetchall()
+    return (rows[0] if rows else None) if one else rows
+
+
+def ex(sql, args=()):
+    db = get_db()
+    cur = db.execute(sql, args)
+    db.commit()
+    return cur.lastrowid
+
+
+def init_db():
+    with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as f:
+        get_db().executescript(f.read())
+    os.makedirs(upload_dir(), exist_ok=True)
+
+
+MIGRATIONS = {
+    "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
+                   ("category", "TEXT NOT NULL DEFAULT ''")],
+    "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
+    "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
+    "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
+}
+
+
+def migrate():
+    """Adaugă coloanele noi în bazele de date existente și lista oficială de prețuri. Întoarce True dacă a schimbat ceva."""
+    import pricelist
+    db = get_db()
+    changed = False
+    for table, columns in MIGRATIONS.items():
+        have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+        for col, typ in columns:
+            if col not in have:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+                changed = True
+    if db.execute("UPDATE work_types SET category='Clinici' WHERE category=''").rowcount:
+        changed = True
+    if pricelist.ensure(db):
+        changed = True
+    db.commit()
+    return changed
+
+
+def log_event(case_id, action):
+    ex("INSERT INTO events (case_id, user_id, action) VALUES (?,?,?)",
+       (case_id, g.user["id"] if g.get("user") else None, action))
+
+
+# --------------------------------------------------------------------------
+# Autentificare, roluri, CSRF
+# --------------------------------------------------------------------------
+_booted = False
+
+
+@app.before_request
+def boot_and_sync():
+    """La prima cerere: aduce baza de date din Blob (sau o creează). Apoi o ține sincronizată."""
+    global _booted
+    if request.endpoint == "static":
+        return
+    try:
+        if not _booted:
+            restored = storage.sync_db_down(db_path(), force=True)
+            if not restored and not os.path.exists(db_path()):
+                if storage.db_exists_remote():
+                    raise storage.StorageUnavailable("baza de date există, dar nu a putut fi descărcată")
+                if DEMO_MODE:
+                    import demo
+                    demo.seed(get_db(), init_db, upload_dir)
+                    storage.state["db"] = "seeded"
+                    if storage.ENABLED:
+                        for f in q("SELECT case_id, stored_name FROM files"):
+                            path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
+                            if os.path.exists(path):
+                                storage.push_file(f["case_id"], f["stored_name"], path)
+                        storage.push_db(db_path())
+                else:
+                    init_db()
+            init_db()  # creează tabelele noi, dacă lipsesc (nu atinge datele)
+            if migrate():
+                storage.push_db(db_path())
+            _booted = True
+        else:
+            storage.sync_db_down(db_path(), force=request.method == "POST")
+    except storage.StorageUnavailable:
+        if not _booted or request.method == "POST":
+            abort(503)  # nu scriem peste o bază de date pe care n-am putut-o verifica
+
+
+@app.after_request
+def push_changes(resp):
+    if request.method == "POST" and resp.status_code < 400 and "db" in g:
+        storage.push_db(db_path())
+    return resp
+
+
+@app.route("/healthz")
+def healthz():
+    return {"ok": True, "storage": storage.state["backend"], "db": storage.state["db"],
+            "error": (storage.state["error"] or "").split(":")[0] or None}
+
+
+@app.before_request
+def load_user():
+    g.user = None
+    uid = session.get("uid")
+    if uid:
+        user = q("SELECT * FROM users WHERE id=? AND active=1", (uid,), one=True)
+        if user:
+            g.user = user
+        else:
+            session.clear()
+    if request.method == "POST":
+        token = request.form.get("csrf_token", "")
+        if not token or token != session.get("csrf_token"):
+            abort(400, "Sesiune expirată. Reîncarcă pagina și încearcă din nou.")
+
+
+def csrf_token():
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_urlsafe(32)
+    return session["csrf_token"]
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*a, **kw):
+        if g.user is None:
+            return redirect(url_for("login", next=request.path))
+        return view(*a, **kw)
+    return wrapped
+
+
+def roles_required(*roles):
+    def deco(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*a, **kw):
+            if g.user["role"] not in roles:
+                abort(403)
+            return view(*a, **kw)
+        return wrapped
+    return deco
+
+
+def is_lab():
+    return g.user is not None and g.user["role"] in ("tech", "admin")
+
+
+def get_case_or_404(case_id):
+    c = q("""SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, d.phone AS doctor_phone,
+                    t.name AS tech_name, w.name AS work_name, w.unit AS work_unit, w.price_cad AS work_price_cad
+             FROM cases c
+             JOIN users d ON d.id = c.doctor_id
+             LEFT JOIN users t ON t.id = c.tech_id
+             LEFT JOIN work_types w ON w.id = c.work_type_id
+             WHERE c.id=?""", (case_id,), one=True)
+    if c is None:
+        abort(404)
+    if g.user["role"] == "doctor" and c["doctor_id"] != g.user["id"]:
+        abort(404)  # doctorii nu văd cazurile altor doctori
+    return c
+
+
+@app.context_processor
+def inject_globals():
+    return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
+                STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, today=date.today().isoformat(),
+                CURRENCIES=CURRENCIES, VARIANTS=VARIANTS,
+                DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
+
+
+@app.template_filter("size")
+def fmt_size(n):
+    n = float(n or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+CURRENCIES = ("MDL", "EUR")
+CURRENCY_SYMBOL = {"EUR": "€", "MDL": "MDL"}
+
+
+@app.template_filter("money")
+def fmt_money(v, cur="MDL"):
+    return f"{(v or 0):,.2f}".replace(",", " ") + " " + CURRENCY_SYMBOL.get(cur or "MDL", cur)
+
+
+@app.template_filter("moneys")
+def fmt_moneys(d):
+    """{moneda: sumă} -> „1 200.00 MDL · 35.00 €”"""
+    parts = [fmt_money(v, c) for c, v in sorted((d or {}).items()) if v]
+    return " · ".join(parts) or fmt_money(0)
+
+
+def unit_price(wt, variant):
+    """Prețul pe unitate și varianta efectivă (STL = doar producție, CAD = design + producție)."""
+    if variant == "stl" or wt["price_cad"] is None:
+        return wt["price"], variant
+    return wt["price_cad"], "cad"
+
+
+@app.template_filter("phones")
+def fmt_phones(s):
+    out = []
+    for p in (s or "").replace(";", ",").split(","):
+        d = "".join(ch for ch in p if ch.isdigit())
+        if not d:
+            continue
+        if d.startswith("373") and len(d) == 11:
+            out.append(("+" + d, f"+373 {d[3:5]} {d[5:8]} {d[8:]}"))
+        else:
+            out.append(("+" + d if len(d) > 9 else d, p.strip()))
+    return out
+
+
+@app.template_filter("split")
+def fmt_split(s):
+    return [x.strip() for x in (s or "").replace(";", ",").split(",") if x.strip()]
+
+
+@app.template_filter("mdl")
+def fmt_mdl(v):
+    if v is None:
+        return "—"
+    if abs(v) >= 1_000_000:
+        return f"{v / 1_000_000:.1f}".replace(".", ",") + " mil. MDL"
+    return f"{v:,.0f}".replace(",", " ") + " MDL"
+
+
+@app.template_filter("dt")
+def fmt_dt(s):
+    if not s:
+        return ""
+    try:
+        return datetime.fromisoformat(s).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return s
+
+
+@app.template_filter("d")
+def fmt_d(s):
+    if not s:
+        return "—"
+    try:
+        return datetime.fromisoformat(s).strftime("%d.%m.%Y")
+    except ValueError:
+        return s
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        pw = request.form.get("password", "")
+        user = q("SELECT * FROM users WHERE email=?", (email,), one=True)
+        if user and user["active"] and check_password_hash(user["password_hash"], pw):
+            session.clear()
+            session["uid"] = user["id"]
+            nxt = request.args.get("next", "")
+            return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
+        flash("Email sau parolă greșită.", "error")
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+@app.route("/cont", methods=["GET", "POST"])
+@login_required
+def account():
+    if request.method == "POST":
+        old, new = request.form.get("old", ""), request.form.get("new", "")
+        if not check_password_hash(g.user["password_hash"], old):
+            flash("Parola actuală este greșită.", "error")
+        elif len(new) < 8:
+            flash("Parola nouă trebuie să aibă minim 8 caractere.", "error")
+        else:
+            ex("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new), g.user["id"]))
+            flash("Parola a fost schimbată.", "ok")
+            return redirect(url_for("account"))
+    return render_template("account.html")
+
+
+# --------------------------------------------------------------------------
+# Cazuri
+# --------------------------------------------------------------------------
+@app.route("/")
+@login_required
+def index():
+    return redirect(url_for("admin_dashboard" if g.user["role"] == "admin" else "cases"))
+
+
+@app.route("/cazuri")
+@login_required
+def cases():
+    status = request.args.get("status", "")
+    search = request.args.get("q", "").strip()
+    mine = request.args.get("mine", "")
+    sql = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name, w.name AS work_name,
+                    (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id) AS n_files,
+                    (SELECT COUNT(*) FROM comments m WHERE m.case_id=c.id) AS n_comments
+             FROM cases c JOIN users d ON d.id=c.doctor_id
+             LEFT JOIN users t ON t.id=c.tech_id
+             LEFT JOIN work_types w ON w.id=c.work_type_id WHERE 1=1"""
+    args = []
+    if g.user["role"] == "doctor":
+        sql += " AND c.doctor_id=?"
+        args.append(g.user["id"])
+    elif mine and g.user["role"] == "tech":
+        sql += " AND c.tech_id=?"
+        args.append(g.user["id"])
+    if status == "active":
+        sql += " AND c.status NOT IN ('livrat','anulat')"
+    elif status:
+        sql += " AND c.status=?"
+        args.append(status)
+    if search:
+        sql += " AND (c.code LIKE ? OR c.patient_code LIKE ? OR d.name LIKE ? OR d.clinic LIKE ?)"
+        args += [f"%{search}%"] * 4
+    sql += " ORDER BY CASE WHEN c.status IN ('livrat','anulat') THEN 1 ELSE 0 END, c.due_date IS NULL, c.due_date, c.id DESC"
+    rows = q(sql, args)
+
+    count_sql = "SELECT status, COUNT(*) n FROM cases"
+    count_args = []
+    if g.user["role"] == "doctor":
+        count_sql += " WHERE doctor_id=?"
+        count_args.append(g.user["id"])
+    counts = {r["status"]: r["n"] for r in q(count_sql + " GROUP BY status", count_args)}
+    return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts)
+
+
+def next_case_code():
+    year = date.today().year
+    row = q("SELECT COUNT(*) n FROM cases WHERE code LIKE ?", (f"1L-{year}-%",), one=True)
+    n = row["n"] + 1
+    while q("SELECT 1 FROM cases WHERE code=?", (f"1L-{year}-{n:04d}",), one=True):
+        n += 1
+    return f"1L-{year}-{n:04d}"
+
+
+@app.route("/cazuri/nou", methods=["GET", "POST"])
+@roles_required("doctor", "admin")
+def case_new():
+    work_types = q("""SELECT * FROM work_types WHERE active=1
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""")
+    doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 ORDER BY name") if g.user["role"] == "admin" else []
+    if request.method == "POST":
+        f = request.form
+        doctor_id = int(f.get("doctor_id") or 0) if g.user["role"] == "admin" else g.user["id"]
+        if g.user["role"] == "admin" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True):
+            flash("Alege doctorul.", "error")
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f)
+        patient = f.get("patient_code", "").strip()
+        if not patient:
+            flash("Codul pacientului este obligatoriu.", "error")
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f)
+        wt_id = int(f.get("work_type_id") or 0) or None
+        qty = max(1, int(f.get("quantity") or 1))
+        wt = q("SELECT * FROM work_types WHERE id=?", (wt_id,), one=True) if wt_id else None
+        variant = "stl" if f.get("variant") == "stl" else "cad"
+        price, currency = 0, "MDL"
+        if wt:
+            unit, variant = unit_price(wt, variant)
+            price, currency = unit * qty, wt["currency"]
+        code = next_case_code()
+        case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
+                        due_date, notes, price_total, variant, currency) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     (code, doctor_id, patient, wt_id, f.get("teeth", "").strip(), f.get("shade", "").strip(),
+                      qty, f.get("due_date") or None, f.get("notes", "").strip(), price, variant, currency))
+        log_event(case_id, "Caz creat")
+        saved = save_uploads(case_id, request.files.getlist("files"), f.get("kind", "scan"))
+        if saved:
+            log_event(case_id, f"Încărcate {saved} fișiere")
+        flash(f"Cazul {code} a fost creat.", "ok")
+        return redirect(url_for("case_detail", case_id=case_id))
+    return render_template("case_new.html", work_types=work_types, doctors=doctors, form={})
+
+
+@app.route("/cazuri/<int:case_id>")
+@login_required
+def case_detail(case_id):
+    c = get_case_or_404(case_id)
+    files = q("""SELECT f.*, u.name AS uploader, u.role AS uploader_role FROM files f
+                 JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? ORDER BY f.id DESC""", (case_id,))
+    comments = q("""SELECT m.*, u.name AS author, u.role AS author_role FROM comments m
+                    JOIN users u ON u.id=m.user_id WHERE m.case_id=? ORDER BY m.id""", (case_id,))
+    events = q("""SELECT e.*, u.name AS author FROM events e LEFT JOIN users u ON u.id=e.user_id
+                  WHERE e.case_id=? ORDER BY e.id DESC""", (case_id,))
+    techs = q("SELECT id, name FROM users WHERE role IN ('tech','admin') AND active=1 ORDER BY name") if is_lab() else []
+    stock = q("SELECT * FROM stock_items ORDER BY name") if is_lab() else []
+    work_types = q("""SELECT * FROM work_types WHERE active=1
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""") if g.user["role"] == "admin" else []
+    models = [f for f in files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
+    images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
+    dicoms = [f for f in files if is_dicom_file(f)]
+    return render_template("case_detail.html", c=c, files=files, comments=comments, events=events,
+                           techs=techs, stock=stock, models=models, images=images, dicoms=dicoms,
+                           work_types=work_types)
+
+
+def is_dicom_file(f):
+    ext = os.path.splitext(f["filename"])[1].lower()
+    return ext in DICOM_EXT or (f["kind"] == "cbct" and ext in (".zip", "", ".ima"))
+
+
+def save_uploads(case_id, uploads, kind):
+    if kind not in FILE_KIND_LABEL:
+        kind = "document"
+    if kind == "design" and not is_lab():
+        kind = "document"
+    folder = upload_dir(case_id)
+    os.makedirs(folder, exist_ok=True)
+    n = 0
+    for up in uploads:
+        if not up or not up.filename:
+            continue
+        original = os.path.basename(up.filename.replace("\\", "/"))[:200]
+        ext = os.path.splitext(secure_filename(original))[1].lower()
+        stored = uuid.uuid4().hex + ext
+        path = os.path.join(folder, stored)
+        up.save(path)
+        storage.push_file(case_id, stored, path)
+        ex("INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size) VALUES (?,?,?,?,?,?)",
+           (case_id, g.user["id"], kind, original, stored, os.path.getsize(path)))
+        n += 1
+    if n:
+        ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
+    return n
+
+
+@app.route("/cazuri/<int:case_id>/incarca", methods=["POST"])
+@login_required
+def case_upload(case_id):
+    get_case_or_404(case_id)
+    kind = request.form.get("kind", "document")
+    n = save_uploads(case_id, request.files.getlist("files"), kind)
+    if n:
+        log_event(case_id, f"Încărcate {n} fișiere ({FILE_KIND_LABEL.get(kind, kind)})")
+        flash(f"{n} fișier(e) încărcate.", "ok")
+    else:
+        flash("Nu ai ales niciun fișier.", "error")
+    return redirect(url_for("case_detail", case_id=case_id) + "#fisiere")
+
+
+@app.route("/fisiere/<int:file_id>")
+@login_required
+def file_download(file_id):
+    f = q("SELECT * FROM files WHERE id=?", (file_id,), one=True)
+    if f is None:
+        abort(404)
+    get_case_or_404(f["case_id"])
+    path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
+    if not storage.ensure_local_file(f["case_id"], f["stored_name"], path):
+        abort(404)
+    inline = request.args.get("inline") == "1"
+    return send_file(path, as_attachment=not inline, download_name=f["filename"], conditional=True)
+
+
+@app.route("/fisiere/<int:file_id>/sterge", methods=["POST"])
+@login_required
+def file_delete(file_id):
+    f = q("SELECT * FROM files WHERE id=?", (file_id,), one=True)
+    if f is None:
+        abort(404)
+    get_case_or_404(f["case_id"])
+    if f["uploader_id"] != g.user["id"] and g.user["role"] != "admin":
+        abort(403)
+    try:
+        os.remove(os.path.join(upload_dir(f["case_id"]), f["stored_name"]))
+    except FileNotFoundError:
+        pass
+    storage.delete_file(f["case_id"], f["stored_name"])
+    ex("DELETE FROM files WHERE id=?", (file_id,))
+    log_event(f["case_id"], f"Fișier șters: {f['filename']}")
+    flash("Fișier șters.", "ok")
+    return redirect(url_for("case_detail", case_id=f["case_id"]) + "#fisiere")
+
+
+@app.route("/cazuri/<int:case_id>/arhiva")
+@login_required
+def case_zip(case_id):
+    c = get_case_or_404(case_id)
+    files = q("SELECT * FROM files WHERE case_id=? ORDER BY kind, id", (case_id,))
+    buf = io.BytesIO()
+    used = set()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in files:
+            path = os.path.join(upload_dir(case_id), f["stored_name"])
+            if not storage.ensure_local_file(case_id, f["stored_name"], path):
+                continue
+            arc = f"{f['kind']}/{f['filename']}"
+            i = 1
+            while arc in used:
+                root, ext = os.path.splitext(f["filename"])
+                arc = f"{f['kind']}/{root} ({i}){ext}"
+                i += 1
+            used.add(arc)
+            z.write(path, arc)
+        z.writestr("fisa_caz.txt", case_sheet_text(c))
+    buf.seek(0)
+    log_event(case_id, "Arhivă descărcată")
+    return send_file(buf, as_attachment=True, download_name=f"{c['code']}.zip", mimetype="application/zip")
+
+
+def case_sheet_text(c):
+    return "\n".join([
+        f"Caz: {c['code']}",
+        f"Doctor: {c['doctor_name']} ({c['clinic'] or '-'})",
+        f"Pacient (cod): {c['patient_code']}",
+        f"Lucrare: {c['work_name'] or '-'} x {c['quantity']}",
+        f"Variantă: {VARIANTS.get(c['variant'], c['variant'])}",
+        f"Dinți: {c['teeth'] or '-'}",
+        f"Culoare: {c['shade'] or '-'}",
+        f"Termen: {c['due_date'] or '-'}",
+        f"Status: {STATUS_LABEL.get(c['status'], c['status'])}",
+        "",
+        "Observații:",
+        c["notes"] or "-",
+    ])
+
+
+@app.route("/cazuri/<int:case_id>/comentariu", methods=["POST"])
+@login_required
+def case_comment(case_id):
+    get_case_or_404(case_id)
+    body = request.form.get("body", "").strip()
+    if body:
+        ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (case_id, g.user["id"], body[:5000]))
+        ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
+    return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
+
+
+# Ce poate face doctorul: (status curent) -> statusuri permise
+DOCTOR_TRANSITIONS = {
+    "aprobare": {"productie", "corecturi"},
+    "nou": {"anulat"},
+}
+
+
+@app.route("/cazuri/<int:case_id>/status", methods=["POST"])
+@login_required
+def case_status(case_id):
+    c = get_case_or_404(case_id)
+    new = request.form.get("status", "")
+    if new not in STATUS_LABEL:
+        abort(400)
+    if not is_lab() and new not in DOCTOR_TRANSITIONS.get(c["status"], set()):
+        abort(403)
+    ex("UPDATE cases SET status=?, updated_at=datetime('now') WHERE id=?", (new, case_id))
+    note = request.form.get("note", "").strip()
+    log_event(case_id, f"Status: {STATUS_LABEL[c['status']]} → {STATUS_LABEL[new]}")
+    if note:
+        ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (case_id, g.user["id"], note[:5000]))
+    flash(f"Status schimbat: {STATUS_LABEL[new]}", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
+
+
+@app.route("/cazuri/<int:case_id>/atribuie", methods=["POST"])
+@roles_required("tech", "admin")
+def case_assign(case_id):
+    c = get_case_or_404(case_id)
+    tech_id = request.form.get("tech_id")
+    tech_id = int(tech_id) if tech_id else None
+    if tech_id and not q("SELECT 1 FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True):
+        abort(400)
+    ex("UPDATE cases SET tech_id=?, updated_at=datetime('now') WHERE id=?", (tech_id, case_id))
+    if c["status"] == "nou" and tech_id:
+        ex("UPDATE cases SET status='primit' WHERE id=?", (case_id,))
+    name = q("SELECT name FROM users WHERE id=?", (tech_id,), one=True)["name"] if tech_id else "nimeni"
+    log_event(case_id, f"Atribuit: {name}")
+    return redirect(url_for("case_detail", case_id=case_id))
+
+
+@app.route("/cazuri/<int:case_id>/pret", methods=["POST"])
+@roles_required("admin")
+def case_price(case_id):
+    get_case_or_404(case_id)
+    f = request.form
+    wt_id = int(f.get("work_type_id") or 0) or None
+    qty = max(1, int(f.get("quantity") or 1))
+    try:
+        price = float(f.get("price_total", "0").replace(",", "."))
+    except ValueError:
+        abort(400)
+    variant = "stl" if f.get("variant") == "stl" else "cad"
+    currency = f.get("currency") if f.get("currency") in CURRENCIES else "MDL"
+    ex("""UPDATE cases SET work_type_id=?, quantity=?, price_total=?, variant=?, currency=?,
+          updated_at=datetime('now') WHERE id=?""", (wt_id, qty, price, variant, currency, case_id))
+    log_event(case_id, f"Preț actualizat: {fmt_money(price, currency)}")
+    flash("Prețul a fost actualizat.", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
+
+
+@app.route("/cazuri/<int:case_id>/material", methods=["POST"])
+@roles_required("tech", "admin")
+def case_material(case_id):
+    get_case_or_404(case_id)
+    item = q("SELECT * FROM stock_items WHERE id=?", (request.form.get("item_id"),), one=True)
+    try:
+        qty = float(request.form.get("qty", "0").replace(",", "."))
+    except ValueError:
+        qty = 0
+    if not item or qty <= 0:
+        flash("Alege materialul și cantitatea.", "error")
+    else:
+        ex("INSERT INTO stock_moves (item_id, delta, reason, case_id, user_id) VALUES (?,?,?,?,?)",
+           (item["id"], -qty, "Consum pe caz", case_id, g.user["id"]))
+        ex("UPDATE stock_items SET qty = qty - ? WHERE id=?", (qty, item["id"]))
+        log_event(case_id, f"Material consumat: {item['name']} {qty:g} {item['unit']}")
+        flash("Consumul a fost înregistrat.", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
+
+
+# --------------------------------------------------------------------------
+# Administrator
+# --------------------------------------------------------------------------
+def doctor_balances():
+    """Sold pe doctor/clinică și monedă: facturat (cazuri gata/livrate) minus achitat."""
+    return q(f"""SELECT u.id, u.name, u.clinic, x.currency, SUM(x.billed) AS billed, SUM(x.paid) AS paid
+                 FROM users u JOIN (
+                     SELECT doctor_id, currency, price_total AS billed, 0 AS paid FROM cases WHERE status IN {BILLABLE}
+                     UNION ALL SELECT doctor_id, currency, 0, amount FROM payments) x ON x.doctor_id = u.id
+                 WHERE u.role='doctor' GROUP BY u.id, x.currency ORDER BY u.name, x.currency""")
+
+
+def sums_by_currency(sql, args=()):
+    return {r[0]: r[1] for r in q(sql, args) if r[1]}
+
+
+@app.route("/admin")
+@roles_required("admin")
+def admin_dashboard():
+    month = date.today().strftime("%Y-%m")
+    stats = {
+        "active": q("SELECT COUNT(*) n FROM cases WHERE status NOT IN ('livrat','anulat')", one=True)["n"],
+        "approval": q("SELECT COUNT(*) n FROM cases WHERE status='aprobare'", one=True)["n"],
+        "overdue": q("""SELECT COUNT(*) n FROM cases WHERE due_date < date('now')
+                        AND status NOT IN ('gata','livrat','anulat')""", one=True)["n"],
+        "new_month": q("SELECT COUNT(*) n FROM cases WHERE strftime('%Y-%m', created_at)=?", (month,), one=True)["n"],
+        "income_month": sums_by_currency("""SELECT currency, SUM(amount) FROM payments
+                                            WHERE strftime('%Y-%m', paid_on)=? GROUP BY currency""", (month,)),
+        "expenses_month": sums_by_currency("""SELECT currency, SUM(amount) FROM expenses
+                                              WHERE strftime('%Y-%m', spent_on)=? GROUP BY currency""", (month,)),
+        "billed_month": sums_by_currency(f"""SELECT currency, SUM(price_total) FROM cases WHERE status IN {BILLABLE}
+                                             AND strftime('%Y-%m', updated_at)=? GROUP BY currency""", (month,)),
+    }
+    debt = {}
+    for b in doctor_balances():
+        debt[b["currency"]] = debt.get(b["currency"], 0) + max(b["billed"] - b["paid"], 0)
+    stats["debt"] = {k: v for k, v in debt.items() if v}
+    low_stock = q("SELECT * FROM stock_items WHERE qty <= min_qty ORDER BY name")
+    by_status = q("SELECT status, COUNT(*) n FROM cases GROUP BY status")
+    by_tech = q("""SELECT COALESCE(t.name,'Neatribuit') name, COUNT(*) n FROM cases c LEFT JOIN users t ON t.id=c.tech_id
+                   WHERE c.status NOT IN ('livrat','anulat') GROUP BY c.tech_id ORDER BY n DESC""")
+    recent = q("""SELECT e.*, c.code, u.name author FROM events e JOIN cases c ON c.id=e.case_id
+                  LEFT JOIN users u ON u.id=e.user_id ORDER BY e.id DESC LIMIT 12""")
+    return render_template("admin/dashboard.html", stats=stats, low_stock=low_stock,
+                           by_status={r["status"]: r["n"] for r in by_status}, by_tech=by_tech, recent=recent)
+
+
+@app.route("/admin/utilizatori", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_users():
+    if request.method == "POST":
+        f = request.form
+        email = f.get("email", "").strip().lower()
+        role = f.get("role", "doctor")
+        pw = f.get("password", "")
+        if not email or not f.get("name", "").strip() or role not in ROLES or len(pw) < 8:
+            flash("Completează numele, emailul, rolul și o parolă de minim 8 caractere.", "error")
+        elif q("SELECT 1 FROM users WHERE email=?", (email,), one=True):
+            flash("Există deja un cont cu acest email.", "error")
+        else:
+            ex("INSERT INTO users (email, name, role, clinic, phone, password_hash) VALUES (?,?,?,?,?,?)",
+               (email, f["name"].strip(), role, f.get("clinic", "").strip(), f.get("phone", "").strip(),
+                generate_password_hash(pw)))
+            flash(f"Cont creat pentru {email}. Trimite-i parola pe un canal sigur.", "ok")
+        return redirect(url_for("admin_users"))
+    users = q("""SELECT u.*, (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases
+                 FROM users u ORDER BY u.role, u.name""")
+    return render_template("admin/users.html", users=users, prefill=request.args)
+
+
+@app.route("/admin/utilizatori/<int:user_id>", methods=["POST"])
+@roles_required("admin")
+def admin_user_update(user_id):
+    user = q("SELECT * FROM users WHERE id=?", (user_id,), one=True)
+    if not user:
+        abort(404)
+    action = request.form.get("action")
+    if action == "toggle":
+        if user_id == g.user["id"]:
+            flash("Nu îți poți dezactiva propriul cont.", "error")
+        else:
+            ex("UPDATE users SET active=? WHERE id=?", (0 if user["active"] else 1, user_id))
+            flash("Statusul contului a fost schimbat.", "ok")
+    elif action == "password":
+        pw = request.form.get("password", "")
+        if len(pw) < 8:
+            flash("Parola trebuie să aibă minim 8 caractere.", "error")
+        else:
+            ex("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), user_id))
+            flash(f"Parola pentru {user['email']} a fost resetată.", "ok")
+    elif action == "edit":
+        f = request.form
+        ex("UPDATE users SET name=?, clinic=?, phone=? WHERE id=?",
+           (f.get("name", user["name"]).strip() or user["name"], f.get("clinic", "").strip(),
+            f.get("phone", "").strip(), user_id))
+        flash("Datele au fost salvate.", "ok")
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/preturi", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_prices():
+    if request.method == "POST":
+        f = request.form
+
+        def num(key, required):
+            v = (f.get(key) or "").replace(",", ".").strip()
+            if not v:
+                return None if not required else -1
+            try:
+                return float(v)
+            except ValueError:
+                return -1
+        price, price_cad = num("price", True), num("price_cad", False)
+        currency = f.get("currency") if f.get("currency") in CURRENCIES else "MDL"
+        wid = f.get("id")
+        if not f.get("name", "").strip() or price < 0 or (price_cad is not None and price_cad < 0):
+            flash("Completează denumirea și prețuri valide.", "error")
+        elif wid:
+            ex("""UPDATE work_types SET name=?, unit=?, price=?, price_cad=?, currency=?, category=?, active=?
+                  WHERE id=?""",
+               (f["name"].strip(), f.get("unit", "unitate").strip(), price, price_cad, currency,
+                f.get("category", "").strip(), 1 if f.get("active") else 0, wid))
+            flash("Prețul a fost actualizat.", "ok")
+        else:
+            ex("INSERT INTO work_types (name, unit, price, price_cad, currency, category) VALUES (?,?,?,?,?,?)",
+               (f["name"].strip(), f.get("unit", "unitate").strip() or "unitate", price, price_cad, currency,
+                f.get("category", "").strip()))
+            flash("Lucrare adăugată în lista de prețuri.", "ok")
+        return redirect(url_for("admin_prices"))
+    items = q("""SELECT * FROM work_types ORDER BY category = 'Colaborare laboratoare' DESC, category,
+                 active DESC, id""")
+    groups = {}
+    for w in items:
+        groups.setdefault(w["category"] or "Fără categorie", []).append(w)
+    return render_template("admin/prices.html", groups=groups,
+                           categories=sorted({w["category"] for w in items if w["category"]}))
+
+
+@app.route("/admin/finante")
+@roles_required("admin")
+def admin_finance():
+    month = request.args.get("luna") or date.today().strftime("%Y-%m")
+    payments = q("""SELECT p.*, u.name doctor_name, u.clinic FROM payments p JOIN users u ON u.id=p.doctor_id
+                    WHERE strftime('%Y-%m', p.paid_on)=? ORDER BY p.paid_on DESC, p.id DESC""", (month,))
+    expenses = q("SELECT * FROM expenses WHERE strftime('%Y-%m', spent_on)=? ORDER BY spent_on DESC, id DESC", (month,))
+    balances = doctor_balances()
+    doctors = q("SELECT id, name, clinic FROM users WHERE role='doctor' ORDER BY name")
+    tot_in, tot_out = {}, {}
+    for p in payments:
+        tot_in[p["currency"]] = tot_in.get(p["currency"], 0) + p["amount"]
+    for e in expenses:
+        tot_out[e["currency"]] = tot_out.get(e["currency"], 0) + e["amount"]
+    return render_template("admin/finance.html", month=month, payments=payments, expenses=expenses,
+                           balances=balances, doctors=doctors, tot_in=tot_in, tot_out=tot_out)
+
+
+def parse_amount(v):
+    try:
+        a = float((v or "").replace(",", ".").replace(" ", ""))
+        return a if a > 0 else None
+    except ValueError:
+        return None
+
+
+@app.route("/admin/plati", methods=["POST"])
+@roles_required("admin")
+def admin_payment_add():
+    f = request.form
+    amount = parse_amount(f.get("amount"))
+    if not amount or not q("SELECT 1 FROM users WHERE id=? AND role='doctor'", (f.get("doctor_id"),), one=True):
+        flash("Alege doctorul și o sumă validă.", "error")
+    else:
+        ex("INSERT INTO payments (doctor_id, amount, paid_on, method, note, created_by, currency) VALUES (?,?,?,?,?,?,?)",
+           (f["doctor_id"], amount, f.get("paid_on") or date.today().isoformat(), f.get("method", ""),
+            f.get("note", "").strip(), g.user["id"], f.get("currency") if f.get("currency") in CURRENCIES else "MDL"))
+        flash("Plata a fost înregistrată.", "ok")
+    return redirect(url_for("admin_finance"))
+
+
+@app.route("/admin/cheltuieli", methods=["POST"])
+@roles_required("admin")
+def admin_expense_add():
+    f = request.form
+    amount = parse_amount(f.get("amount"))
+    if not amount:
+        flash("Introdu o sumă validă.", "error")
+    else:
+        ex("INSERT INTO expenses (amount, spent_on, category, note, created_by, currency) VALUES (?,?,?,?,?,?)",
+           (amount, f.get("spent_on") or date.today().isoformat(), f.get("category", "").strip(),
+            f.get("note", "").strip(), g.user["id"], f.get("currency") if f.get("currency") in CURRENCIES else "MDL"))
+        flash("Cheltuiala a fost înregistrată.", "ok")
+    return redirect(url_for("admin_finance"))
+
+
+@app.route("/admin/stoc", methods=["GET", "POST"])
+@roles_required("admin", "tech")
+def admin_stock():
+    if request.method == "POST":
+        if g.user["role"] != "admin":
+            abort(403)
+        f = request.form
+        try:
+            qty = float((f.get("qty") or "0").replace(",", "."))
+            min_qty = float((f.get("min_qty") or "0").replace(",", "."))
+        except ValueError:
+            qty = min_qty = None
+        if not f.get("name", "").strip() or qty is None:
+            flash("Completează denumirea și cantități valide.", "error")
+        else:
+            ex("INSERT INTO stock_items (name, unit, qty, min_qty) VALUES (?,?,?,?)",
+               (f["name"].strip(), f.get("unit", "buc").strip() or "buc", qty, min_qty))
+            flash("Material adăugat.", "ok")
+        return redirect(url_for("admin_stock"))
+    items = q("SELECT * FROM stock_items ORDER BY name")
+    moves = q("""SELECT m.*, i.name item_name, i.unit, u.name author, c.code case_code, c.id cid
+                 FROM stock_moves m JOIN stock_items i ON i.id=m.item_id
+                 LEFT JOIN users u ON u.id=m.user_id LEFT JOIN cases c ON c.id=m.case_id
+                 ORDER BY m.id DESC LIMIT 50""")
+    return render_template("admin/stock.html", items=items, moves=moves)
+
+
+@app.route("/admin/stoc/<int:item_id>/miscare", methods=["POST"])
+@roles_required("admin", "tech")
+def admin_stock_move(item_id):
+    item = q("SELECT * FROM stock_items WHERE id=?", (item_id,), one=True)
+    if not item:
+        abort(404)
+    try:
+        qty = float(request.form.get("qty", "0").replace(",", "."))
+    except ValueError:
+        qty = 0
+    direction = request.form.get("dir", "in")
+    if qty <= 0:
+        flash("Cantitate invalidă.", "error")
+    else:
+        delta = qty if direction == "in" else -qty
+        ex("INSERT INTO stock_moves (item_id, delta, reason, user_id) VALUES (?,?,?,?)",
+           (item_id, delta, request.form.get("reason", "").strip() or ("Intrare" if delta > 0 else "Ieșire"),
+            g.user["id"]))
+        ex("UPDATE stock_items SET qty = qty + ? WHERE id=?", (delta, item_id))
+        flash("Mișcarea de stoc a fost înregistrată.", "ok")
+    return redirect(url_for("admin_stock"))
+
+
+CLINIC_STATUSES = [
+    ("prospect", "De contactat"),
+    ("contactat", "Contactat"),
+    ("interesat", "Interesat"),
+    ("client", "Client"),
+    ("refuz", "Nu e interesat"),
+]
+CLINIC_STATUS_LABEL = dict(CLINIC_STATUSES)
+CLINIC_SORTS = {
+    "nume": "name COLLATE NOCASE",
+    "venit": "revenue IS NULL, revenue DESC",
+    "angajati": "employees IS NULL, employees DESC",
+    "actiune": "next_action IS NULL, next_action",
+}
+
+
+@app.route("/admin/clinici")
+@roles_required("admin")
+def admin_clinics():
+    a = request.args
+    where, args = ["1=1"], []
+    if a.get("q"):
+        where.append("(name LIKE ? OR idno LIKE ? OR leaders LIKE ? OR emails LIKE ? OR phones LIKE ? OR address LIKE ?)")
+        args += [f"%{a['q'].strip()}%"] * 6
+    for field in ("region", "status", "size"):
+        if a.get(field):
+            where.append(f"{field}=?")
+            args.append(a[field])
+    sort = CLINIC_SORTS.get(a.get("sort", "venit"), CLINIC_SORTS["venit"])
+    page = max(1, int(a.get("p") or 1))
+    per = 50
+    total = q(f"SELECT COUNT(*) n FROM clinics WHERE {' AND '.join(where)}", args, one=True)["n"]
+    rows = q(f"SELECT * FROM clinics WHERE {' AND '.join(where)} ORDER BY {sort} LIMIT ? OFFSET ?",
+             args + [per, (page - 1) * per])
+    regions = q("SELECT region, COUNT(*) n FROM clinics WHERE region<>'' GROUP BY region ORDER BY n DESC")
+    sizes = q("SELECT size, COUNT(*) n FROM clinics WHERE size<>'' GROUP BY size ORDER BY n DESC")
+    by_status = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM clinics GROUP BY status")}
+    params = {k: v for k, v in a.items() if k != "p"}
+    return render_template("admin/clinics.html", rows=rows, total=total, page=page, pages=(total + per - 1) // per,
+                           regions=regions, sizes=sizes, by_status=by_status, params=params,
+                           CLINIC_STATUSES=CLINIC_STATUSES, CLINIC_STATUS_LABEL=CLINIC_STATUS_LABEL)
+
+
+@app.route("/admin/clinici/import", methods=["POST"])
+@roles_required("admin")
+def admin_clinics_import():
+    import clinics_import
+    up = request.files.get("file")
+    if not up or not up.filename:
+        flash("Alege fișierul Excel (.xls) sau CSV.", "error")
+        return redirect(url_for("admin_clinics"))
+    try:
+        rows = clinics_import.read_rows(up.filename, up.read())
+        added, updated = clinics_import.upsert(get_db(), rows)
+    except Exception as e:  # fișier stricat sau format greșit
+        flash(f"Importul nu a reușit: {e}", "error")
+        return redirect(url_for("admin_clinics"))
+    flash(f"Import reușit: {added} clinici noi, {updated} actualizate. Statusurile și notițele existente au fost păstrate.", "ok")
+    return redirect(url_for("admin_clinics"))
+
+
+@app.route("/admin/clinici/<int:clinic_id>", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_clinic_detail(clinic_id):
+    c = q("SELECT * FROM clinics WHERE id=?", (clinic_id,), one=True)
+    if not c:
+        abort(404)
+    if request.method == "POST":
+        status = request.form.get("status", c["status"])
+        if status not in CLINIC_STATUS_LABEL:
+            abort(400)
+        note = request.form.get("add_note", "").strip()
+        notes = c["notes"] or ""
+        if note:
+            stamp = datetime.now().strftime("%d.%m.%Y %H:%M")
+            notes = f"[{stamp} · {g.user['name']}] {note}\n" + notes
+        ex("UPDATE clinics SET status=?, notes=?, next_action=?, updated_at=datetime('now') WHERE id=?",
+           (status, notes[:20000], request.form.get("next_action") or None, clinic_id))
+        flash("Fișa clinicii a fost actualizată.", "ok")
+        return redirect(url_for("admin_clinic_detail", clinic_id=clinic_id))
+    doctors = q("SELECT id, name, email FROM users WHERE role='doctor' AND clinic=?", (c["name"],))
+    return render_template("admin/clinic_detail.html", c=c, doctors=doctors,
+                           CLINIC_STATUSES=CLINIC_STATUSES, CLINIC_STATUS_LABEL=CLINIC_STATUS_LABEL)
+
+
+@app.route("/admin/export/<what>.csv")
+@roles_required("admin")
+def admin_export(what):
+    queries = {
+        "cazuri": ("""SELECT c.code Cod, c.created_at Creat, d.name Doctor, d.clinic Clinica, c.patient_code Pacient,
+                       w.name Lucrare, c.quantity Cantitate, c.teeth Dinti, c.shade Culoare, c.due_date Termen,
+                       c.status Status, t.name Tehnician, c.variant Varianta, c.price_total Pret, c.currency Moneda
+                     FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
+                     LEFT JOIN work_types w ON w.id=c.work_type_id ORDER BY c.id""", ()),
+        "plati": ("""SELECT p.paid_on Data, u.name Doctor, u.clinic Clinica, p.amount Suma, p.currency Moneda, p.method Metoda, p.note Nota
+                    FROM payments p JOIN users u ON u.id=p.doctor_id ORDER BY p.paid_on""", ()),
+        "cheltuieli": ("SELECT spent_on Data, category Categorie, amount Suma, currency Moneda, note Nota FROM expenses ORDER BY spent_on", ()),
+        "clinici": ("""SELECT name Denumire, idno IDNO, region Regiune, locality Localitate, address Adresa,
+                        phones Telefoane, emails Email, web Web, contacts Contacte, employees Angajati,
+                        revenue Venituri2024, net_profit ProfitNet2024, status Status, next_action UrmatoareaActiune,
+                        notes Notite FROM clinics ORDER BY name""", ()),
+        "preturi": ("""SELECT category Categorie, name Denumire, unit Unitate, price PretSTL, price_cad PretCAD,
+                        currency Moneda, active Activ FROM work_types ORDER BY category, id""", ()),
+        "stoc": ("SELECT name Material, unit Unitate, qty Cantitate, min_qty Minim FROM stock_items ORDER BY name", ()),
+        "datorii": (None, None),
+    }
+    if what not in queries:
+        abort(404)
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=";")
+    if what == "datorii":
+        w.writerow(["Doctor", "Clinica", "Moneda", "Facturat", "Achitat", "Sold"])
+        for b in doctor_balances():
+            w.writerow([b["name"], b["clinic"], b["currency"], f"{b['billed']:.2f}", f"{b['paid']:.2f}",
+                        f"{b['billed'] - b['paid']:.2f}"])
+    else:
+        rows = q(*queries[what])
+        if rows:
+            w.writerow(rows[0].keys())
+            for r in rows:
+                w.writerow(list(r))
+    data = "﻿" + out.getvalue()  # BOM ca Excel să afișeze corect diacriticele
+    return Response(data, mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f"attachment; filename=1lab_{what}_{date.today()}.csv"})
+
+
+@app.errorhandler(403)
+def forbidden(_e):
+    return render_template("error.html", code=403, msg="Nu ai acces la această pagină."), 403
+
+
+@app.errorhandler(404)
+def not_found(_e):
+    return render_template("error.html", code=404, msg="Pagina nu a fost găsită."), 404
+
+
+@app.errorhandler(503)
+def unavailable(_e):
+    return render_template("error.html", code=503, msg="Stocarea nu răspunde momentan. Reîncearcă peste câteva secunde."), 503
+
+
+@app.errorhandler(413)
+def too_large(_e):
+    return render_template("error.html", code=413, msg=f"Fișierul este prea mare (maxim {app.config['MAX_CONTENT_LENGTH'] // (1024 * 1024)} MB)."), 413
+
+
+# --------------------------------------------------------------------------
+# Comenzi de administrare (CLI)
+# --------------------------------------------------------------------------
+@app.cli.command("init-db")
+def init_db_cmd():
+    """Creează tabelele."""
+    init_db()
+    migrate()
+    click.echo("Baza de date este gata: " + db_path())
+
+
+@app.cli.command("create-admin")
+@click.option("--email", prompt=True)
+@click.option("--name", prompt="Nume")
+@click.password_option()
+def create_admin_cmd(email, name, password):
+    """Creează un cont de administrator."""
+    init_db()
+    migrate()
+    ex("INSERT INTO users (email, name, role, password_hash) VALUES (?,?,?,?)",
+       (email.strip().lower(), name, "admin", generate_password_hash(password)))
+    click.echo(f"Administrator creat: {email}")
+
+
+@app.cli.command("seed-demo")
+def seed_demo_cmd():
+    """Date de test (NU rula în producție)."""
+    import demo
+    demo.seed(get_db(), init_db, upload_dir)
+    migrate()
+    click.echo("Date demo încărcate. Parola pentru toate conturile: demo1234")
+
+
+if __name__ == "__main__":
+    app.run(debug=True)

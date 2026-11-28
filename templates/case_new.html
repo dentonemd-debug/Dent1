@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}Caz nou{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Caz nou</h1><p class="muted" style="margin:0">Completează fișa și atașează fișierele. Laboratorul primește cazul imediat.</p></div></div>
+<form method="post" enctype="multipart/form-data" class="case-grid">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="stack">
+    <div class="card">
+      <h2>Fișa lucrării</h2>
+      {% if doctors %}
+      <div class="field"><label>Doctor *</label>
+        <select name="doctor_id" required><option value="">— alege —</option>
+          {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if form.get('doctor_id')|string == d.id|string }}>{{ d.name }}{% if d.clinic %} · {{ d.clinic }}{% endif %}</option>{% endfor %}
+        </select></div>
+      {% endif %}
+      <div class="row">
+        <div class="field"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
+          <div class="muted small">Nu introduce numele complet al pacientului.</div></div>
+        <div class="field"><label>Termen dorit</label><input type="date" name="due_date" value="{{ form.get('due_date','') }}"></div>
+      </div>
+      <div class="row">
+        <div class="field" style="flex:2"><label>Tip lucrare</label>
+          <select name="work_type_id" data-wt><option value="">— alege —</option>
+            {% for cat, items in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
+            {% for w in items %}<option value="{{ w.id }}" data-cad="{{ 1 if w.price_cad is not none else 0 }}" {{ 'selected' if form.get('work_type_id')|string == w.id|string }}>{{ w.name }} — {% if w.price_cad is not none %}STL {{ w.price|money(w.currency) }} / CAD {{ w.price_cad|money(w.currency) }}{% else %}{{ w.price|money(w.currency) }}{% endif %}</option>{% endfor %}
+            </optgroup>{% endfor %}
+          </select></div>
+        <div class="field"><label>Cantitate</label><input type="number" name="quantity" min="1" value="{{ form.get('quantity', 1) }}"></div>
+      </div>
+      <div class="field" data-variant hidden><label>Variantă</label>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="radio" name="variant" value="cad" style="width:auto" {{ 'checked' if form.get('variant','cad') != 'stl' }}> {{ VARIANTS.cad }}</label>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="radio" name="variant" value="stl" style="width:auto" {{ 'checked' if form.get('variant') == 'stl' }}> {{ VARIANTS.stl }}</label>
+      </div>
+      <div class="row">
+        <div class="field"><label>Dinți</label><input name="teeth" value="{{ form.get('teeth','') }}" placeholder="ex. 11, 21 sau 13-23"></div>
+        <div class="field"><label>Culoare</label><input name="shade" value="{{ form.get('shade','') }}" placeholder="ex. A2, BL2"></div>
+      </div>
+      <div class="field"><label>Observații pentru laborator</label><textarea name="notes" placeholder="Implant, material, preferințe de formă, termen urgent…">{{ form.get('notes','') }}</textarea></div>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h2>Fișiere</h2>
+      <div class="field"><label>Tip fișiere</label>
+        <select name="kind">{% for k, l in FILE_KINDS if k != 'design' %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+      <label class="drop" data-drop>
+        <input type="file" name="files" multiple>
+        <div><b>Trage fișierele aici</b><br>sau apasă pentru a alege</div>
+        <div class="small">STL, PLY, OBJ, poze, CBCT (.zip), PDF</div>
+        <div class="files"></div>
+      </label>
+      <p class="muted small">Poți adăuga și alte fișiere după ce creezi cazul (de ex. pozele separat de scanări).</p>
+    </div>
+    <button class="btn primary" style="width:100%;padding:12px">Trimite cazul în laborator</button>
+  </div>
+</form>
+{% endblock %}

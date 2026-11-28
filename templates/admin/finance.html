@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Finanțe{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Finanțe</h1><p class="muted" style="margin:0">Încasări, cheltuieli și soldul fiecărei clinici</p></div>
+  <form method="get" class="row" style="flex:0 0 auto">
+    <input type="month" name="luna" value="{{ month }}" onchange="this.form.submit()">
+  </form>
+</div>
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card stat"><div class="n" style="color:var(--ok)">{{ tot_in|moneys }}</div><div class="l">Încasări în {{ month }}</div></div>
+  <div class="card stat"><div class="n">{{ tot_out|moneys }}</div><div class="l">Cheltuieli în {{ month }}</div></div>
+  {% set diff = {} %}{% for cur in CURRENCIES %}{% set _ = diff.update({cur: tot_in.get(cur, 0) - tot_out.get(cur, 0)}) %}{% endfor %}
+  <div class="card stat"><div class="n">{{ diff|moneys }}</div><div class="l">Diferență</div></div>
+</div>
+
+<div class="card table-card" style="margin-bottom:16px">
+  <div style="padding:16px 18px 0" class="row"><h2>Sold pe clinici</h2>
+    <span class="right muted small">Facturat = cazuri cu status „Gata” sau „Livrat”</span></div>
+  <table>
+    <thead><tr><th>Doctor</th><th>Clinică</th><th>Monedă</th><th class="right">Facturat</th><th class="right">Achitat</th><th class="right">Sold (datorie)</th></tr></thead>
+    <tbody>
+    {% for b in balances %}{% set s = b.billed - b.paid %}
+      <tr><td>{{ b.name }}</td><td>{{ b.clinic or '—' }}</td><td>{{ b.currency }}</td><td class="right">{{ b.billed|money(b.currency) }}</td><td class="right">{{ b.paid|money(b.currency) }}</td>
+        <td class="right {{ 'overdue' if s > 0 }}"><b>{{ s|money(b.currency) }}</b></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Nicio lucrare facturată încă.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="grid g2">
+  <div class="card">
+    <h2>Încasare nouă (de la clinică)</h2>
+    <form method="post" action="{{ url_for('admin_payment_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label>Doctor / clinică</label><select name="doctor_id" required><option value="">— alege —</option>
+        {% for d in doctors %}<option value="{{ d.id }}">{{ d.name }}{% if d.clinic %} · {{ d.clinic }}{% endif %}</option>{% endfor %}</select></div>
+      <div class="row">
+        <div class="field"><label>Suma</label><input name="amount" required inputmode="decimal"></div>
+        <div class="field" style="flex:0 0 90px"><label>Monedă</label><select name="currency">{% for cur in CURRENCIES %}<option>{{ cur }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Data</label><input type="date" name="paid_on" value="{{ today }}"></div>
+        <div class="field"><label>Metoda</label><select name="method"><option>Transfer</option><option>Numerar</option><option>Card</option></select></div>
+      </div>
+      <div class="field"><label>Notă</label><input name="note"></div>
+      <button class="btn primary">Înregistrează încasarea</button>
+    </form>
+    <h2 style="margin-top:22px">Încasări în {{ month }}</h2>
+    {% for p in payments %}
+      <div class="file"><div class="nm"><b>{{ p.doctor_name }}</b><span class="muted small">{{ p.paid_on|d }} · {{ p.method }}{% if p.note %} · {{ p.note }}{% endif %}</span></div><b>{{ p.amount|money(p.currency) }}</b></div>
+    {% else %}<p class="muted">Nicio încasare.</p>{% endfor %}
+  </div>
+  <div class="card">
+    <h2>Cheltuială nouă</h2>
+    <form method="post" action="{{ url_for('admin_expense_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="row">
+        <div class="field"><label>Suma</label><input name="amount" required inputmode="decimal"></div>
+        <div class="field" style="flex:0 0 90px"><label>Monedă</label><select name="currency">{% for cur in CURRENCIES %}<option>{{ cur }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Data</label><input type="date" name="spent_on" value="{{ today }}"></div>
+        <div class="field"><label>Categorie</label><input name="category" list="cats" placeholder="Materiale"></div>
+        <datalist id="cats"><option>Materiale</option><option>Salarii</option><option>Chirie</option><option>Utilități</option><option>Echipament</option><option>Curierat</option><option>Altele</option></datalist>
+      </div>
+      <div class="field"><label>Notă</label><input name="note"></div>
+      <button class="btn primary">Înregistrează cheltuiala</button>
+    </form>
+    <h2 style="margin-top:22px">Cheltuieli în {{ month }}</h2>
+    {% for e in expenses %}
+      <div class="file"><div class="nm"><b>{{ e.category or 'Fără categorie' }}</b><span class="muted small">{{ e.spent_on|d }}{% if e.note %} · {{ e.note }}{% endif %}</span></div><b>{{ e.amount|money(e.currency) }}</b></div>
+    {% else %}<p class="muted">Nicio cheltuială.</p>{% endfor %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Export pentru contabilitate (Excel / CSV)</h2>
+  <div class="row" style="flex-wrap:wrap">
+    {% for k, l in [('cazuri','Cazuri'),('plati','Încasări'),('cheltuieli','Cheltuieli'),('datorii','Solduri clinici'),('stoc','Stoc')] %}
+      <a class="btn shrink" href="{{ url_for('admin_export', what=k) }}">⬇ {{ l }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,230 @@
+{% extends 'base.html' %}
+{% block title %}{{ c.code }}{% endblock %}
+{% block content %}
+{% set dicoms = [] %}
+{% for f in files %}{% set ext = (f.filename.rsplit('.', 1)[-1]|lower) if '.' in f.filename else '' %}
+  {% if ext in ('dcm', 'dicom') or (f.kind == 'cbct' and ext in ('zip', '', 'ima')) %}{% set _ = dicoms.append(f) %}{% endif %}
+{% endfor %}
+{% set late = c.due_date and c.due_date < today and c.status not in ('gata','livrat','anulat') %}
+<div class="head">
+  <div>
+    <p class="muted small" style="margin:0"><a href="{{ url_for('cases') }}">← Cazuri</a></p>
+    <h1>{{ c.code }} <span class="badge st-{{ c.status }}" style="vertical-align:middle">{{ STATUS_LABEL[c.status] }}</span></h1>
+    <p class="muted" style="margin:0">Pacient {{ c.patient_code }} · {{ c.work_name or 'Lucrare nespecificată' }}{% if c.quantity > 1 %} ×{{ c.quantity }}{% endif %}
+      {% if c.due_date %} · termen <span class="{{ 'overdue' if late }}">{{ c.due_date|d }}</span>{% endif %}</p>
+  </div>
+  <div class="row" style="flex:0 0 auto">
+    {% if files %}<a class="btn" href="{{ url_for('case_zip', case_id=c.id) }}">⬇ Descarcă tot (.zip)</a>{% endif %}
+  </div>
+</div>
+
+<div class="case-grid">
+  <div class="stack">
+    {% if g.user.role == 'doctor' and c.status == 'aprobare' %}
+    <div class="callout">
+      <h2>Designul așteaptă aprobarea ta</h2>
+      <p style="margin-top:0">Verifică modelul 3D de mai jos. Poți aproba sau cere corecturi.</p>
+      <form method="post" action="{{ url_for('case_status', case_id=c.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><textarea name="note" placeholder="Comentariu (obligatoriu dacă ceri corecturi)…" style="min-height:60px"></textarea></div>
+        <button class="btn ok" name="status" value="productie">✓ Aprob designul</button>
+        <button class="btn danger" name="status" value="corecturi" data-need-note>Cer corecturi</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="card" id="vizualizare">
+      {% set tab0 = 'dicom' if dicoms and not models else 'models' %}
+      <div class="row" style="align-items:center;margin-bottom:12px">
+        <h2 style="margin:0">Vizualizare 3D</h2>
+        <div class="seg shrink">
+          <button type="button" data-tab="models" class="{{ 'on' if tab0 == 'models' }}">Modele 3D (STL/PLY/OBJ) · {{ models|length }}</button>
+          <button type="button" data-tab="dicom" class="{{ 'on' if tab0 == 'dicom' }}">CBCT / DICOM · {{ dicoms|length }}</button>
+        </div>
+      </div>
+      <div data-pane="models" {{ 'hidden' if tab0 != 'models' }}>
+        <div class="viewer" id="viewer"
+             data-models='[{% for m in models %}{"id":{{ m.id }},"name":{{ m.filename|tojson }},"kind":"{{ m.kind }}","url":"{{ url_for('file_download', file_id=m.id, inline=1) }}"}{{ "," if not loop.last }}{% endfor %}]'>
+          {% if not models %}<div class="empty">Niciun fișier STL / PLY / OBJ încă.</div>{% endif %}
+          <div class="bar"></div>
+          {% if models %}<div class="hint">Rotește: click stânga · Mută: click dreapta · Zoom: rotița</div>{% endif %}
+        </div>
+      </div>
+      <div data-pane="dicom" {{ 'hidden' if tab0 != 'dicom' }}>
+        {% if dicoms %}
+        <div id="dicom" data-files='[{% for d in dicoms %}{{ url_for('file_download', file_id=d.id, inline=1)|tojson }}{{ "," if not loop.last }}{% endfor %}]'>
+          <div class="dbar">
+            <span class="muted small">Fereastră:</span>
+            <button type="button" data-preset="os">Os</button>
+            <button type="button" data-preset="dinti" class="on">Dinți</button>
+            <button type="button" data-preset="moale">Țesut moale</button>
+            <span class="muted small" style="margin-left:10px">3D:</span>
+            <button type="button" data-mode="os" class="on">Suprafață</button>
+            <button type="button" data-mode="mip">MIP</button>
+          </div>
+          <p class="muted small" data-status style="margin:8px 0">Se pregătește…</p>
+          <div class="dgrid" hidden>
+            <div class="dview" data-view="axial"><canvas></canvas><span class="lbl"></span></div>
+            <div class="dview" data-view="3d"><canvas></canvas><span class="lbl"></span></div>
+            <div class="dview" data-view="coronal"><canvas></canvas><span class="lbl"></span></div>
+            <div class="dview" data-view="sagittal"><canvas></canvas><span class="lbl"></span></div>
+          </div>
+          <p class="muted small" style="margin:8px 0 0">Click: navigare între secțiuni · Rotița: schimbă felia · Click dreapta + trage (sau Shift): contrast · În 3D: trage pentru rotire</p>
+        </div>
+        {% else %}
+        <div class="viewer"><div class="empty">Niciun CBCT încă. Încarcă fișiere .dcm sau o arhivă .zip cu tipul „CBCT / DICOM”.</div></div>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if images %}
+    <div class="card">
+      <h2>Poze</h2>
+      <div class="thumbs">
+        {% for im in images %}<a href="{{ url_for('file_download', file_id=im.id, inline=1) }}" target="_blank" title="{{ im.filename }}"><img src="{{ url_for('file_download', file_id=im.id, inline=1) }}" alt="{{ im.filename }}" loading="lazy"></a>{% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card" id="fisiere">
+      <h2>Fișiere</h2>
+      {% for f in files %}
+        {% set ext = f.filename.rsplit('.',1)[-1]|upper if '.' in f.filename else '—' %}
+        <div class="file">
+          <div class="ic">{{ ext[:4] }}</div>
+          <div class="nm"><b title="{{ f.filename }}">{{ f.filename }}</b>
+            <span class="muted small"><span class="badge {{ 'k-design' if f.kind == 'design' }}">{{ FILE_KIND_LABEL.get(f.kind, f.kind) }}</span>
+              {{ f.size|size }} · {{ f.uploader }} · {{ f.created_at|dt }}</span></div>
+          <a class="btn sm" href="{{ url_for('file_download', file_id=f.id) }}">Descarcă</a>
+          {% if f.uploader_id == g.user.id or g.user.role == 'admin' %}
+          <form class="inline" method="post" action="{{ url_for('file_delete', file_id=f.id) }}" data-confirm="Ștergi fișierul {{ f.filename }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm danger" title="Șterge">✕</button></form>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="muted">Niciun fișier încă.</p>
+      {% endfor %}
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('case_upload', case_id=c.id) }}" style="margin-top:16px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="row">
+          <div class="field" style="flex:0 0 220px"><label>Tip</label>
+            <select name="kind">{% for k, l in FILE_KINDS if k != 'design' or is_lab() %}<option value="{{ k }}" {{ 'selected' if is_lab() and k == 'design' }}>{{ l }}</option>{% endfor %}</select></div>
+          <div class="field"><label>&nbsp;</label>
+            <label class="drop" data-drop style="padding:12px"><input type="file" name="files" multiple>
+              <b>Trage fișierele aici</b> sau apasă<div class="files"></div></label></div>
+          <div class="field shrink"><label>&nbsp;</label><button class="btn primary">Încarcă</button></div>
+        </div>
+      </form>
+    </div>
+
+    <div class="card" id="discutie">
+      <h2>Discuție</h2>
+      {% for m in comments %}
+        <div class="msg {{ 'lab' if m.author_role in ('tech','admin') }}">
+          <div class="who">{{ m.author }}<span class="role">{{ ROLES[m.author_role] }}</span> <span class="muted small" style="font-weight:400">· {{ m.created_at|dt }}</span></div>
+          <div class="body">{{ m.body }}</div>
+        </div>
+      {% else %}
+        <p class="muted">Niciun mesaj încă.</p>
+      {% endfor %}
+      <form method="post" action="{{ url_for('case_comment', case_id=c.id) }}" style="margin-top:12px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><textarea name="body" placeholder="Scrie un mesaj pentru {{ 'doctor' if is_lab() else 'laborator' }}…" required></textarea></div>
+        <button class="btn primary">Trimite</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <h2>Detalii</h2>
+      <dl class="meta">
+        <dt>Doctor</dt><dd>{{ c.doctor_name }}</dd>
+        <dt>Clinică</dt><dd>{{ c.clinic or '—' }}</dd>
+        {% if is_lab() and c.doctor_phone %}<dt>Telefon</dt><dd>{{ c.doctor_phone }}</dd>{% endif %}
+        <dt>Pacient</dt><dd>{{ c.patient_code }}</dd>
+        <dt>Lucrare</dt><dd>{{ c.work_name or '—' }}</dd>
+        <dt>Cantitate</dt><dd>{{ c.quantity }} {{ c.work_unit or '' }}</dd>
+        <dt>Dinți</dt><dd>{{ c.teeth or '—' }}</dd>
+        <dt>Culoare</dt><dd>{{ c.shade or '—' }}</dd>
+        <dt>Termen</dt><dd class="{{ 'overdue' if late }}">{{ c.due_date|d }}</dd>
+        <dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>
+        <dt>Creat</dt><dd>{{ c.created_at|dt }}</dd>
+        {% if c.work_price_cad is not none %}<dt>Variantă</dt><dd>{{ VARIANTS[c.variant] }}</dd>{% endif %}
+        {% if g.user.role in ('admin','doctor') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
+      </dl>
+      {% if c.notes %}<p style="white-space:pre-wrap;margin-bottom:0;padding-top:12px;border-top:1px solid var(--line)"><span class="muted small">Observații</span><br>{{ c.notes }}</p>{% endif %}
+      {% if g.user.role == 'doctor' and c.status == 'nou' %}
+      <form method="post" action="{{ url_for('case_status', case_id=c.id) }}" data-confirm="Anulezi cazul?" style="margin-top:12px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm danger" name="status" value="anulat">Anulează cazul</button></form>
+      {% endif %}
+    </div>
+
+    {% if is_lab() %}
+    <div class="card">
+      <h2>Acțiuni laborator</h2>
+      <form method="post" action="{{ url_for('case_status', case_id=c.id) }}" class="field">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Status</label>
+        <div class="row"><select name="status">{% for k, l in STATUSES %}<option value="{{ k }}" {{ 'selected' if k == c.status }}>{{ l }}</option>{% endfor %}</select>
+          <button class="btn shrink">Salvează</button></div>
+        <input name="note" placeholder="Mesaj opțional pentru doctor" style="margin-top:8px">
+      </form>
+      <form method="post" action="{{ url_for('case_assign', case_id=c.id) }}" class="field">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Tehnician responsabil</label>
+        <div class="row"><select name="tech_id"><option value="">— neatribuit —</option>
+          {% for t in techs %}<option value="{{ t.id }}" {{ 'selected' if t.id == c.tech_id }}>{{ t.name }}{% if t.id == g.user.id %} (eu){% endif %}</option>{% endfor %}</select>
+          <button class="btn shrink">Atribuie</button></div>
+      </form>
+      {% if stock %}
+      <form method="post" action="{{ url_for('case_material', case_id=c.id) }}" class="field" style="margin-bottom:0">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Consum material pe acest caz</label>
+        <div class="row"><select name="item_id" style="flex:2">{% for s in stock %}<option value="{{ s.id }}">{{ s.name }} ({{ '%g'|format(s.qty) }} {{ s.unit }})</option>{% endfor %}</select>
+          <input name="qty" placeholder="cant." style="flex:0 0 70px"><button class="btn shrink">+</button></div>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if g.user.role == 'admin' %}
+    <div class="card">
+      <h2>Preț</h2>
+      <form method="post" action="{{ url_for('case_price', case_id=c.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label>Tip lucrare</label><select name="work_type_id" data-price-src><option value="">—</option>
+          {% for cat, items in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
+          {% for w in items %}<option value="{{ w.id }}" data-price="{{ w.price }}" data-cad="{{ w.price_cad if w.price_cad is not none else '' }}" data-cur="{{ w.currency }}" {{ 'selected' if w.id == c.work_type_id }}>{{ w.name }}</option>{% endfor %}
+          </optgroup>{% endfor %}</select></div>
+        <div class="row">
+          <div class="field"><label>Variantă</label><select name="variant" data-variant-sel>
+            <option value="cad" {{ 'selected' if c.variant != 'stl' }}>CAD (design + producție)</option>
+            <option value="stl" {{ 'selected' if c.variant == 'stl' }}>STL (doar producție)</option></select></div>
+          <div class="field" style="flex:0 0 90px"><label>Monedă</label><select name="currency" data-cur-sel>{% for cur in CURRENCIES %}<option {{ 'selected' if cur == c.currency }}>{{ cur }}</option>{% endfor %}</select></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>Cantitate</label><input type="number" min="1" name="quantity" value="{{ c.quantity }}" data-qty></div>
+          <div class="field"><label>Total</label><input name="price_total" value="{{ '%.2f'|format(c.price_total) }}" data-total></div>
+        </div>
+        <button class="btn">Salvează prețul</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h2>Istoric</h2>
+      <div class="timeline">
+        {% for e in events %}<div>{{ e.action }}<br><span class="muted small">{{ e.author or 'sistem' }} · {{ e.created_at|dt }}</span></div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if dicoms %}<script src="{{ url_for('static', filename='dicom.js') }}"></script>{% endif %}
+{% if models %}
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module" src="{{ url_for('static', filename='viewer.js') }}"></script>
+{% endif %}
+{% endblock %}

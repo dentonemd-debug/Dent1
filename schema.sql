@@ -1,0 +1,158 @@
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('doctor','tech','admin')),
+  clinic TEXT DEFAULT '',
+  phone TEXT DEFAULT '',
+  password_hash TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Lista de prețuri (tipuri de lucrări)
+CREATE TABLE IF NOT EXISTS work_types (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'unitate',
+  price REAL NOT NULL DEFAULT 0,
+  price_cad REAL,
+  currency TEXT NOT NULL DEFAULT 'MDL',
+  category TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS cases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  doctor_id INTEGER NOT NULL REFERENCES users(id),
+  tech_id INTEGER REFERENCES users(id),
+  patient_code TEXT NOT NULL,
+  work_type_id INTEGER REFERENCES work_types(id),
+  teeth TEXT DEFAULT '',
+  shade TEXT DEFAULT '',
+  quantity INTEGER NOT NULL DEFAULT 1,
+  due_date TEXT,
+  notes TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'nou',
+  price_total REAL NOT NULL DEFAULT 0,
+  variant TEXT NOT NULL DEFAULT 'cad',
+  currency TEXT NOT NULL DEFAULT 'MDL',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  uploader_id INTEGER NOT NULL REFERENCES users(id),
+  kind TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  stored_name TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Istoricul cazului (cine, ce, când)
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Plăți primite de la doctori/clinici
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  doctor_id INTEGER NOT NULL REFERENCES users(id),
+  amount REAL NOT NULL,
+  paid_on TEXT NOT NULL,
+  method TEXT DEFAULT '',
+  currency TEXT NOT NULL DEFAULT 'MDL',
+  note TEXT DEFAULT '',
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Cheltuieli ale laboratorului (ieșiri de bani)
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  amount REAL NOT NULL,
+  spent_on TEXT NOT NULL,
+  category TEXT DEFAULT '',
+  currency TEXT NOT NULL DEFAULT 'MDL',
+  note TEXT DEFAULT '',
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Stoc materiale
+CREATE TABLE IF NOT EXISTS stock_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'buc',
+  qty REAL NOT NULL DEFAULT 0,
+  min_qty REAL NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS stock_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id INTEGER NOT NULL REFERENCES stock_items(id) ON DELETE CASCADE,
+  delta REAL NOT NULL,
+  reason TEXT DEFAULT '',
+  case_id INTEGER REFERENCES cases(id),
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_cases_doctor ON cases(doctor_id);
+CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
+CREATE INDEX IF NOT EXISTS idx_files_case ON files(case_id);
+CREATE INDEX IF NOT EXISTS idx_comments_case ON comments(case_id);
+
+-- Baza de clinici (potențiali clienți), importată din Excel
+CREATE TABLE IF NOT EXISTS clinics (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ext_key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  idno TEXT DEFAULT '',
+  region TEXT DEFAULT '',
+  locality TEXT DEFAULT '',
+  address TEXT DEFAULT '',
+  legal_address TEXT DEFAULT '',
+  phones TEXT DEFAULT '',
+  emails TEXT DEFAULT '',
+  web TEXT DEFAULT '',
+  leaders TEXT DEFAULT '',
+  contacts TEXT DEFAULT '',
+  founded TEXT DEFAULT '',
+  employees INTEGER,
+  branches INTEGER,
+  hours TEXT DEFAULT '',
+  brands TEXT DEFAULT '',
+  activity TEXT DEFAULT '',
+  ownership TEXT DEFAULT '',
+  size TEXT DEFAULT '',
+  revenue REAL,
+  net_profit REAL,
+  total_assets REAL,
+  market_share REAL,
+  founders TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'prospect',
+  notes TEXT DEFAULT '',
+  next_action TEXT,
+  imported_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_clinics_status ON clinics(status);

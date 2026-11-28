@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autentificare · 1lab.md</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="login">
+  <div class="art">
+    <div class="brand"><span class="dot">1L</span><div>1lab.md<small>Untiladent Lab</small></div></div>
+    <div>
+      <h1>Un singur spațiu de lucru pentru clinică și laborator.</h1>
+      <p>Trimiteți scanări, poze și CBCT, aprobați designurile în 3D și urmăriți fiecare lucrare de la amprentă până la livrare.</p>
+    </div>
+    <p class="small">© Untiladent Lab</p>
+  </div>
+  <div class="form">
+    <div class="card">
+      <h1>Autentificare</h1>
+      <p class="muted" style="margin-top:0">Intră în contul tău 1lab.</p>
+      {% for cat, msg in get_flashed_messages(with_categories=true) %}
+        <div class="flash {{ cat }}">{{ msg }}</div>
+      {% endfor %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label>Email</label><input type="email" name="email" required autofocus></div>
+        <div class="field"><label>Parolă</label><input type="password" name="password" required></div>
+        <button class="btn primary" style="width:100%">Intră</button>
+      </form>
+      {% if DEMO_MODE and DEMO_PW_PUBLIC %}
+      <div class="flash" style="background:#fef4e6;color:#b54708;margin-top:14px;font-weight:400;font-size:13px">
+        <b>Demo</b>: parola pentru toate conturile este <code>demo1234</code><br>
+        admin@1lab.md · tehnician@1lab.md · doctor@1lab.md · doctor2@1lab.md</div>
+      {% endif %}
+      <p class="muted small" style="margin-bottom:0">Nu ai cont? Contactează laboratorul și îți creăm unul.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

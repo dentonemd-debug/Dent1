@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}{{ c.name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <p class="muted small" style="margin:0"><a href="{{ url_for('admin_clinics') }}">← Clinici</a></p>
+    <h1>{{ c.name }} <span class="badge cs-{{ c.status }}" style="vertical-align:middle">{{ CLINIC_STATUS_LABEL[c.status] }}</span></h1>
+    <p class="muted" style="margin:0">{{ c.locality }}{% if c.region and c.region != c.locality %} · {{ c.region }}{% endif %}{% if c.idno %} · IDNO {{ c.idno }}{% endif %}</p>
+  </div>
+  {% set ph = c.phones|phones %}
+  <a class="btn" href="{{ url_for('admin_users', name=(c.leaders.split('(')[0].strip() if c.leaders else ''), clinic=c.name, email=((c.emails|split)[0] if c.emails else ''), phone=(ph[0][1] if ph else '')) }}">+ Creează cont de doctor</a>
+</div>
+
+<div class="case-grid">
+  <div class="stack">
+    <div class="card">
+      <h2>Contacte</h2>
+      <dl class="meta" style="grid-template-columns:150px 1fr">
+        <dt>Telefoane</dt><dd>{% for tel, label in ph %}<a href="tel:{{ tel }}">{{ label }}</a>{{ ', ' if not loop.last }}{% else %}—{% endfor %}</dd>
+        <dt>Email</dt><dd>{% for e in c.emails|split %}<a href="mailto:{{ e }}">{{ e }}</a>{{ ', ' if not loop.last }}{% else %}—{% endfor %}</dd>
+        <dt>Web</dt><dd>{% for w in c.web|split %}<a href="{{ w if w.startswith('http') else 'https://' ~ w }}" target="_blank" rel="noopener">{{ w }}</a>{{ ', ' if not loop.last }}{% else %}—{% endfor %}</dd>
+        <dt>Adresă</dt><dd>{{ c.address or '—' }}{% if c.address %} · <a href="https://www.google.com/maps/search/?api=1&query={{ c.address|urlencode }}" target="_blank" rel="noopener">hartă</a>{% endif %}</dd>
+        <dt>Program</dt><dd>{{ c.hours or '—' }}</dd>
+        <dt>Conducători</dt><dd style="white-space:pre-line">{{ (c.contacts or c.leaders or '—')|replace('), ', ')\n') }}</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>Despre companie</h2>
+      <dl class="meta" style="grid-template-columns:150px 1fr">
+        <dt>Anul fondării</dt><dd>{{ c.founded or '—' }}</dd>
+        <dt>Angajați</dt><dd>{{ c.employees if c.employees is not none else '—' }}</dd>
+        <dt>Filiale</dt><dd>{{ c.branches if c.branches is not none else '—' }}</dd>
+        <dt>Mărime</dt><dd>{{ c.size or '—' }}</dd>
+        <dt>Mărci</dt><dd>{{ c.brands or '—' }}</dd>
+        <dt>Activitate</dt><dd>{{ c.activity or '—' }}</dd>
+        <dt>Proprietate</dt><dd>{{ c.ownership or '—' }}</dd>
+        <dt>Fondatori</dt><dd>{{ c.founders or '—' }}</dd>
+        <dt>Adresa juridică</dt><dd>{{ c.legal_address or '—' }}</dd>
+      </dl>
+    </div>
+    <div class="grid g4">
+      <div class="card stat"><div class="n" style="font-size:19px">{{ c.revenue|mdl }}</div><div class="l">Venituri 2024</div></div>
+      <div class="card stat"><div class="n" style="font-size:19px">{{ c.net_profit|mdl }}</div><div class="l">Profit net 2024</div></div>
+      <div class="card stat"><div class="n" style="font-size:19px">{{ c.total_assets|mdl }}</div><div class="l">Total active 2024</div></div>
+      <div class="card stat"><div class="n" style="font-size:19px">{{ ('%.2f'|format(c.market_share)) ~ ' %' if c.market_share is not none else '—' }}</div><div class="l">Cotă de piață</div></div>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <h2>Lucru cu clientul</h2>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="field"><label>Status</label><select name="status">{% for k, l in CLINIC_STATUSES %}<option value="{{ k }}" {{ 'selected' if k == c.status }}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Următoarea acțiune (data)</label><input type="date" name="next_action" value="{{ c.next_action or '' }}"></div>
+        <div class="field"><label>Notiță nouă</label><textarea name="add_note" placeholder="ex. Am sunat, revin luni cu oferta de prețuri…"></textarea></div>
+        <button class="btn primary">Salvează</button>
+      </form>
+    </div>
+    {% if doctors %}
+    <div class="card"><h2>Conturi pe platformă</h2>
+      {% for d in doctors %}<div>{{ d.name }} <span class="muted small">{{ d.email }}</span></div>{% endfor %}</div>
+    {% endif %}
+    <div class="card">
+      <h2>Istoric notițe</h2>
+      {% if c.notes %}<div class="timeline" style="max-height:420px;white-space:pre-line">{{ c.notes }}</div>{% else %}<p class="muted">Nicio notiță încă.</p>{% endif %}
+      <p class="muted small" style="margin-bottom:0">Date importate: {{ c.imported_at|dt }}</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

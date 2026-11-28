@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}Stoc materiale{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Stoc materiale</h1><p class="muted" style="margin:0">Intrări, ieșiri și consum pe cazuri</p></div></div>
+
+{% if g.user.role == 'admin' %}
+<div class="card" style="margin-bottom:16px">
+  <h2>Material nou</h2>
+  <form method="post" class="row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field" style="flex:3"><label>Denumire</label><input name="name" required placeholder="ex. Disc zirconiu 98×14 A2"></div>
+    <div class="field"><label>Unitate</label><input name="unit" value="buc"></div>
+    <div class="field"><label>Cantitate inițială</label><input name="qty" value="0" inputmode="decimal"></div>
+    <div class="field"><label>Stoc minim (alertă)</label><input name="min_qty" value="0" inputmode="decimal"></div>
+    <div class="field shrink"><button class="btn primary">Adaugă</button></div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card table-card" style="margin-bottom:16px">
+  <table>
+    <thead><tr><th>Material</th><th class="right">În stoc</th><th class="right">Minim</th><th>Intrare / ieșire</th></tr></thead>
+    <tbody>
+    {% for s in items %}
+      <tr>
+        <td><b>{{ s.name }}</b></td>
+        <td class="right nowrap {{ 'overdue' if s.qty <= s.min_qty }}">{{ '%g'|format(s.qty) }} {{ s.unit }}</td>
+        <td class="right muted nowrap">{{ '%g'|format(s.min_qty) }}</td>
+        <td style="width:520px">
+          <form method="post" action="{{ url_for('admin_stock_move', item_id=s.id) }}" class="row" style="flex-wrap:nowrap">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="dir" style="flex:0 0 110px"><option value="in">+ Intrare</option><option value="out">− Ieșire</option></select>
+            <input name="qty" placeholder="cant." style="flex:0 0 80px" inputmode="decimal">
+            <input name="reason" placeholder="motiv / furnizor">
+            <button class="btn sm shrink">OK</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}<tr><td colspan="4" class="muted">Niciun material încă.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Ultimele mișcări</h2>
+  <table>
+    <thead><tr><th>Data</th><th>Material</th><th class="right">Cantitate</th><th>Motiv</th><th>Caz</th><th>Cine</th></tr></thead>
+    <tbody>
+    {% for m in moves %}
+      <tr><td class="nowrap">{{ m.created_at|dt }}</td><td>{{ m.item_name }}</td>
+        <td class="right nowrap" style="color:{{ 'var(--ok)' if m.delta > 0 else 'var(--danger)' }}">{{ '%+g'|format(m.delta) }} {{ m.unit }}</td>
+        <td>{{ m.reason }}</td><td>{% if m.case_code %}<a href="{{ url_for('case_detail', case_id=m.cid) }}">{{ m.case_code }}</a>{% endif %}</td><td>{{ m.author or '' }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Nicio mișcare încă.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

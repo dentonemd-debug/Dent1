@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Contul meu{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Contul meu</h1><p class="muted" style="margin:0">{{ g.user.email }} · {{ ROLES[g.user.role] }}</p></div></div>
+<div class="card" style="max-width:440px">
+  <h2>Schimbă parola</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field"><label>Parola actuală</label><input type="password" name="old" required></div>
+    <div class="field"><label>Parola nouă (minim 8 caractere)</label><input type="password" name="new" minlength="8" required></div>
+    <button class="btn primary">Salvează</button>
+  </form>
+</div>
+{% endblock %}

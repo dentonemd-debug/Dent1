@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Panou{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Panou laborator</h1><p class="muted" style="margin:0">Situația la zi și luna curentă</p></div>
+  <a class="btn primary" href="{{ url_for('case_new') }}">+ Caz nou</a></div>
+
+<div class="grid g4" style="margin-bottom:16px">
+  <a class="card stat" href="{{ url_for('cases', status='active') }}"><div class="n">{{ stats.active }}</div><div class="l">Cazuri active</div></a>
+  <a class="card stat" href="{{ url_for('cases', status='aprobare') }}"><div class="n">{{ stats.approval }}</div><div class="l">Așteaptă aprobarea doctorului</div></a>
+  <div class="card stat {{ 'alert' if stats.overdue }}"><div class="n">{{ stats.overdue }}</div><div class="l">Cazuri cu termen depășit</div></div>
+  <div class="card stat"><div class="n">{{ stats.new_month }}</div><div class="l">Cazuri noi luna aceasta</div></div>
+</div>
+<div class="grid g4" style="margin-bottom:16px">
+  <div class="card stat"><div class="n" style="font-size:19px">{{ stats.billed_month|moneys }}</div><div class="l">Lucrări finalizate luna aceasta</div></div>
+  <div class="card stat"><div class="n" style="color:var(--ok);font-size:19px">{{ stats.income_month|moneys }}</div><div class="l">Încasări luna aceasta</div></div>
+  <div class="card stat"><div class="n" style="font-size:19px">{{ stats.expenses_month|moneys }}</div><div class="l">Cheltuieli luna aceasta</div></div>
+  <a class="card stat {{ 'alert' if stats.debt }}" href="{{ url_for('admin_finance') }}"><div class="n" style="font-size:19px">{{ stats.debt|moneys }}</div><div class="l">Datorii clinici (total)</div></a>
+</div>
+
+<div class="grid g3">
+  <div class="card">
+    <h2>Cazuri pe status</h2>
+    {% for k, l in STATUSES if by_status.get(k) %}
+      <div class="row" style="align-items:center;padding:5px 0"><span><span class="badge st-{{ k }}">{{ l }}</span></span><b class="right shrink">{{ by_status[k] }}</b></div>
+    {% else %}<p class="muted">Nicio lucrare încă.</p>{% endfor %}
+  </div>
+  <div class="card">
+    <h2>Încărcare tehnicieni</h2>
+    {% for t in by_tech %}
+      <div class="row" style="align-items:center;padding:5px 0"><span>{{ t.name }}</span><b class="right shrink">{{ t.n }}</b></div>
+    {% else %}<p class="muted">Niciun caz activ.</p>{% endfor %}
+    <h2 style="margin-top:20px">Stoc sub minim</h2>
+    {% for s in low_stock %}
+      <div class="row" style="align-items:center;padding:5px 0"><span>{{ s.name }}</span><b class="right shrink overdue">{{ '%g'|format(s.qty) }} {{ s.unit }}</b></div>
+    {% else %}<p class="muted">Totul e în regulă.</p>{% endfor %}
+  </div>
+  <div class="card">
+    <h2>Activitate recentă</h2>
+    <div class="timeline" style="max-height:none">
+      {% for e in recent %}<div><a href="{{ url_for('case_detail', case_id=e.case_id) }}">{{ e.code }}</a> · {{ e.action }}<br><span class="muted small">{{ e.author or 'sistem' }} · {{ e.created_at|dt }}</span></div>
+      {% else %}<p class="muted">Nimic încă.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
