@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Rapoarte{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Rapoarte lunare</h1>
+    <p class="muted" style="margin:0">Lucrările finalizate (Gata / Livrat) în {{ month_label }}, pe fiecare client</p></div>
+  {% if clients %}<a class="btn primary" href="{{ url_for('admin_reports_zip', luna=month, curs=rate or None) }}">⬇ Toate rapoartele PDF (.zip)</a>{% endif %}
+</div>
+
+<form method="get" class="card row" style="margin-bottom:16px;padding:14px">
+  <div class="field" style="flex:0 0 200px;margin:0"><label>Luna</label>
+    <input type="month" name="luna" value="{{ month }}" onchange="this.form.submit()"></div>
+  <div class="field" style="flex:0 0 200px;margin:0"><label>Curs 1 € în MDL (opțional)</label>
+    <input name="curs" value="{{ rate }}" inputmode="decimal" placeholder="ex. 20.09"></div>
+  <p class="muted small" style="flex:2;margin:0">Dacă pui cursul, rapoartele cu lucrări în euro arată și totalul în lei.</p>
+  <div class="field shrink" style="margin:0"><button class="btn">Aplică</button></div>
+</form>
+
+<div class="card table-card" style="margin-bottom:16px">
+  <table>
+    <thead><tr><th>Client</th><th class="right">Lucrări</th><th class="right">Unități</th><th class="right">Total lună</th><th></th></tr></thead>
+    <tbody>
+    {% for c in clients %}
+      <tr class="click" data-href="{{ url_for('admin_report_view', doctor_id=c.id, luna=month, curs=rate or None) }}">
+        <td><b>{{ c.clinic or c.name }}</b>{% if c.clinic %}<div class="muted small">{{ c.name }}</div>{% endif %}</td>
+        <td class="right">{{ c.n }}</td>
+        <td class="right">{{ c.units }}</td>
+        <td class="right nowrap"><b>{{ totals.get(c.id, {})|moneys }}</b></td>
+        <td class="right nowrap">
+          <a class="btn sm" href="{{ url_for('admin_report_view', doctor_id=c.id, luna=month, curs=rate or None) }}">Vezi</a>
+          <a class="btn sm primary" href="{{ url_for('admin_report_file', doctor_id=c.id, fmt='pdf', luna=month, curs=rate or None) }}">PDF</a>
+          <a class="btn sm" href="{{ url_for('admin_report_file', doctor_id=c.id, fmt='xlsx', luna=month, curs=rate or None) }}">Excel</a>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted" style="text-align:center;padding:40px">Nicio lucrare finalizată în {{ month_label }}.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if clients %}
+    <tfoot><tr><td><b>Total {{ month_label }}</b></td><td class="right"><b>{{ clients|sum(attribute='n') }}</b></td>
+      <td class="right"><b>{{ clients|sum(attribute='units') }}</b></td><td class="right nowrap"><b>{{ grand|moneys }}</b></td><td></td></tr></tfoot>
+    {% endif %}
+  </table>
+</div>
+
+{% if others %}
+<details class="card">
+  <summary style="cursor:pointer"><b>Clienți fără lucrări finalizate în {{ month_label }}</b> <span class="muted small">· {{ others|length }}</span></summary>
+  <div style="margin-top:10px">
+  {% for o in others %}<a class="btn sm" style="margin:0 6px 6px 0" href="{{ url_for('admin_report_view', doctor_id=o.id, luna=month, curs=rate or None) }}">{{ o.clinic or o.name }}</a>{% endfor %}
+  </div>
+</details>
+{% endif %}
+{% endblock %}

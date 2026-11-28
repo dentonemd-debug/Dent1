@@ -27,6 +27,7 @@
         <div class="sep">Administrare</div>
         <a href="{{ url_for('admin_clinics') }}" class="{{ 'on' if ep in ('admin_clinics','admin_clinic_detail') }}">Clinici (CRM)</a>
         <a href="{{ url_for('admin_finance') }}" class="{{ 'on' if ep == 'admin_finance' }}">Finanțe</a>
+        <a href="{{ url_for('admin_reports') }}" class="{{ 'on' if ep in ('admin_reports','admin_report_view') }}">Rapoarte</a>
         <a href="{{ url_for('admin_prices') }}" class="{{ 'on' if ep == 'admin_prices' }}">Listă de prețuri</a>
         <a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep == 'admin_users' }}">Utilizatori</a>
       {% endif %}

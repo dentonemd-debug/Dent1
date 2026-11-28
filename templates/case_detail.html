@@ -207,6 +207,10 @@
           <div class="field"><label>Cantitate</label><input type="number" min="1" name="quantity" value="{{ c.quantity }}" data-qty></div>
           <div class="field"><label>Total</label><input name="price_total" value="{{ '%.2f'|format(c.price_total) }}" data-total></div>
         </div>
+        {% if c.status in ('gata','livrat') %}
+        <div class="field"><label>Data finalizării (luna raportului)</label>
+          <input type="date" name="done_at" value="{{ (c.done_at or c.updated_at)[:10] }}"></div>
+        {% endif %}
         <p class="muted small" style="margin:0 0 10px">La schimbarea lucrării se propun prețurile clientului · <a href="{{ url_for('admin_client_prices', user_id=c.doctor_id) }}">prețurile acestui client</a></p>
         <button class="btn">Salvează prețul</button>
       </form>

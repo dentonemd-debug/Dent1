@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS cases (
   price_total REAL NOT NULL DEFAULT 0,
   variant TEXT NOT NULL DEFAULT 'cad',
   currency TEXT NOT NULL DEFAULT 'MDL',
+  done_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

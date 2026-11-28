@@ -1,0 +1,280 @@
+"""Raport lunar pe client: PDF (reportlab) și Excel (openpyxl), din același set de date."""
+import io
+import os
+
+MONTHS_RO = ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august",
+             "septembrie", "octombrie", "noiembrie", "decembrie"]
+SYMBOL = {"EUR": "€", "MDL": "MDL"}
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+
+LAB = {
+    "name": os.environ.get("LAB_NAME", "Untila Dent Lab"),
+    "address": os.environ.get("LAB_ADDRESS", "str. Hristo Botev 29, mun. Chișinău"),
+    "phone": os.environ.get("LAB_PHONE", "+373 79 66 02 55"),
+}
+
+
+def month_label(month):
+    y, m = month.split("-")
+    return f"{MONTHS_RO[int(m) - 1]} {y}"
+
+
+def money(v, cur):
+    s = f"{(v or 0):,.2f}".replace(",", " ")
+    if s.endswith(".00"):
+        s = s[:-3]
+    return f"{s} {SYMBOL.get(cur, cur)}"
+
+
+def moneys(d):
+    return " + ".join(money(v, c) for c, v in sorted(d.items()) if v) or money(0, "MDL")
+
+
+def filename(data, ext):
+    import re
+    import unicodedata
+    name = unicodedata.normalize("NFKD", data["client"]["title"]).encode("ascii", "ignore").decode()
+    name = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "client"
+    return f"Raport_{name}_{data['month']}.{ext}"
+
+
+# --------------------------------------------------------------------------- PDF
+_fonts_ok = False
+
+
+def _fonts():
+    global _fonts_ok
+    if _fonts_ok:
+        return
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    pdfmetrics.registerFont(TTFont("DV", os.path.join(FONT_DIR, "DejaVuSans.ttf")))
+    pdfmetrics.registerFont(TTFont("DVB", os.path.join(FONT_DIR, "DejaVuSans-Bold.ttf")))
+    _fonts_ok = True
+
+
+def build_pdf(data):
+    _fonts()
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    ink, muted, line, accent = colors.HexColor("#15181d"), colors.HexColor("#6b7280"), colors.HexColor("#d9dde3"), colors.HexColor("#0f766e")
+    st = lambda name, **kw: ParagraphStyle(name, fontName=kw.pop("font", "DV"), textColor=kw.pop("color", ink), **kw)
+    s_cell = st("cell", fontSize=8.5, leading=10.5)
+    s_cell_r = st("cellr", fontSize=8.5, leading=10.5, alignment=TA_RIGHT)
+    s_small = st("small", fontSize=8, leading=10, color=muted)
+    s_small_r = st("smallr", fontSize=8.5, leading=11.5, color=muted, alignment=TA_RIGHT)
+    s_h = st("h", fontSize=15, leading=19, font="DVB")
+    s_h2 = st("h2", fontSize=10.5, leading=14, font="DVB")
+    s_logo = st("logo", fontSize=22, leading=24, font="DVB", color=ink)
+    s_logo2 = st("logo2", fontSize=7.5, leading=9, color=muted)
+
+    buf = io.BytesIO()
+    page = landscape(A4)
+    doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm,
+                            bottomMargin=14 * mm, title=f"Raport {data['client']['title']} — {data['month_label']}",
+                            author=LAB["name"])
+    W = page[0] - 28 * mm
+
+    def footer(canvas, _doc):
+        canvas.saveState()
+        canvas.setFont("DV", 7.5)
+        canvas.setFillColor(muted)
+        canvas.drawString(14 * mm, 8 * mm, f"{LAB['name']} · raport generat {data['generated']} · 1lab.md")
+        canvas.drawRightString(page[0] - 14 * mm, 8 * mm, f"Pagina {canvas.getPageNumber()}")
+        canvas.restoreState()
+
+    story = []
+    # Antet: laboratorul (stânga) și datele de contact (dreapta)
+    lab_name = LAB["name"].split()
+    logo = [Paragraph(" ".join(lab_name[:1]).upper(), s_logo),
+            Paragraph(" ".join(lab_name[1:]).upper() or "&nbsp;", s_logo2)]
+    head = Table([[logo, Paragraph(f"{LAB['address']}<br/>{LAB['phone']}", s_small_r)]], colWidths=[W * 0.6, W * 0.4])
+    head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                              ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                              ("LINEBELOW", (0, 0), (-1, 0), 1.2, accent), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    story += [head, Spacer(1, 8 * mm)]
+
+    c = data["client"]
+    client_lines = [f"<font name='DVB'>{_esc(c['title'])}</font>"]
+    if c["clinic"] and c["doctor"] != c["title"]:
+        client_lines.append(f"Doctor: {_esc(c['doctor'])}")
+    contact = " · ".join(x for x in (c.get("phone"), c.get("email")) if x)
+    if contact:
+        client_lines.append(_esc(contact))
+    info = Table([[[Paragraph(f"Raport lucrări — {data['month_label']}", s_h),
+                    Paragraph(f"Perioada {data['period']} · {len(data['rows'])} lucrări", s_small)],
+                   [Paragraph("CLIENT", s_small), Paragraph("<br/>".join(client_lines), st("cl", fontSize=10, leading=13.5))]]],
+                 colWidths=[W * 0.6, W * 0.4])
+    info.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                              ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    story += [info, Spacer(1, 6 * mm)]
+
+    # Tabelul lucrărilor
+    teeth = any(r["teeth"] for r in data["rows"])  # coloana „Dinți” doar dacă e completată undeva
+    hdr = ["Nr.", "Data", "Cod caz", "Pacient", "Lucrare", "Dinți", "Cant.", "Preț unitar", "Total"]
+    rows = [[Paragraph(h, st("th", fontSize=8, leading=10, font="DVB", color=muted,
+                             alignment=TA_RIGHT if i >= 6 else 0)) for i, h in enumerate(hdr)]]
+    for r in data["rows"]:
+        work = _esc(r["work"]) + (f" <font color='#6b7280'>· {r['variant']}</font>" if r["variant"] else "")
+        rows.append([Paragraph(str(r["nr"]), s_cell), Paragraph(r["date"], s_cell), Paragraph(_esc(r["code"]), s_cell),
+                     Paragraph(_esc(r["patient"]), s_cell), Paragraph(work, s_cell), Paragraph(_esc(r["teeth"] or "—"), s_cell),
+                     Paragraph(f"{r['qty']:g}", s_cell_r), Paragraph(money(r["unit_price"], r["currency"]), s_cell_r),
+                     Paragraph(money(r["total"], r["currency"]), s_cell_r)])
+    if len(rows) == 1:
+        rows.append([Paragraph("Nicio lucrare finalizată în această lună.", s_small)] + [""] * 8)
+        teeth = True
+    fr = [0.04, 0.08, 0.11, 0.12, 0.33, 0.09, 0.05, 0.09, 0.09]
+    if not teeth:
+        rows = [r[:5] + r[6:] for r in rows]
+        fr = [0.04, 0.08, 0.11, 0.19, 0.35, 0.05, 0.09, 0.09]
+    t = Table(rows, colWidths=[W * f for f in fr], repeatRows=1)
+    style = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ink),
+             ("LINEBELOW", (0, 1), (-1, -1), 0.4, line), ("TOPPADDING", (0, 0), (-1, -1), 3),
+             ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]
+    if len(data["rows"]) == 0:
+        style.append(("SPAN", (0, 1), (-1, 1)))
+    t.setStyle(TableStyle(style))
+    story += [t, Spacer(1, 6 * mm)]
+
+    # Rezumat pe tip de lucrare + totaluri
+    if data["summary"]:
+        srows = [[Paragraph(h, st("sh", fontSize=8, leading=10, font="DVB", color=muted, alignment=TA_RIGHT if i else 0))
+                  for i, h in enumerate(["Tip lucrare", "Cantitate", "Preț", "Total"])]]
+        for s in data["summary"]:
+            work = _esc(s["work"]) + (f" <font color='#6b7280'>· {s['variant']}</font>" if s["variant"] else "")
+            srows.append([Paragraph(work, s_cell), Paragraph(f"{s['qty']:g}", s_cell_r),
+                          Paragraph(money(s["unit_price"], s["currency"]), s_cell_r),
+                          Paragraph(money(s["total"], s["currency"]), s_cell_r)])
+        bold_r = st("br", fontSize=10, leading=13, font="DVB", alignment=TA_RIGHT)
+        srows.append([Paragraph("Total", st("bt", fontSize=10, leading=13, font="DVB")), "", "",
+                      Paragraph(moneys(data["totals"]), bold_r)])
+        if data.get("total_mdl") is not None:
+            srows.append([Paragraph(f"Total în MDL (curs 1 € = {data['rate']:g} MDL)", s_cell), "", "",
+                          Paragraph(money(data["total_mdl"], "MDL"), bold_r)])
+        sw = [0.47, 0.13, 0.14, 0.26]
+        stbl = Table(srows, colWidths=[W * 0.62 * f for f in sw])
+        ss = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ink),
+              ("LINEBELOW", (0, 1), (-1, -1), 0.4, line), ("TOPPADDING", (0, 0), (-1, -1), 4),
+              ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+        n_tot = 2 if data.get("total_mdl") is not None else 1
+        ss += [("LINEABOVE", (0, -n_tot), (-1, -n_tot), 1, ink), ("BACKGROUND", (0, -n_tot), (-1, -1), colors.HexColor("#f2f4f7"))]
+        stbl.setStyle(TableStyle(ss))
+        stbl.hAlign = "LEFT"
+        story.append(KeepTogether([Paragraph("Rezumat pe tipuri de lucrări", s_h2), Spacer(1, 2 * mm), stbl]))
+
+    if data.get("show_balance"):
+        bal = [[Paragraph("Achitat în această lună", s_cell), Paragraph(moneys(data["paid"]), s_cell_r)],
+               [Paragraph("Sold total de achitat (la zi)", st("b2", fontSize=9, leading=11, font="DVB")),
+                Paragraph(moneys({k: v for k, v in data["balance"].items() if v > 0}) if any(v > 0 for v in data["balance"].values()) else "achitat integral",
+                          st("b3", fontSize=9, leading=11, font="DVB", alignment=TA_RIGHT))]]
+        bt = Table(bal, colWidths=[W * 0.62 * 0.6, W * 0.62 * 0.4])
+        bt.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.4, line), ("TOPPADDING", (0, 0), (-1, -1), 4),
+                                ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        bt.hAlign = "LEFT"
+        story += [Spacer(1, 6 * mm), KeepTogether([Paragraph("Situația plăților", s_h2), Spacer(1, 2 * mm), bt])]
+
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+def _esc(s):
+    return (str(s or "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+# --------------------------------------------------------------------------- Excel
+def build_xlsx(data):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = data["month"]
+    bold = Font(bold=True)
+    thin = Side(style="thin", color="D9DDE3")
+    grey = PatternFill("solid", fgColor="F2F4F7")
+    num = {"EUR": '#,##0.00 "€"', "MDL": '#,##0.00 "MDL"'}
+
+    ws["A1"] = LAB["name"]
+    ws["A1"].font = Font(bold=True, size=16)
+    ws["G1"] = f"{LAB['address']} · {LAB['phone']}"
+    ws["A2"] = f"Raport lucrări — {data['month_label']}"
+    ws["A2"].font = Font(bold=True, size=13)
+    ws["A3"] = f"Client: {data['client']['title']}" + (
+        f" (doctor {data['client']['doctor']})" if data["client"]["clinic"] and data["client"]["doctor"] != data["client"]["title"] else "")
+    ws["A4"] = f"Perioada {data['period']}"
+
+    hdr = ["Nr.", "Data", "Cod caz", "Pacient", "Lucrare", "Variantă", "Dinți", "Cantitate", "Preț unitar", "Total", "Monedă"]
+    r0 = 6
+    for i, h in enumerate(hdr, 1):
+        cell = ws.cell(r0, i, h)
+        cell.font = bold
+        cell.fill = grey
+        cell.border = Border(bottom=Side(style="medium"))
+    r = r0
+    for row in data["rows"]:
+        r += 1
+        vals = [row["nr"], row["date"], row["code"], row["patient"], row["work"], row["variant"], row["teeth"],
+                row["qty"], row["unit_price"], row["total"], row["currency"]]
+        for i, v in enumerate(vals, 1):
+            cell = ws.cell(r, i, v)
+            cell.border = Border(bottom=thin)
+        ws.cell(r, 9).number_format = num.get(row["currency"], "0.00")
+        ws.cell(r, 10).number_format = num.get(row["currency"], "0.00")
+
+    r += 2
+    ws.cell(r, 1, "Rezumat pe tipuri de lucrări").font = Font(bold=True, size=12)
+    r += 1
+    for i, h in enumerate(["Tip lucrare", "", "", "", "", "Variantă", "", "Cantitate", "Preț", "Total", "Monedă"], 1):
+        if h:
+            c = ws.cell(r, i, h)
+            c.font = bold
+            c.fill = grey
+    for s in data["summary"]:
+        r += 1
+        ws.cell(r, 1, s["work"])
+        ws.cell(r, 6, s["variant"])
+        ws.cell(r, 8, s["qty"])
+        ws.cell(r, 9, s["unit_price"]).number_format = num.get(s["currency"], "0.00")
+        ws.cell(r, 10, s["total"]).number_format = num.get(s["currency"], "0.00")
+        ws.cell(r, 11, s["currency"])
+    for cur, v in sorted(data["totals"].items()):
+        r += 1
+        ws.cell(r, 1, f"Total {cur}").font = bold
+        c = ws.cell(r, 10, v)
+        c.font = bold
+        c.number_format = num.get(cur, "0.00")
+        ws.cell(r, 11, cur)
+    if data.get("total_mdl") is not None:
+        r += 1
+        ws.cell(r, 1, f"Total în MDL (curs 1 € = {data['rate']:g} MDL)").font = bold
+        c = ws.cell(r, 10, data["total_mdl"])
+        c.font = bold
+        c.number_format = num["MDL"]
+    if data.get("show_balance"):
+        r += 2
+        ws.cell(r, 1, "Achitat în această lună").font = bold
+        ws.cell(r, 10, moneys(data["paid"]))
+        r += 1
+        ws.cell(r, 1, "Sold total de achitat (la zi)").font = bold
+        ws.cell(r, 10, moneys({k: v for k, v in data["balance"].items() if v > 0}) or "achitat integral")
+
+    widths = [6, 11, 14, 14, 46, 9, 12, 10, 13, 14, 8]
+    for i, w in enumerate(widths, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.freeze_panes = ws.cell(r0 + 1, 1)
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToHeight = 0
+    for row in ws.iter_rows(min_row=r0 + 1):
+        for c in row:
+            c.alignment = Alignment(vertical="center", wrap_text=c.column == 5)
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

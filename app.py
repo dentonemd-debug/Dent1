@@ -126,7 +126,8 @@ MIGRATIONS = {
     "users": [("discount", "REAL NOT NULL DEFAULT 0")],
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''")],
-    "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
+    "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
+              ("done_at", "TEXT")],  # când cazul a devenit „Gata” (intră în raportul lunii respective)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -695,6 +696,10 @@ def case_status(case_id):
     if not is_lab() and new not in DOCTOR_TRANSITIONS.get(c["status"], set()):
         abort(403)
     ex("UPDATE cases SET status=?, updated_at=datetime('now') WHERE id=?", (new, case_id))
+    if new in BILLABLE:
+        ex("UPDATE cases SET done_at=datetime('now') WHERE id=? AND done_at IS NULL", (case_id,))
+    else:
+        ex("UPDATE cases SET done_at=NULL WHERE id=?", (case_id,))  # cazul s-a întors în lucru
     note = request.form.get("note", "").strip()
     log_event(case_id, f"Status: {STATUS_LABEL[c['status']]} → {STATUS_LABEL[new]}")
     if note:
@@ -734,6 +739,13 @@ def case_price(case_id):
     currency = f.get("currency") if f.get("currency") in CURRENCIES else "MDL"
     ex("""UPDATE cases SET work_type_id=?, quantity=?, price_total=?, variant=?, currency=?,
           updated_at=datetime('now') WHERE id=?""", (wt_id, qty, price, variant, currency, case_id))
+    done = f.get("done_at", "")
+    if done:  # data finalizării decide în raportul cărei luni intră cazul
+        try:
+            datetime.strptime(done, "%Y-%m-%d")
+            ex("UPDATE cases SET done_at=? WHERE id=?", (done + " 12:00:00", case_id))
+        except ValueError:
+            pass
     log_event(case_id, f"Preț actualizat: {fmt_money(price, currency)}")
     flash("Prețul a fost actualizat.", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
@@ -1057,6 +1069,142 @@ def admin_stock_move(item_id):
         ex("UPDATE stock_items SET qty = qty + ? WHERE id=?", (delta, item_id))
         flash("Mișcarea de stoc a fost înregistrată.", "ok")
     return redirect(url_for("admin_stock"))
+
+
+# --------------------------------------------------------------------------
+# Rapoarte lunare pe client
+# --------------------------------------------------------------------------
+DONE_DATE = "COALESCE(c.done_at, c.updated_at)"  # data finalizării (cazurile vechi: ultima modificare)
+
+
+def _report_month():
+    m = request.args.get("luna") or ""
+    try:
+        datetime.strptime(m, "%Y-%m")
+        return m
+    except ValueError:
+        t = date.today()  # implicit: luna trecută (raportul se face la început de lună)
+        return f"{t.year - (t.month == 1)}-{12 if t.month == 1 else t.month - 1:02d}"
+
+
+def _report_rate():
+    try:
+        r = float((request.args.get("curs") or "").replace(",", "."))
+        return r if r > 0 else None
+    except ValueError:
+        return None
+
+
+def report_data(doctor_id, month, rate=None, show_balance=True):
+    import reports
+    doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True)
+    if not doc:
+        abort(404)
+    cases_ = q(f"""SELECT c.*, w.name AS work_name, w.price_cad AS wt_cad, {DONE_DATE} AS done
+                   FROM cases c LEFT JOIN work_types w ON w.id=c.work_type_id
+                   WHERE c.doctor_id=? AND c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=?
+                   ORDER BY {DONE_DATE}, c.id""", (doctor_id, month))
+    rows, summary, totals = [], {}, {}
+    for n, c in enumerate(cases_, 1):
+        qty = c["quantity"] or 1
+        unit = round(c["price_total"] / qty, 2)
+        variant = c["variant"].upper() if c["wt_cad"] is not None else ""
+        work = c["work_name"] or "Lucrare nespecificată"
+        rows.append(dict(nr=n, date=fmt_d(c["done"][:10]), code=c["code"], patient=c["patient_code"], work=work,
+                         variant=variant, teeth=c["teeth"], qty=qty, unit_price=unit, total=c["price_total"],
+                         currency=c["currency"], case_id=c["id"]))
+        key = (work, variant, unit, c["currency"])
+        s = summary.setdefault(key, dict(work=work, variant=variant, unit_price=unit, currency=c["currency"], qty=0, total=0))
+        s["qty"] += qty
+        s["total"] += c["price_total"]
+        totals[c["currency"]] = totals.get(c["currency"], 0) + c["price_total"]
+    paid = sums_by_currency("SELECT currency, SUM(amount) FROM payments WHERE doctor_id=? AND strftime('%Y-%m', paid_on)=? GROUP BY currency",
+                            (doctor_id, month))
+    balance = {b["currency"]: b["billed"] - b["paid"] for b in doctor_balances() if b["id"] == doctor_id}
+    total_mdl = None
+    if rate and totals.get("EUR"):
+        total_mdl = round(totals.get("MDL", 0) + totals["EUR"] * rate, 2)
+    y, m = map(int, month.split("-"))
+    last = (date(y + (m == 12), 1 if m == 12 else m + 1, 1) - date.resolution).day
+    return dict(
+        month=month, month_label=reports.month_label(month), period=f"01.{m:02d}.{y} – {last}.{m:02d}.{y}",
+        client=dict(title=doc["clinic"] or doc["name"], clinic=doc["clinic"], doctor=doc["name"],
+                    phone=doc["phone"], email=doc["email"], id=doc["id"]),
+        rows=rows, summary=sorted(summary.values(), key=lambda s: (s["currency"], s["work"])), totals=totals,
+        paid=paid, balance=balance, rate=rate, total_mdl=total_mdl, show_balance=show_balance,
+        generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+
+
+@app.route("/admin/rapoarte")
+@roles_required("admin")
+def admin_reports():
+    month = _report_month()
+    clients = q(f"""SELECT u.id, u.name, u.clinic, COUNT(c.id) AS n, SUM(c.quantity) AS units
+                    FROM users u JOIN cases c ON c.doctor_id=u.id
+                    WHERE u.role='doctor' AND c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=?
+                    GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", (month,))
+    totals = {}
+    for r in q(f"""SELECT c.doctor_id, c.currency, SUM(c.price_total) s FROM cases c
+                   WHERE c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=? GROUP BY c.doctor_id, c.currency""", (month,)):
+        totals.setdefault(r["doctor_id"], {})[r["currency"]] = r["s"]
+    grand = {}
+    for t in totals.values():
+        for cur, v in t.items():
+            grand[cur] = grand.get(cur, 0) + v
+    others = q(f"""SELECT id, name, clinic FROM users WHERE role='doctor' AND id NOT IN
+                   (SELECT doctor_id FROM cases c WHERE c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=?)
+                   ORDER BY COALESCE(NULLIF(clinic,''), name)""", (month,))
+    import reports
+    return render_template("admin/reports.html", month=month, month_label=reports.month_label(month), clients=clients,
+                           totals=totals, grand=grand, others=others, rate=request.args.get("curs", ""))
+
+
+def _report_args():
+    a = {"luna": _report_month()}
+    if _report_rate():
+        a["curs"] = request.args.get("curs")
+    if request.args.get("fara_sold"):
+        a["fara_sold"] = "1"
+    return a
+
+
+@app.route("/admin/rapoarte/<int:doctor_id>")
+@roles_required("admin")
+def admin_report_view(doctor_id):
+    data = report_data(doctor_id, _report_month(), _report_rate(), not request.args.get("fara_sold"))
+    return render_template("admin/report_view.html", d=data, args=_report_args(), rate=request.args.get("curs", ""))
+
+
+@app.route("/admin/rapoarte/<int:doctor_id>.<fmt>")
+@roles_required("admin")
+def admin_report_file(doctor_id, fmt):
+    import reports
+    if fmt not in ("pdf", "xlsx"):
+        abort(404)
+    data = report_data(doctor_id, _report_month(), _report_rate(), not request.args.get("fara_sold"))
+    body = reports.build_pdf(data) if fmt == "pdf" else reports.build_xlsx(data)
+    mime = "application/pdf" if fmt == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    inline = fmt == "pdf" and request.args.get("inline") == "1"
+    return send_file(io.BytesIO(body), mimetype=mime, as_attachment=not inline, download_name=reports.filename(data, fmt))
+
+
+@app.route("/admin/rapoarte/toate.zip")
+@roles_required("admin")
+def admin_reports_zip():
+    import reports
+    month, rate, bal = _report_month(), _report_rate(), not request.args.get("fara_sold")
+    ids = [r["doctor_id"] for r in q(f"""SELECT DISTINCT c.doctor_id FROM cases c WHERE c.status IN {BILLABLE}
+                                         AND strftime('%Y-%m', {DONE_DATE})=?""", (month,))]
+    if not ids:
+        flash("Nu există lucrări finalizate în această lună.", "error")
+        return redirect(url_for("admin_reports", luna=month))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for i in ids:
+            data = report_data(i, month, rate, bal)
+            z.writestr(reports.filename(data, "pdf"), reports.build_pdf(data))
+    buf.seek(0)
+    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=f"Rapoarte_{month}.zip")
 
 
 CLINIC_STATUSES = [
