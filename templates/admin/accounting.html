@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Contabilitate{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Contabilitate</h1>
+    <p class="muted" style="margin:0">Clienții cu modalitatea de plată confirmată, pentru rapoartele din perioada {{ p.text }}</p></div>
+  {% if a.items %}<a class="btn primary" href="{{ url_for('admin_accounting_pdf', **args) }}">⬇ Lista PDF pentru contabilă</a>{% endif %}
+</div>
+
+{% with endpoint='admin_accounting', ep_args={}, show_balance_toggle=False, d=None %}{% include 'admin/_period.html' %}{% endwith %}
+
+{% if pending %}
+<div class="flash" style="background:var(--warn-soft);color:var(--warn);font-weight:400">
+  <b>{{ pending|length }} client(i) cu lucrări în perioadă nu au încă modalitatea de plată confirmată:</b>
+  {% for c in pending %}<a href="{{ url_for('admin_report_view', doctor_id=c.id, **args) }}#plata">{{ c.clinic or c.name }}</a>{{ ', ' if not loop.last }}{% endfor %}
+</div>
+{% endif %}
+
+{% for m, label in a.methods %}{% set rows = a.groups[m] %}{% if rows %}
+<div class="card table-card" style="margin-bottom:16px">
+  <div style="padding:14px 16px 4px" class="row"><h2 style="margin:0">{{ label }}</h2>
+    <span class="right shrink"><b>{{ a.totals[m]|moneys }}</b></span></div>
+  <table>
+    <thead><tr><th>Client</th><th>IDNO</th><th>Perioada raportului</th><th>Status</th><th class="right">Sumă</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="click" data-href="{{ url_for('admin_report_view', doctor_id=r.doctor_id, de=r.start, pana=r.end) }}#plata">
+        <td><b>{{ r.legal_name }}</b>{% if r.legal_name != r.client %}<div class="muted small">{{ r.client }}</div>{% endif %}
+          {% if r.missing_data and m == 'factura' %}<div class="small overdue">lipsesc datele pentru factură</div>{% endif %}
+          {% if r.mismatch %}<div class="small overdue">⚠ totalul raportului s-a schimbat după confirmare</div>{% endif %}</td>
+        <td>{{ r.idno or '—' }}</td><td class="nowrap">{{ r.period }}</td>
+        <td><span class="badge {{ 'st-gata' if r.status == 'facturat' else 'st-productie' if r.status == 'trimis' else 'st-aprobare' }}">{{ SETTLE_STATUS[r.status] }}</span></td>
+        <td class="right nowrap"><b>{{ r.amounts|moneys }}</b>{% if r.partial %}<div class="muted small">din {{ r.totals|moneys }}</div>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}{% endfor %}
+
+{% if not a.items %}
+<div class="card muted" style="text-align:center;padding:40px">Niciun client cu modalitatea de plată confirmată în această perioadă.
+  Alege modalitatea în raportul fiecărui client (secțiunea „Modalitate de plată”).</div>
+{% else %}
+<div class="card row" style="align-items:center">
+  <p class="muted small" style="margin:0;flex:3">După ce trimiți lista contabilei, marchează clienții ca „trimiși”. Când facturile electronice sunt emise, marchează-i „facturați”.</p>
+  <form method="post" class="shrink"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn" name="action" value="trimis">Marchează toți confirmații: trimiși</button></form>
+  <form method="post" class="shrink"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn ok" name="action" value="facturat">Marchează toți trimișii: facturați</button></form>
+</div>
+{% endif %}
+{% endblock %}

@@ -123,7 +123,8 @@ def init_db():
 
 
 MIGRATIONS = {
-    "users": [("discount", "REAL NOT NULL DEFAULT 0")],
+    "users": [("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
+              ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''")],
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''")],
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
@@ -864,9 +865,10 @@ def admin_user_update(user_id):
             flash(f"Parola pentru {user['email']} a fost resetată.", "ok")
     elif action == "edit":
         f = request.form
-        ex("UPDATE users SET name=?, clinic=?, phone=? WHERE id=?",
+        ex("UPDATE users SET name=?, clinic=?, phone=?, legal_name=?, idno=?, legal_address=? WHERE id=?",
            (f.get("name", user["name"]).strip() or user["name"], f.get("clinic", "").strip(),
-            f.get("phone", "").strip(), user_id))
+            f.get("phone", "").strip(), f.get("legal_name", "").strip(), f.get("idno", "").strip(),
+            f.get("legal_address", "").strip(), user_id))
         flash("Datele au fost salvate.", "ok")
     return redirect(url_for("admin_users"))
 
@@ -1285,9 +1287,13 @@ def admin_reports():
                     WHERE u.role='doctor' AND c.status IN {BILLABLE} AND {IN_PERIOD}
                     GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", rng)
     totals, edited = {}, set()
+    settled = {}
     for cl in clients:  # totalul din raport (ține cont de editările manuale)
         d = report_data(cl["id"], p, show_balance=False)
         totals[cl["id"]] = d["totals"]
+        st = get_settlement(cl["id"], p)
+        if st:
+            settled[cl["id"]] = dict(st, mismatch=settlement_mismatch(st, d["totals"]))
         if d["edited"]:
             edited.add(cl["id"])
     grand = {}
@@ -1298,6 +1304,7 @@ def admin_reports():
                    (SELECT doctor_id FROM cases c WHERE c.status IN {BILLABLE} AND {IN_PERIOD})
                    ORDER BY COALESCE(NULLIF(clinic,''), name)""", rng)
     return render_template("admin/reports.html", p=p, clients=clients, totals=totals, grand=grand, others=others, edited=edited,
+                           settled=settled, PAY_LABEL=PAY_LABEL, SETTLE_STATUS=SETTLE_STATUS,
                            args=_report_args(p), presets=report_presets(), rate=request.args.get("curs", ""))
 
 
@@ -1306,8 +1313,12 @@ def admin_reports():
 def admin_report_view(doctor_id):
     p = report_period()
     data = report_data(doctor_id, p, _report_rate(), not request.args.get("fara_sold"))
+    st = get_settlement(doctor_id, p)
+    doc = q("SELECT legal_name, idno FROM users WHERE id=?", (doctor_id,), one=True)
     return render_template("admin/report_view.html", d=data, p=p, args=_report_args(p), presets=report_presets(),
-                           rate=request.args.get("curs", ""))
+                           rate=request.args.get("curs", ""), st=st, st_mismatch=settlement_mismatch(st, data["totals"]),
+                           PAY_METHODS=PAY_METHODS, PAY_LABEL=PAY_LABEL, SETTLE_STATUS=SETTLE_STATUS,
+                           billing_missing=not (doc["legal_name"] and doc["idno"]))
 
 
 @app.route("/admin/rapoarte/<int:doctor_id>.<fmt>")
@@ -1340,6 +1351,164 @@ def admin_reports_zip():
             z.writestr(reports.filename(data, "pdf"), reports.build_pdf(data))
     buf.seek(0)
     return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=f"Rapoarte_{p['key']}.zip")
+
+
+# --------------------------------------------------------------------------
+# Modalitatea de plată (doar intern) și lista pentru contabilitate
+# --------------------------------------------------------------------------
+PAY_METHODS = [("factura", "Factură fiscală (transfer)"), ("numerar", "Numerar, bon fiscal"), ("card", "Card, bon fiscal")]
+PAY_LABEL = dict(PAY_METHODS)
+SETTLE_STATUS = {"confirmat": "Confirmat de client", "trimis": "Trimis la contabilitate", "facturat": "Facturat"}
+
+
+def get_settlement(doctor_id, period):
+    import json
+    r = q("SELECT * FROM settlements WHERE doctor_id=? AND period_start=? AND period_end=?",
+          (doctor_id, period["start"], period["end"]), one=True)
+    if not r:
+        return None
+    s = dict(r)
+    s["split"], s["totals"] = json.loads(r["split"]), json.loads(r["totals"])
+    methods = {m for cur in s["split"].values() for m, v in cur.items() if v}
+    s["mode"] = methods.pop() if len(methods) == 1 else "mixt"
+    return s
+
+
+def settlement_mismatch(s, totals):
+    """True dacă totalurile raportului s-au schimbat după confirmarea modului de plată."""
+    if not s:
+        return False
+    keys = {k for k, v in totals.items() if v} | {k for k, v in s["totals"].items() if v}
+    return any(abs(totals.get(k, 0) - s["totals"].get(k, 0)) > 0.005 for k in keys)
+
+
+@app.route("/admin/rapoarte/<int:doctor_id>/plata", methods=["POST"])
+@roles_required("admin")
+def admin_report_settlement(doctor_id):
+    import json
+    p = report_period()
+    key = (doctor_id, p["start"], p["end"])
+    back = redirect(url_for("admin_report_view", doctor_id=doctor_id, **_report_args(p)) + "#plata")
+    f = request.form
+    action = f.get("action", "save")
+    if action == "delete":
+        ex("DELETE FROM settlements WHERE doctor_id=? AND period_start=? AND period_end=?", key)
+        flash("Modalitatea de plată a fost ștearsă.", "ok")
+        return back
+    if action in SETTLE_STATUS:
+        ex("""UPDATE settlements SET status=?, sent_at=CASE WHEN ?='trimis' THEN datetime('now') ELSE sent_at END
+              WHERE doctor_id=? AND period_start=? AND period_end=?""", (action, action, *key))
+        flash(f"Status: {SETTLE_STATUS[action]}.", "ok")
+        return back
+    totals = report_data(doctor_id, p, show_balance=False)["totals"]
+    totals = {k: v for k, v in totals.items() if v}
+    if not totals:
+        flash("Raportul nu are nicio sumă de achitat în această perioadă.", "error")
+        return back
+    mode = f.get("mode", "factura")
+    split = {}
+    for cur, total in totals.items():
+        if mode in PAY_LABEL:
+            split[cur] = {mode: round(total, 2)}
+            continue
+        parts = {}
+        for m, _ in PAY_METHODS:
+            try:
+                v = float((f.get(f"amt_{cur}_{m}") or "0").replace(",", ".").replace(" ", ""))
+            except ValueError:
+                v = -1
+            if v < 0:
+                flash("Sumele trebuie să fie numere pozitive.", "error")
+                return back
+            if v:
+                parts[m] = round(v, 2)
+        if abs(sum(parts.values()) - total) > 0.005:
+            flash(f"Suma împărțită în {cur} ({fmt_money(sum(parts.values()), cur)}) nu e egală cu totalul raportului "
+                  f"({fmt_money(total, cur)}).", "error")
+            return back
+        split[cur] = parts
+    get_db().execute("""INSERT INTO settlements (doctor_id, period_start, period_end, split, totals, status, note, updated_by)
+                        VALUES (?,?,?,?,?,'confirmat',?,?)
+                        ON CONFLICT(doctor_id, period_start, period_end) DO UPDATE SET split=excluded.split,
+                        totals=excluded.totals, status='confirmat', note=excluded.note, updated_by=excluded.updated_by,
+                        updated_at=datetime('now'), sent_at=NULL""",
+                     (*key, json.dumps(split), json.dumps(totals), f.get("note", "").strip()[:500], g.user["id"]))
+    get_db().commit()
+    flash("Modalitatea de plată a fost salvată. Clientul apare în lista pentru contabilitate.", "ok")
+    return back
+
+
+def accounting_data(period, statuses=("confirmat", "trimis", "facturat")):
+    """Înțelegerile din perioadă (rapoarte cu perioada inclusă în intervalul ales), grupate pe modalitate de plată."""
+    import json
+    rows = q(f"""SELECT s.*, u.name, u.clinic, u.legal_name, u.idno, u.legal_address FROM settlements s
+                 JOIN users u ON u.id=s.doctor_id
+                 WHERE s.period_start>=? AND s.period_end<=? AND s.status IN ({','.join('?' * len(statuses))})
+                 ORDER BY COALESCE(NULLIF(u.legal_name,''), NULLIF(u.clinic,''), u.name)""",
+             (period["start"], period["end"], *statuses))
+    groups = {m: [] for m, _ in PAY_METHODS}
+    totals = {m: {} for m, _ in PAY_METHODS}
+    items = []
+    for r in rows:
+        split, rtot = json.loads(r["split"]), json.loads(r["totals"])
+        p_ = dict(start=r["period_start"], end=r["period_end"], key="", label="", text="")
+        rep = report_data(r["doctor_id"], p_, show_balance=False)
+        item = dict(doctor_id=r["doctor_id"], client=r["clinic"] or r["name"], doctor=r["name"],
+                    legal_name=r["legal_name"] or r["clinic"] or r["name"], idno=r["idno"], legal_address=r["legal_address"],
+                    period=f"{fmt_d(r['period_start'])} – {fmt_d(r['period_end'])}", status=r["status"], note=r["note"],
+                    start=r["period_start"], end=r["period_end"],
+                    split=split, totals=rtot, mismatch=settlement_mismatch(dict(totals=rtot), rep["totals"]),
+                    summary=rep["summary"], missing_data=not (r["legal_name"] and r["idno"]))
+        items.append(item)
+        for m, _ in PAY_METHODS:  # un rând pe client și modalitate, cu sumele pe monede
+            amounts = {cur: parts[m] for cur, parts in split.items() if parts.get(m)}
+            if not amounts:
+                continue
+            partial = any(abs(rtot.get(cur, 0) - v) > 0.005 for cur, v in amounts.items()) or set(amounts) != {k for k, v in rtot.items() if v}
+            groups[m].append(dict(item, amounts=amounts, partial=partial,
+                                  summary=[x for x in rep["summary"] if x["currency"] in amounts]))
+            for cur, v in amounts.items():
+                totals[m][cur] = totals[m].get(cur, 0) + v
+    return dict(items=items, groups=groups, totals=totals, period=period["text"], label=period["label"],
+                key=period["key"], generated=datetime.now().strftime("%d.%m.%Y %H:%M"),
+                methods=PAY_METHODS)
+
+
+@app.route("/admin/contabilitate", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_accounting():
+    p = report_period()
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action in ("trimis", "facturat"):
+            frm = ("confirmat",) if action == "trimis" else ("trimis",)
+            n = get_db().execute(f"""UPDATE settlements SET status=?, sent_at=CASE WHEN ?='trimis' THEN datetime('now') ELSE sent_at END
+                                     WHERE period_start>=? AND period_end<=? AND status=?""",
+                                 (action, action, p["start"], p["end"], frm[0])).rowcount
+            get_db().commit()
+            flash(f"{n} client(i) marcați: {SETTLE_STATUS[action]}.", "ok")
+        return redirect(url_for("admin_accounting", **_report_args(p)))
+    data = accounting_data(p)
+    pending = q(f"""SELECT u.id, u.name, u.clinic FROM users u JOIN cases c ON c.doctor_id=u.id
+                    WHERE u.role='doctor' AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                    AND NOT EXISTS (SELECT 1 FROM settlements s WHERE s.doctor_id=u.id AND s.period_start>=? AND s.period_end<=?)
+                    GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", (p["start"], p["end"], p["start"], p["end"]))
+    return render_template("admin/accounting.html", a=data, p=p, pending=pending, args=_report_args(p),
+                           presets=report_presets(), rate=request.args.get("curs", ""), PAY_LABEL=PAY_LABEL,
+                           SETTLE_STATUS=SETTLE_STATUS)
+
+
+@app.route("/admin/contabilitate.pdf")
+@roles_required("admin")
+def admin_accounting_pdf():
+    import reports
+    p = report_period()
+    data = accounting_data(p)
+    if not data["items"]:
+        flash("Nu există clienți cu modalitatea de plată confirmată în această perioadă.", "error")
+        return redirect(url_for("admin_accounting", **_report_args(p)))
+    return send_file(io.BytesIO(reports.build_accounting_pdf(data)), mimetype="application/pdf", as_attachment=True,
+                     download_name=f"Contabilitate_{p['key']}.pdf")
 
 
 CLINIC_STATUSES = [

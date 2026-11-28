@@ -291,3 +291,105 @@ def build_xlsx(data):
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+# --------------------------------------------------------------------------- Listă pentru contabilitate
+def build_accounting_pdf(a):
+    _fonts()
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    ink, muted, line, accent = colors.HexColor("#15181d"), colors.HexColor("#6b7280"), colors.HexColor("#d9dde3"), colors.HexColor("#0f766e")
+    st = lambda name, **kw: ParagraphStyle(name, fontName=kw.pop("font", "DV"), textColor=kw.pop("color", ink), **kw)
+    s_cell, s_cell_r = st("c", fontSize=8.5, leading=11), st("cr", fontSize=8.5, leading=11, alignment=TA_RIGHT)
+    s_b, s_b_r = st("b", fontSize=9, leading=12, font="DVB"), st("br", fontSize=9, leading=12, font="DVB", alignment=TA_RIGHT)
+    s_small = st("s", fontSize=7.5, leading=9.5, color=muted)
+    s_th = lambda r=False: st("th", fontSize=7.5, leading=9.5, font="DVB", color=muted, alignment=TA_RIGHT if r else 0)
+    s_h = st("h", fontSize=15, leading=19, font="DVB")
+    s_h2 = st("h2", fontSize=11, leading=14, font="DVB", color=accent)
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=13 * mm, bottomMargin=15 * mm,
+                            title=f"Listă pentru contabilitate — {a['label']}", author=LAB["name"])
+    W = A4[0] - 30 * mm
+
+    def footer(canvas, _doc):
+        canvas.saveState()
+        canvas.setFont("DV", 7.5)
+        canvas.setFillColor(muted)
+        canvas.drawString(15 * mm, 8 * mm, f"{LAB['name']} · listă generată {a['generated']} · 1lab.md")
+        canvas.drawRightString(A4[0] - 15 * mm, 8 * mm, f"Pagina {canvas.getPageNumber()}")
+        canvas.restoreState()
+
+    base = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ink),
+            ("LINEBELOW", (0, 1), (-1, -1), 0.4, line), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+    story = []
+    head = Table([[[Paragraph(LAB["name"], st("ln", fontSize=13, leading=16, font="DVB")),
+                    Paragraph(f"{LAB['address']} · {LAB['phone']}", s_small)],
+                   Paragraph(f"Generat {a['generated']}", st("g", fontSize=8, leading=10, color=muted, alignment=TA_RIGHT))]],
+                 colWidths=[W * 0.65, W * 0.35])
+    head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                              ("LINEBELOW", (0, 0), (-1, 0), 1.2, accent), ("BOTTOMPADDING", (0, 0), (-1, -1), 7)]))
+    story += [head, Spacer(1, 6 * mm), Paragraph("Listă pentru contabilitate", s_h),
+              Paragraph(f"Rapoarte de lucrări din perioada {a['period']} · {len(a['items'])} clienți", s_small), Spacer(1, 6 * mm)]
+
+    # Rezumat
+    srows = [[Paragraph("Modalitate", s_th()), Paragraph("Clienți", s_th(True)), Paragraph("Total", s_th(True))]]
+    grand = {}
+    for m, label in a["methods"]:
+        if a["groups"][m]:
+            srows.append([Paragraph(label, s_cell), Paragraph(str(len({r["doctor_id"] for r in a["groups"][m]})), s_cell_r),
+                          Paragraph(moneys(a["totals"][m]), s_cell_r)])
+            for cur, v in a["totals"][m].items():
+                grand[cur] = grand.get(cur, 0) + v
+    srows.append([Paragraph("Total", s_b), Paragraph(str(len(a["items"])), s_b_r), Paragraph(moneys(grand), s_b_r)])
+    t = Table(srows, colWidths=[W * 0.5, W * 0.15, W * 0.35])
+    t.setStyle(TableStyle(base + [("LINEABOVE", (0, -1), (-1, -1), 1, ink), ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#f2f4f7"))]))
+    story += [t, Spacer(1, 8 * mm)]
+
+    n_sec = 0
+    for m, label in a["methods"]:
+        rows = a["groups"][m]
+        if not rows:
+            continue
+        n_sec += 1
+        title = f"{n_sec}. " + ("De emis factură fiscală electronică" if m == "factura" else f"Încasări: {label.lower()}")
+        trows = [[Paragraph("Nr.", s_th()), Paragraph("Client", s_th()), Paragraph("IDNO", s_th()),
+                  Paragraph("Perioada", s_th()), Paragraph("Sumă", s_th(True))]]
+        for i, r in enumerate(rows, 1):
+            client = f"<font name='DVB'>{_esc(r['legal_name'])}</font>"
+            if r["legal_name"] != r["client"]:
+                client += f"<br/><font color='#6b7280'>{_esc(r['client'])}</font>"
+            if m == "factura" and r["legal_address"]:
+                client += f"<br/><font color='#6b7280'>{_esc(r['legal_address'])}</font>"
+            if r["partial"]:
+                client += f"<br/><font color='#6b7280'>parte din totalul raportului de {moneys(r['totals'])}</font>"
+            if m == "factura" and r["missing_data"]:
+                client += "<br/><font color='#b42318'>lipsesc datele de facturare (denumire / IDNO)</font>"
+            trows.append([Paragraph(str(i), s_cell), Paragraph(client, s_cell), Paragraph(_esc(r["idno"] or "—"), s_cell),
+                          Paragraph(r["period"], s_cell), Paragraph(moneys(r["amounts"]).replace(" + ", "<br/>"), s_b_r)])
+        trows.append([Paragraph("Total", s_b), "", "", "", Paragraph(moneys(a["totals"][m]).replace(" + ", "<br/>"), s_b_r)])
+        t = Table(trows, colWidths=[W * f for f in (0.05, 0.39, 0.17, 0.21, 0.18)], repeatRows=1)
+        t.setStyle(TableStyle(base + [("SPAN", (0, -1), (3, -1)), ("LINEABOVE", (0, -1), (-1, -1), 1, ink), ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#f2f4f7"))]))
+        story += [KeepTogether([Paragraph(title, s_h2), Spacer(1, 2 * mm), t]), Spacer(1, 7 * mm)]
+
+        if m == "factura":  # detaliile lucrărilor, pentru completarea facturii
+            for r in rows:
+                det = [[Paragraph("Tip lucrare", s_th()), Paragraph("Cant.", s_th(True)), Paragraph("Preț", s_th(True)),
+                        Paragraph("Total", s_th(True))]]
+                for s in r["summary"]:
+                    w = _esc(s["work"]) + (f" <font color='#6b7280'>· {s['variant']}</font>" if s["variant"] else "")
+                    det.append([Paragraph(w, s_cell), Paragraph(f"{s['qty']:g}", s_cell_r),
+                                Paragraph(money(s["unit_price"], s["currency"]), s_cell_r), Paragraph(money(s["total"], s["currency"]), s_cell_r)])
+                dt = Table(det, colWidths=[W * f for f in (0.58, 0.1, 0.14, 0.18)], repeatRows=1)
+                dt.setStyle(TableStyle(base))
+                hdr = f"Detalii lucrări · {_esc(r['legal_name'])} · {r['period']}"
+                if r["partial"]:
+                    hdr += f" · pe factură: {moneys(r['amounts'])} (din {moneys(r['totals'])})"
+                story += [KeepTogether([Paragraph(hdr, s_b), Spacer(1, 1.5 * mm), dt]), Spacer(1, 5 * mm)]
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()

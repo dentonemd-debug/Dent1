@@ -75,4 +75,64 @@
   </div>
   {% endif %}
 </div>
+<div class="card" id="plata" style="margin-top:16px;border-color:#c7d7fe">
+  <div class="row" style="align-items:center;margin-bottom:6px">
+    <h2 style="margin:0">Modalitate de plată <span class="badge" style="background:#eef2ff;color:#3538cd">intern · nu apare pe raport</span></h2>
+    {% if st %}<span class="shrink badge {{ 'st-gata' if st.status == 'facturat' else 'st-productie' if st.status == 'trimis' else 'st-aprobare' }}">{{ SETTLE_STATUS[st.status] }}</span>{% endif %}
+  </div>
+  {% if billing_missing %}<p class="small" style="color:var(--warn);margin:4px 0 10px">Lipsesc datele pentru factură (denumire juridică, IDNO). Le completezi la <a href="{{ url_for('admin_users') }}">Utilizatori → Gestionează</a>.</p>{% endif %}
+  {% if st_mismatch %}<p class="small" style="color:var(--danger);margin:4px 0 10px"><b>Atenție:</b> totalul raportului s-a schimbat după ce ai salvat modalitatea de plată. Salveaz-o din nou.</p>{% endif %}
+  {% if st %}
+  <dl class="meta" style="grid-template-columns:1fr auto;margin-bottom:10px">
+    {% for cur, parts in st.split.items() %}{% for m, v in parts.items() if v %}
+      <dt>{{ PAY_LABEL[m] }}</dt><dd class="right">{{ v|money(cur) }}</dd>
+    {% endfor %}{% endfor %}
+  </dl>
+  {% if st.note %}<p class="muted small">Notă internă: {{ st.note }}</p>{% endif %}
+  <div class="row" style="margin-bottom:14px">
+    {% if st.status == 'confirmat' %}<form method="post" action="{{ url_for('admin_report_settlement', doctor_id=d.client.id, **args) }}" class="shrink"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm" name="action" value="trimis">Marchează: trimis la contabilitate</button></form>{% endif %}
+    {% if st.status == 'trimis' %}<form method="post" action="{{ url_for('admin_report_settlement', doctor_id=d.client.id, **args) }}" class="shrink"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm ok" name="action" value="facturat">Marchează: facturat</button></form>{% endif %}
+    <form method="post" action="{{ url_for('admin_report_settlement', doctor_id=d.client.id, **args) }}" class="shrink" data-confirm="Ștergi modalitatea de plată pentru acest raport?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm danger" name="action" value="delete">Șterge</button></form>
+  </div>
+  <details><summary class="btn sm">Modifică</summary><div style="margin-top:12px">
+  {% endif %}
+  {% set mode = st.mode if st else 'factura' %}
+  <form method="post" action="{{ url_for('admin_report_settlement', doctor_id=d.client.id, **args) }}" data-settle>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="seg" style="margin-bottom:12px">
+      {% for m, l in PAY_METHODS %}<label style="margin:0"><input type="radio" name="mode" value="{{ m }}" style="display:none" {{ 'checked' if mode == m }}><button type="button" class="{{ 'on' if mode == m }}" data-mode-btn>{{ 'Tot pe ' ~ ('factură' if m == 'factura' else 'numerar' if m == 'numerar' else 'card') }}</button></label>{% endfor %}
+      <label style="margin:0"><input type="radio" name="mode" value="mixt" style="display:none" {{ 'checked' if mode == 'mixt' }}><button type="button" class="{{ 'on' if mode == 'mixt' }}" data-mode-btn>Împărțit</button></label>
+    </div>
+    <div data-split {{ 'hidden' if mode != 'mixt' }}>
+      {% for cur, total in d.totals.items() if total %}
+      <p class="small" style="margin:0 0 6px"><b>Total {{ cur }}: {{ total|money(cur) }}</b> · rămas de împărțit: <b data-left="{{ cur }}" data-total="{{ total }}"></b></p>
+      <div class="row" style="margin-bottom:10px">
+        {% for m, l in PAY_METHODS %}<div class="field" style="margin:0"><label>{{ l }}</label>
+          <input name="amt_{{ cur }}_{{ m }}" data-cur="{{ cur }}" inputmode="decimal" placeholder="0"
+                 value="{{ '%.2f'|format(st.split[cur][m]) if st and st.split.get(cur, {}).get(m) else ('%.2f'|format(total) if not st and m == 'factura' else '') }}"></div>{% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="field"><label>Notă internă (opțional)</label><input name="note" value="{{ st.note if st else '' }}" placeholder="ex. confirmat la telefon cu dna director, 02.12"></div>
+    <button class="btn primary">Clientul a confirmat · salvează</button>
+  </form>
+  {% if st %}</div></details>{% endif %}
+</div>
+<script>
+document.querySelectorAll('[data-settle]').forEach(f => {
+  const split = f.querySelector('[data-split]');
+  f.querySelectorAll('[data-mode-btn]').forEach(b => b.addEventListener('click', () => {
+    b.previousElementSibling.checked = true;
+    f.querySelectorAll('[data-mode-btn]').forEach(x => x.classList.toggle('on', x === b));
+    split.hidden = b.previousElementSibling.value !== 'mixt';
+  }));
+  const upd = () => f.querySelectorAll('[data-left]').forEach(el => {
+    let s = 0; f.querySelectorAll(`input[data-cur="${el.dataset.left}"]`).forEach(i => s += parseFloat((i.value || '0').replace(',', '.')) || 0);
+    const left = parseFloat(el.dataset.total) - s;
+    el.textContent = left.toFixed(2) + ' ' + (el.dataset.left === 'EUR' ? '€' : 'MDL');
+    el.style.color = Math.abs(left) < 0.005 ? 'var(--ok)' : 'var(--danger)';
+  });
+  f.querySelectorAll('input[data-cur]').forEach(i => i.addEventListener('input', upd)); upd();
+});
+</script>
 {% endblock %}

@@ -127,6 +127,21 @@ CREATE TABLE IF NOT EXISTS client_prices (
   PRIMARY KEY (doctor_id, work_type_id)
 );
 
+-- Modalitatea de plată convenită pentru raportul unui client (doar intern, nu apare pe raport)
+CREATE TABLE IF NOT EXISTS settlements (
+  doctor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  split TEXT NOT NULL,              -- JSON {moneda: {factura|numerar|card: sumă}}
+  totals TEXT NOT NULL,             -- JSON {moneda: total raport} la momentul confirmării
+  status TEXT NOT NULL DEFAULT 'confirmat',   -- confirmat → trimis (la contabilitate) → facturat
+  note TEXT NOT NULL DEFAULT '',
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  sent_at TEXT,
+  PRIMARY KEY (doctor_id, period_start, period_end)
+);
+
 -- Rapoarte editate manual (doar textul raportului; cazurile rămân neschimbate)
 CREATE TABLE IF NOT EXISTS report_edits (
   doctor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

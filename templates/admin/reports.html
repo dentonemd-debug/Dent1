@@ -11,7 +11,7 @@
 
 <div class="card table-card" style="margin-bottom:16px">
   <table>
-    <thead><tr><th>Client</th><th class="right">Lucrări</th><th class="right">Unități</th><th class="right">Total</th><th></th></tr></thead>
+    <thead><tr><th>Client</th><th class="right">Lucrări</th><th class="right">Unități</th><th class="right">Total</th><th>Plată <span class="muted" style="text-transform:none;font-weight:400">(intern)</span></th><th></th></tr></thead>
     <tbody>
     {% for c in clients %}
       <tr class="click" data-href="{{ url_for('admin_report_view', doctor_id=c.id, **args) }}">
@@ -19,6 +19,10 @@
         <td class="right">{{ c.n }}</td>
         <td class="right">{{ c.units }}</td>
         <td class="right nowrap"><b>{{ totals.get(c.id, {})|moneys }}</b></td>
+        <td class="nowrap">{% set st = settled.get(c.id) %}{% if st %}
+          <span class="badge {{ 'st-gata' if st.status == 'facturat' else 'st-productie' if st.status == 'trimis' else 'st-aprobare' }}" title="{{ SETTLE_STATUS[st.status] }}">{{ 'Împărțit' if st.mode == 'mixt' else PAY_LABEL[st.mode].split(',')[0].split(' (')[0] }}</span>
+          {% if st.mismatch %}<span class="overdue small" title="Totalul s-a schimbat după confirmare">⚠</span>{% endif %}
+          {% else %}<span class="muted small">neconfirmat</span>{% endif %}</td>
         <td class="right nowrap">
           <a class="btn sm" href="{{ url_for('admin_report_view', doctor_id=c.id, **args) }}">Vezi</a>
           <a class="btn sm primary" href="{{ url_for('admin_report_file', doctor_id=c.id, fmt='pdf', **args) }}">PDF</a>
@@ -26,12 +30,12 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="5" class="muted" style="text-align:center;padding:40px">Nicio lucrare finalizată în perioada {{ p.text }}.</td></tr>
+      <tr><td colspan="6" class="muted" style="text-align:center;padding:40px">Nicio lucrare finalizată în perioada {{ p.text }}.</td></tr>
     {% endfor %}
     </tbody>
     {% if clients %}
     <tfoot><tr><td><b>Total {{ p.label }}</b></td><td class="right"><b>{{ clients|sum(attribute='n') }}</b></td>
-      <td class="right"><b>{{ clients|sum(attribute='units') }}</b></td><td class="right nowrap"><b>{{ grand|moneys }}</b></td><td></td></tr></tfoot>
+      <td class="right"><b>{{ clients|sum(attribute='units') }}</b></td><td class="right nowrap"><b>{{ grand|moneys }}</b></td><td></td><td></td></tr></tfoot>
     {% endif %}
   </table>
 </div>
