@@ -127,6 +127,17 @@ CREATE TABLE IF NOT EXISTS client_prices (
   PRIMARY KEY (doctor_id, work_type_id)
 );
 
+-- Rapoarte editate manual (doar textul raportului; cazurile rămân neschimbate)
+CREATE TABLE IF NOT EXISTS report_edits (
+  doctor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (doctor_id, period_start, period_end)
+);
+
 CREATE INDEX IF NOT EXISTS idx_cases_doctor ON cases(doctor_id);
 CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
 CREATE INDEX IF NOT EXISTS idx_files_case ON files(case_id);

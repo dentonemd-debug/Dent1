@@ -11,11 +11,11 @@
 
 <div class="card table-card" style="margin-bottom:16px">
   <table>
-    <thead><tr><th>Client</th><th class="right">Lucrări</th><th class="right">Unități</th><th class="right">Total lună</th><th></th></tr></thead>
+    <thead><tr><th>Client</th><th class="right">Lucrări</th><th class="right">Unități</th><th class="right">Total</th><th></th></tr></thead>
     <tbody>
     {% for c in clients %}
       <tr class="click" data-href="{{ url_for('admin_report_view', doctor_id=c.id, **args) }}">
-        <td><b>{{ c.clinic or c.name }}</b>{% if c.clinic %}<div class="muted small">{{ c.name }}</div>{% endif %}</td>
+        <td><b>{{ c.clinic or c.name }}</b>{% if c.id in edited %} <span class="badge k-design" title="Raportul a fost editat manual">editat</span>{% endif %}{% if c.clinic %}<div class="muted small">{{ c.name }}</div>{% endif %}</td>
         <td class="right">{{ c.n }}</td>
         <td class="right">{{ c.units }}</td>
         <td class="right nowrap"><b>{{ totals.get(c.id, {})|moneys }}</b></td>

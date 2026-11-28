@@ -8,12 +8,22 @@
     <p class="muted" style="margin:0">Raport lucrări · perioada {{ d.period }}{% if d.client.clinic and d.client.doctor != d.client.title %} · {{ d.client.doctor }}{% endif %}</p>
   </div>
   <div class="row" style="flex:0 0 auto">
+    <a class="btn" href="{{ url_for('admin_report_edit', doctor_id=d.client.id, **args) }}">✎ Editează</a>
     <a class="btn primary" href="{{ url_for('admin_report_file', doctor_id=d.client.id, fmt='pdf', **args) }}">⬇ PDF</a>
     <a class="btn" href="{{ url_for('admin_report_file', doctor_id=d.client.id, fmt='pdf', inline=1, **args) }}" target="_blank">Deschide PDF</a>
     <a class="btn" href="{{ url_for('admin_report_file', doctor_id=d.client.id, fmt='xlsx', **args) }}">⬇ Excel</a>
   </div>
 </div>
 
+{% if d.edited %}
+<div class="flash" style="background:var(--info-soft);color:var(--info);font-weight:400">
+  <b>Raport editat manual</b>{% if d.edited_at %} · {{ d.edited_at|dt }}{% endif %}. PDF-ul și Excel-ul folosesc versiunea editată.
+  <a href="{{ url_for('admin_report_edit', doctor_id=d.client.id, **args) }}">Modifică</a>
+  {% if d.changed %}<br><b style="color:var(--warn)">Atenție:</b> între timp s-au schimbat lucrările din perioadă
+  ({% if d.changed.new %}{{ d.changed.new }} noi{% endif %}{% if d.changed.new and d.changed.gone %}, {% endif %}{% if d.changed.gone %}{{ d.changed.gone }} scoase{% endif %}).
+  Resetează raportul din pagina de editare ca să preiei lucrările actuale.{% endif %}
+</div>
+{% endif %}
 {% with endpoint='admin_report_view', ep_args={'doctor_id': d.client.id}, show_balance_toggle=True %}{% include 'admin/_period.html' %}{% endwith %}
 
 <div class="card table-card" style="margin-bottom:16px">
@@ -21,9 +31,9 @@
     <thead><tr><th>Nr.</th><th>Data</th><th>Cod caz</th><th>Pacient</th><th>Lucrare</th><th>Dinți</th><th class="right">Cant.</th><th class="right">Preț unitar</th><th class="right">Total</th></tr></thead>
     <tbody>
     {% for r in d.rows %}
-      <tr class="click" data-href="{{ url_for('case_detail', case_id=r.case_id) }}">
+      <tr {% if r.case_id %}class="click" data-href="{{ url_for('case_detail', case_id=r.case_id) }}"{% endif %}>
         <td class="muted">{{ r.nr }}</td><td class="nowrap">{{ r.date }}</td>
-        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=r.case_id) }}">{{ r.code }}</a></td>
+        <td class="nowrap">{% if r.case_id %}<a href="{{ url_for('case_detail', case_id=r.case_id) }}">{{ r.code }}</a>{% else %}{{ r.code }} <span class="badge k-design">manual</span>{% endif %}</td>
         <td>{{ r.patient }}</td><td>{{ r.work }}{% if r.variant %} <span class="muted small">· {{ r.variant }}</span>{% endif %}</td>
         <td>{{ r.teeth or '—' }}</td><td class="right">{{ '%g'|format(r.qty) }}</td>
         <td class="right nowrap">{{ r.unit_price|money(r.currency) }}</td><td class="right nowrap"><b>{{ r.total|money(r.currency) }}</b></td>
@@ -35,6 +45,7 @@
   </table>
 </div>
 
+{% if d.note %}<div class="card" style="margin-bottom:16px"><h2>Notă pentru client</h2><div style="white-space:pre-wrap">{{ d.note }}</div></div>{% endif %}
 <div class="grid g2">
   <div class="card table-card">
     <div style="padding:14px 16px 4px"><h2 style="margin:0">Rezumat pe tipuri de lucrări</h2></div>

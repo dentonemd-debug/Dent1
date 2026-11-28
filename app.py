@@ -1129,32 +1129,75 @@ def _report_rate():
         return None
 
 
-def report_data(doctor_id, period, rate=None, show_balance=True):
+def report_base_rows(doctor_id, period):
+    """Rândurile raportului calculate din cazuri (fără modificări manuale)."""
+    cases_ = q(f"""SELECT c.*, w.name AS work_name, w.price_cad AS wt_cad, {DONE_DATE} AS done
+                   FROM cases c LEFT JOIN work_types w ON w.id=c.work_type_id
+                   WHERE c.doctor_id=? AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                   ORDER BY {DONE_DATE}, c.id""", (doctor_id, period["start"], period["end"]))
+    rows = []
+    for c in cases_:
+        qty = c["quantity"] or 1
+        rows.append(dict(case_id=c["id"], date=fmt_d(c["done"][:10]), code=c["code"], patient=c["patient_code"],
+                         work=c["work_name"] or "Lucrare nespecificată",
+                         variant=c["variant"].upper() if c["wt_cad"] is not None else "", teeth=c["teeth"] or "",
+                         qty=qty, unit_price=round(c["price_total"] / qty, 2), currency=c["currency"], hidden=False))
+    return rows
+
+
+def report_edit(doctor_id, period):
+    r = q("SELECT * FROM report_edits WHERE doctor_id=? AND period_start=? AND period_end=?",
+          (doctor_id, period["start"], period["end"]), one=True)
+    if not r:
+        return None
+    import json
+    e = json.loads(r["data"])
+    e["updated_at"] = r["updated_at"]
+    return e
+
+
+def _totals(rows):
+    t = {}
+    for r in rows:
+        t[r["currency"]] = round(t.get(r["currency"], 0) + r["qty"] * r["unit_price"], 2)
+    return t
+
+
+def report_data(doctor_id, period, rate=None, show_balance=True, use_edit=True):
     doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True)
     if not doc:
         abort(404)
     rng = (period["start"], period["end"])
-    cases_ = q(f"""SELECT c.*, w.name AS work_name, w.price_cad AS wt_cad, {DONE_DATE} AS done
-                   FROM cases c LEFT JOIN work_types w ON w.id=c.work_type_id
-                   WHERE c.doctor_id=? AND c.status IN {BILLABLE} AND {IN_PERIOD}
-                   ORDER BY {DONE_DATE}, c.id""", (doctor_id, *rng))
-    rows, summary, totals = [], {}, {}
-    for n, c in enumerate(cases_, 1):
-        qty = c["quantity"] or 1
-        unit = round(c["price_total"] / qty, 2)
-        variant = c["variant"].upper() if c["wt_cad"] is not None else ""
-        work = c["work_name"] or "Lucrare nespecificată"
-        rows.append(dict(nr=n, date=fmt_d(c["done"][:10]), code=c["code"], patient=c["patient_code"], work=work,
-                         variant=variant, teeth=c["teeth"], qty=qty, unit_price=unit, total=c["price_total"],
-                         currency=c["currency"], case_id=c["id"]))
-        key = (work, variant, unit, c["currency"])
-        s = summary.setdefault(key, dict(work=work, variant=variant, unit_price=unit, currency=c["currency"], qty=0, total=0))
-        s["qty"] += qty
-        s["total"] += c["price_total"]
-        totals[c["currency"]] = totals.get(c["currency"], 0) + c["price_total"]
+    base = report_base_rows(doctor_id, period)
+    edit = report_edit(doctor_id, period) if use_edit else None
+    src = edit["rows"] if edit else base
+    visible = [r for r in src if not r.get("hidden")]
+    rows, summary = [], {}
+    for n, r in enumerate(visible, 1):
+        total = round(r["qty"] * r["unit_price"], 2)
+        rows.append(dict(r, nr=n, total=total))
+        key = (r["work"], r["variant"], r["unit_price"], r["currency"])
+        s = summary.setdefault(key, dict(work=r["work"], variant=r["variant"], unit_price=r["unit_price"],
+                                         currency=r["currency"], qty=0, total=0, manual=True))
+        s["manual"] = s["manual"] and not r.get("case_id")
+        s["qty"] += r["qty"]
+        s["total"] = round(s["total"] + total, 2)
+    totals = _totals(visible)
     paid = sums_by_currency("""SELECT currency, SUM(amount) FROM payments WHERE doctor_id=?
                                AND date(paid_on) BETWEEN ? AND ? GROUP BY currency""", (doctor_id, *rng))
     balance = {b["currency"]: b["billed"] - b["paid"] for b in doctor_balances() if b["id"] == doctor_id}
+    changed = None
+    if edit:
+        # soldul din raport ține cont de diferența dintre raportul editat și cel calculat din cazuri
+        orig = _totals(base)
+        for cur in set(orig) | set(totals):
+            diff = totals.get(cur, 0) - orig.get(cur, 0)
+            if diff:
+                balance[cur] = balance.get(cur, 0) + diff
+        now_ids = {r["case_id"] for r in base}
+        was_ids = set(edit.get("case_ids", []))
+        if now_ids != was_ids:
+            changed = dict(new=len(now_ids - was_ids), gone=len(was_ids - now_ids))
     total_mdl = None
     if rate and totals.get("EUR"):
         total_mdl = round(totals.get("MDL", 0) + totals["EUR"] * rate, 2)
@@ -1162,9 +1205,65 @@ def report_data(doctor_id, period, rate=None, show_balance=True):
         month=period["key"], month_label=period["label"], period=period["text"],
         client=dict(title=doc["clinic"] or doc["name"], clinic=doc["clinic"], doctor=doc["name"],
                     phone=doc["phone"], email=doc["email"], id=doc["id"]),
-        rows=rows, summary=sorted(summary.values(), key=lambda s: (s["currency"], s["work"])), totals=totals,
-        paid=paid, balance=balance, rate=rate, total_mdl=total_mdl, show_balance=show_balance,
-        generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+        rows=rows, summary=sorted(summary.values(), key=lambda s: (s["currency"], s["manual"], s["unit_price"] < 0, s["work"])),
+        totals=totals, paid=paid, balance=balance, rate=rate, total_mdl=total_mdl, show_balance=show_balance,
+        note=(edit or {}).get("note", ""), edited=bool(edit), edited_at=(edit or {}).get("updated_at"),
+        changed=changed, generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+
+
+@app.route("/admin/rapoarte/<int:doctor_id>/editeaza", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_report_edit(doctor_id):
+    import json
+    p = report_period()
+    if not q("SELECT 1 FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True):
+        abort(404)
+    key = (doctor_id, p["start"], p["end"])
+    if request.method == "POST":
+        f = request.form
+        if f.get("action") == "reset":
+            ex("DELETE FROM report_edits WHERE doctor_id=? AND period_start=? AND period_end=?", key)
+            flash("Raportul a revenit la datele din cazuri.", "ok")
+            return redirect(url_for("admin_report_view", doctor_id=doctor_id, **_report_args(p)))
+        rows = []
+        try:
+            n = min(int(f.get("n") or 0), 2000)
+        except ValueError:
+            abort(400)
+        for i in range(n):
+            g_ = lambda k: (f.get(f"r{i}_{k}") or "").strip()
+            if g_("deleted") == "1" or (not g_("work") and not g_("price")):
+                continue
+            try:
+                qty = float(g_("qty").replace(",", ".") or 1)
+                price = float(g_("price").replace(",", ".").replace(" ", "") or 0)
+            except ValueError:
+                flash(f"Rândul „{g_('work') or i + 1}”: cantitatea și prețul trebuie să fie numere.", "error")
+                return redirect(url_for("admin_report_edit", doctor_id=doctor_id, **_report_args(p)))
+            cid = g_("case_id")
+            rows.append(dict(case_id=int(cid) if cid.isdigit() else None, date=g_("date")[:20], code=g_("code")[:40],
+                             patient=g_("patient")[:80], work=g_("work")[:200] or "—", variant=g_("variant")[:10],
+                             teeth=g_("teeth")[:80], qty=qty, unit_price=round(price, 2),
+                             currency=g_("currency") if g_("currency") in CURRENCIES else "MDL",
+                             hidden=g_("hidden") == "1"))
+        data = dict(rows=rows, note=f.get("note", "").strip()[:2000],
+                    case_ids=[r["case_id"] for r in report_base_rows(doctor_id, p)])
+        get_db().execute("""INSERT INTO report_edits (doctor_id, period_start, period_end, data, updated_by) VALUES (?,?,?,?,?)
+                            ON CONFLICT(doctor_id, period_start, period_end) DO UPDATE SET data=excluded.data,
+                            updated_by=excluded.updated_by, updated_at=datetime('now')""",
+                         (*key, json.dumps(data, ensure_ascii=False), g.user["id"]))
+        get_db().commit()
+        flash("Modificările au fost salvate. PDF-ul și Excel-ul folosesc acum raportul editat.", "ok")
+        return redirect(url_for("admin_report_view", doctor_id=doctor_id, **_report_args(p)))
+    edit = report_edit(doctor_id, p)
+    rows = edit["rows"] if edit else report_base_rows(doctor_id, p)
+    d = report_data(doctor_id, p, show_balance=False)
+    counts = {}
+    for r in rows:
+        counts[r["currency"]] = counts.get(r["currency"], 0) + 1
+    main_cur = max(counts, key=counts.get) if counts else "MDL"
+    return render_template("admin/report_edit.html", d=d, p=p, rows=rows, note=(edit or {}).get("note", ""),
+                           edited=bool(edit), args=_report_args(p), main_cur=main_cur)
 
 
 def _report_args(period):
@@ -1185,10 +1284,12 @@ def admin_reports():
                     FROM users u JOIN cases c ON c.doctor_id=u.id
                     WHERE u.role='doctor' AND c.status IN {BILLABLE} AND {IN_PERIOD}
                     GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", rng)
-    totals = {}
-    for r in q(f"""SELECT c.doctor_id, c.currency, SUM(c.price_total) s FROM cases c
-                   WHERE c.status IN {BILLABLE} AND {IN_PERIOD} GROUP BY c.doctor_id, c.currency""", rng):
-        totals.setdefault(r["doctor_id"], {})[r["currency"]] = r["s"]
+    totals, edited = {}, set()
+    for cl in clients:  # totalul din raport (ține cont de editările manuale)
+        d = report_data(cl["id"], p, show_balance=False)
+        totals[cl["id"]] = d["totals"]
+        if d["edited"]:
+            edited.add(cl["id"])
     grand = {}
     for t in totals.values():
         for cur, v in t.items():
@@ -1196,7 +1297,7 @@ def admin_reports():
     others = q(f"""SELECT id, name, clinic FROM users WHERE role='doctor' AND id NOT IN
                    (SELECT doctor_id FROM cases c WHERE c.status IN {BILLABLE} AND {IN_PERIOD})
                    ORDER BY COALESCE(NULLIF(clinic,''), name)""", rng)
-    return render_template("admin/reports.html", p=p, clients=clients, totals=totals, grand=grand, others=others,
+    return render_template("admin/reports.html", p=p, clients=clients, totals=totals, grand=grand, others=others, edited=edited,
                            args=_report_args(p), presets=report_presets(), rate=request.args.get("curs", ""))
 
 

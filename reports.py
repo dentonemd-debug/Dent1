@@ -169,6 +169,10 @@ def build_pdf(data):
         stbl.hAlign = "LEFT"
         story.append(KeepTogether([Paragraph("Rezumat pe tipuri de lucrări", s_h2), Spacer(1, 2 * mm), stbl]))
 
+    if data.get("note"):
+        story += [Spacer(1, 6 * mm), KeepTogether([Paragraph("Notă", s_h2), Spacer(1, 1.5 * mm),
+                  Paragraph(_esc(data["note"]).replace("\n", "<br/>"), st("note", fontSize=9.5, leading=13))])]
+
     if data.get("show_balance"):
         bal = [[Paragraph("Achitat în această perioadă", s_cell), Paragraph(moneys(data["paid"]), s_cell_r)],
                [Paragraph("Sold total de achitat (la zi)", st("b2", fontSize=9, leading=11, font="DVB")),
@@ -258,6 +262,13 @@ def build_xlsx(data):
         c = ws.cell(r, 10, data["total_mdl"])
         c.font = bold
         c.number_format = num["MDL"]
+    if data.get("note"):
+        r += 2
+        ws.cell(r, 1, "Notă").font = bold
+        r += 1
+        ws.cell(r, 1, data["note"]).alignment = Alignment(wrap_text=True, vertical="top")
+        ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=10)
+        ws.row_dimensions[r].height = 15 * (1 + data["note"].count("\n") + len(data["note"]) // 120)
     if data.get("show_balance"):
         r += 2
         ws.cell(r, 1, "Achitat în această perioadă").font = bold

@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% block title %}Editează raport · {{ d.client.title }}{% endblock %}
+{% block content %}
+<style>
+  .edit-table td{padding:5px 4px}
+  .edit-table td:first-child{padding-left:12px}
+  .edit-table input,.edit-table select{padding:6px 7px;font-size:13px;border-radius:6px}
+  .edit-table tr.off td:not(:first-child){opacity:.4}
+  .edit-table tr.off input{text-decoration:line-through}
+  .edit-table .tot{white-space:nowrap;text-align:right;font-weight:600}
+  .edit-table .manual td:first-child::after{content:"manual";display:block;font-size:10px;color:var(--accent);font-weight:600}
+</style>
+<div class="head">
+  <div>
+    <p class="muted small" style="margin:0"><a href="{{ url_for('admin_report_view', doctor_id=d.client.id, **args) }}">← Înapoi la raport</a></p>
+    <h1>Editează raportul · {{ d.client.title }}</h1>
+    <p class="muted" style="margin:0">Perioada {{ p.text }}. Modificările schimbă doar raportul (PDF și Excel). Cazurile și prețurile din platformă rămân neschimbate.</p>
+  </div>
+  {% if edited %}
+  <form method="post" data-confirm="Renunți la toate modificările și revii la datele din cazuri?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset">
+    <button class="btn danger">Resetează la datele din cazuri</button>
+  </form>
+  {% endif %}
+</div>
+
+<form method="post" id="ed">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="n" value="{{ rows|length }}" data-n>
+  <div class="card table-card" style="margin-bottom:16px">
+    <table class="edit-table">
+      <thead><tr><th title="Bifat = apare în raport">În raport</th><th>Data</th><th>Cod caz</th><th>Pacient</th><th style="min-width:200px">Lucrare</th>
+        <th>Var.</th><th>Dinți</th><th style="width:70px">Cant.</th><th style="width:95px">Preț unitar</th><th style="width:76px">Monedă</th><th class="right">Total</th><th></th></tr></thead>
+      <tbody data-rows>
+      {% for r in rows %}{% set i = loop.index0 %}
+        <tr data-row class="{{ 'off' if r.hidden }} {{ 'manual' if not r.case_id }}">
+          <td><input type="checkbox" style="width:auto" data-on {{ 'checked' if not r.hidden }}>
+            <input type="hidden" name="r{{ i }}_hidden" value="{{ 1 if r.hidden else 0 }}" data-hidden>
+            <input type="hidden" name="r{{ i }}_deleted" value="0" data-deleted>
+            <input type="hidden" name="r{{ i }}_case_id" value="{{ r.case_id or '' }}"></td>
+          <td style="width:112px"><input name="r{{ i }}_date" value="{{ r.date }}"></td>
+          <td style="width:128px"><input name="r{{ i }}_code" value="{{ r.code }}"></td>
+          <td style="width:90px"><input name="r{{ i }}_patient" value="{{ r.patient }}"></td>
+          <td><input name="r{{ i }}_work" value="{{ r.work }}"></td>
+          <td style="width:56px"><input name="r{{ i }}_variant" value="{{ r.variant }}"></td>
+          <td style="width:100px"><input name="r{{ i }}_teeth" value="{{ r.teeth }}"></td>
+          <td><input name="r{{ i }}_qty" value="{{ '%g'|format(r.qty) }}" inputmode="decimal" data-qty></td>
+          <td><input name="r{{ i }}_price" value="{{ '%.2f'|format(r.unit_price) }}" inputmode="decimal" data-price></td>
+          <td><select name="r{{ i }}_currency" data-cur>{% for c in CURRENCIES %}<option {{ 'selected' if c == r.currency }}>{{ c }}</option>{% endfor %}</select></td>
+          <td class="tot" data-tot></td>
+          <td>{% if not r.case_id %}<button type="button" class="btn sm danger" data-del title="Șterge rândul">✕</button>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="12" style="padding:10px 12px">
+          <button type="button" class="btn sm" data-add>+ Adaugă rând</button>
+          <button type="button" class="btn sm" data-add-disc>+ Reducere / corectare</button>
+          <span class="muted small" style="margin-left:8px">Debifează un rând ca să nu apară în raport. Pentru reduceri pune un preț negativ.</span>
+        </td></tr>
+        <tr><td colspan="10" class="right"><b>Total</b></td><td class="tot" data-grand colspan="2" style="font-size:15px"></td></tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="field" style="margin:0"><label>Notă pentru client (apare în PDF sub totaluri)</label>
+      <textarea name="note" placeholder="ex. Vă rugăm să achitați până la 10 decembrie. Mulțumim pentru colaborare!">{{ note }}</textarea></div>
+  </div>
+  <div class="row" style="justify-content:flex-end">
+    <a class="btn shrink" href="{{ url_for('admin_report_view', doctor_id=d.client.id, **args) }}">Anulează</a>
+    <button class="btn primary shrink">Salvează raportul</button>
+  </div>
+</form>
+
+<template id="row-tpl">
+  <tr data-row class="manual">
+    <td><input type="checkbox" style="width:auto" data-on checked>
+      <input type="hidden" name="r#_hidden" value="0" data-hidden><input type="hidden" name="r#_deleted" value="0" data-deleted>
+      <input type="hidden" name="r#_case_id" value=""></td>
+    <td style="width:112px"><input name="r#_date" value="{{ p.end[8:10] }}.{{ p.end[5:7] }}.{{ p.end[:4] }}"></td>
+    <td style="width:128px"><input name="r#_code"></td>
+    <td style="width:90px"><input name="r#_patient"></td>
+    <td><input name="r#_work" placeholder="Denumire" data-work></td>
+    <td style="width:56px"><input name="r#_variant"></td>
+    <td style="width:100px"><input name="r#_teeth"></td>
+    <td><input name="r#_qty" value="1" inputmode="decimal" data-qty></td>
+    <td><input name="r#_price" value="" inputmode="decimal" data-price></td>
+    <td><select name="r#_currency" data-cur>{% for c in CURRENCIES %}<option {{ 'selected' if c == main_cur }}>{{ c }}</option>{% endfor %}</select></td>
+    <td class="tot" data-tot></td>
+    <td><button type="button" class="btn sm danger" data-del title="Șterge rândul">✕</button></td>
+  </tr>
+</template>
+
+<script>
+(() => {
+  const form = document.getElementById('ed'), body = form.querySelector('[data-rows]'), nIn = form.querySelector('[data-n]');
+  const SYM = { EUR: '€', MDL: 'MDL' };
+  const num = v => { const x = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isNaN(x) ? 0 : x; };
+  const fmt = (v, c) => v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ' + (SYM[c] || c);
+  function recalc() {
+    const tot = {};
+    body.querySelectorAll('[data-row]').forEach(tr => {
+      if (tr.hidden) return;
+      const on = tr.querySelector('[data-on]').checked, cur = tr.querySelector('[data-cur]').value;
+      const t = num(tr.querySelector('[data-qty]').value) * num(tr.querySelector('[data-price]').value);
+      tr.querySelector('[data-tot]').textContent = fmt(t, cur);
+      tr.classList.toggle('off', !on);
+      tr.querySelector('[data-hidden]').value = on ? 0 : 1;
+      if (on) tot[cur] = (tot[cur] || 0) + t;
+    });
+    const parts = Object.keys(tot).sort().map(c => fmt(tot[c], c));
+    form.querySelector('[data-grand]').innerHTML = parts.join('<br>') || '—';
+  }
+  function bind(tr) {
+    tr.querySelectorAll('input,select').forEach(i => i.addEventListener('input', recalc));
+    tr.querySelector('[data-on]').addEventListener('change', recalc);
+    const del = tr.querySelector('[data-del]');
+    if (del) del.addEventListener('click', () => { tr.querySelector('[data-deleted]').value = 1; tr.hidden = true; recalc(); });
+  }
+  function addRow(work, price) {
+    const i = parseInt(nIn.value);
+    const html = document.getElementById('row-tpl').innerHTML.replaceAll('r#_', `r${i}_`);
+    body.insertAdjacentHTML('beforeend', html);
+    const tr = body.lastElementChild;
+    if (work) tr.querySelector('[data-work]').value = work;
+    if (price) tr.querySelector('[data-price]').value = price;
+    nIn.value = i + 1; bind(tr); recalc();
+    tr.querySelector(work ? '[data-price]' : '[data-work]').focus();
+  }
+  body.querySelectorAll('[data-row]').forEach(bind);
+  form.querySelector('[data-add]').addEventListener('click', () => addRow());
+  form.querySelector('[data-add-disc]').addEventListener('click', () => addRow('Reducere', '-'));
+  recalc();
+})();
+</script>
+{% endblock %}
