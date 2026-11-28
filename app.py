@@ -1072,19 +1072,53 @@ def admin_stock_move(item_id):
 
 
 # --------------------------------------------------------------------------
-# Rapoarte lunare pe client
+# Rapoarte pe client (orice perioadă)
 # --------------------------------------------------------------------------
 DONE_DATE = "COALESCE(c.done_at, c.updated_at)"  # data finalizării (cazurile vechi: ultima modificare)
+IN_PERIOD = f"date({DONE_DATE}) BETWEEN ? AND ?"
 
 
-def _report_month():
-    m = request.args.get("luna") or ""
+def _month_bounds(y, m):
+    first = date(y, m, 1)
+    last = date(y + (m == 12), 1 if m == 12 else m + 1, 1) - date.resolution
+    return first, last
+
+
+def report_period():
+    """Perioada din ?de=…&pana=… (sau ?luna=YYYY-MM). Implicit: luna trecută. Întoarce dict cu start, end, etichete."""
+    import reports
+    a = request.args
+    start = end = None
     try:
-        datetime.strptime(m, "%Y-%m")
-        return m
+        start = datetime.strptime(a.get("de", ""), "%Y-%m-%d").date()
+        end = datetime.strptime(a.get("pana", ""), "%Y-%m-%d").date()
     except ValueError:
-        t = date.today()  # implicit: luna trecută (raportul se face la început de lună)
-        return f"{t.year - (t.month == 1)}-{12 if t.month == 1 else t.month - 1:02d}"
+        start = end = None
+    if not start:
+        try:
+            y, m = map(int, a.get("luna", "").split("-"))
+            start, end = _month_bounds(y, m)
+        except ValueError:
+            t = date.today()
+            start, end = _month_bounds(t.year - (t.month == 1), 12 if t.month == 1 else t.month - 1)
+    if end < start:
+        start, end = end, start
+    full_month = start.day == 1 and (start, end) == _month_bounds(start.year, start.month)
+    if full_month:
+        label, key = reports.month_label(start.strftime("%Y-%m")), start.strftime("%Y-%m")
+    else:
+        label, key = f"{start:%d.%m.%Y} – {end:%d.%m.%Y}", f"{start:%Y-%m-%d}_{end:%Y-%m-%d}"
+    return dict(start=start.isoformat(), end=end.isoformat(), label=label, key=key, full_month=full_month,
+                text=f"{start:%d.%m.%Y} – {end:%d.%m.%Y}")
+
+
+def report_presets():
+    t = date.today()
+    this_m = _month_bounds(t.year, t.month)
+    prev_m = _month_bounds(t.year - (t.month == 1), 12 if t.month == 1 else t.month - 1)
+    q_start = date(t.year, 3 * ((t.month - 1) // 3) + 1, 1)
+    return [("Luna aceasta", this_m[0], t), ("Luna trecută", *prev_m),
+            ("Trimestrul acesta", q_start, t), ("Anul acesta", date(t.year, 1, 1), t)]
 
 
 def _report_rate():
@@ -1095,15 +1129,15 @@ def _report_rate():
         return None
 
 
-def report_data(doctor_id, month, rate=None, show_balance=True):
-    import reports
+def report_data(doctor_id, period, rate=None, show_balance=True):
     doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True)
     if not doc:
         abort(404)
+    rng = (period["start"], period["end"])
     cases_ = q(f"""SELECT c.*, w.name AS work_name, w.price_cad AS wt_cad, {DONE_DATE} AS done
                    FROM cases c LEFT JOIN work_types w ON w.id=c.work_type_id
-                   WHERE c.doctor_id=? AND c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=?
-                   ORDER BY {DONE_DATE}, c.id""", (doctor_id, month))
+                   WHERE c.doctor_id=? AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                   ORDER BY {DONE_DATE}, c.id""", (doctor_id, *rng))
     rows, summary, totals = [], {}, {}
     for n, c in enumerate(cases_, 1):
         qty = c["quantity"] or 1
@@ -1118,16 +1152,14 @@ def report_data(doctor_id, month, rate=None, show_balance=True):
         s["qty"] += qty
         s["total"] += c["price_total"]
         totals[c["currency"]] = totals.get(c["currency"], 0) + c["price_total"]
-    paid = sums_by_currency("SELECT currency, SUM(amount) FROM payments WHERE doctor_id=? AND strftime('%Y-%m', paid_on)=? GROUP BY currency",
-                            (doctor_id, month))
+    paid = sums_by_currency("""SELECT currency, SUM(amount) FROM payments WHERE doctor_id=?
+                               AND date(paid_on) BETWEEN ? AND ? GROUP BY currency""", (doctor_id, *rng))
     balance = {b["currency"]: b["billed"] - b["paid"] for b in doctor_balances() if b["id"] == doctor_id}
     total_mdl = None
     if rate and totals.get("EUR"):
         total_mdl = round(totals.get("MDL", 0) + totals["EUR"] * rate, 2)
-    y, m = map(int, month.split("-"))
-    last = (date(y + (m == 12), 1 if m == 12 else m + 1, 1) - date.resolution).day
     return dict(
-        month=month, month_label=reports.month_label(month), period=f"01.{m:02d}.{y} – {last}.{m:02d}.{y}",
+        month=period["key"], month_label=period["label"], period=period["text"],
         client=dict(title=doc["clinic"] or doc["name"], clinic=doc["clinic"], doctor=doc["name"],
                     phone=doc["phone"], email=doc["email"], id=doc["id"]),
         rows=rows, summary=sorted(summary.values(), key=lambda s: (s["currency"], s["work"])), totals=totals,
@@ -1135,32 +1167,8 @@ def report_data(doctor_id, month, rate=None, show_balance=True):
         generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
 
 
-@app.route("/admin/rapoarte")
-@roles_required("admin")
-def admin_reports():
-    month = _report_month()
-    clients = q(f"""SELECT u.id, u.name, u.clinic, COUNT(c.id) AS n, SUM(c.quantity) AS units
-                    FROM users u JOIN cases c ON c.doctor_id=u.id
-                    WHERE u.role='doctor' AND c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=?
-                    GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", (month,))
-    totals = {}
-    for r in q(f"""SELECT c.doctor_id, c.currency, SUM(c.price_total) s FROM cases c
-                   WHERE c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=? GROUP BY c.doctor_id, c.currency""", (month,)):
-        totals.setdefault(r["doctor_id"], {})[r["currency"]] = r["s"]
-    grand = {}
-    for t in totals.values():
-        for cur, v in t.items():
-            grand[cur] = grand.get(cur, 0) + v
-    others = q(f"""SELECT id, name, clinic FROM users WHERE role='doctor' AND id NOT IN
-                   (SELECT doctor_id FROM cases c WHERE c.status IN {BILLABLE} AND strftime('%Y-%m', {DONE_DATE})=?)
-                   ORDER BY COALESCE(NULLIF(clinic,''), name)""", (month,))
-    import reports
-    return render_template("admin/reports.html", month=month, month_label=reports.month_label(month), clients=clients,
-                           totals=totals, grand=grand, others=others, rate=request.args.get("curs", ""))
-
-
-def _report_args():
-    a = {"luna": _report_month()}
+def _report_args(period):
+    a = {"de": period["start"], "pana": period["end"]}
     if _report_rate():
         a["curs"] = request.args.get("curs")
     if request.args.get("fara_sold"):
@@ -1168,11 +1176,37 @@ def _report_args():
     return a
 
 
+@app.route("/admin/rapoarte")
+@roles_required("admin")
+def admin_reports():
+    p = report_period()
+    rng = (p["start"], p["end"])
+    clients = q(f"""SELECT u.id, u.name, u.clinic, COUNT(c.id) AS n, SUM(c.quantity) AS units
+                    FROM users u JOIN cases c ON c.doctor_id=u.id
+                    WHERE u.role='doctor' AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                    GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", rng)
+    totals = {}
+    for r in q(f"""SELECT c.doctor_id, c.currency, SUM(c.price_total) s FROM cases c
+                   WHERE c.status IN {BILLABLE} AND {IN_PERIOD} GROUP BY c.doctor_id, c.currency""", rng):
+        totals.setdefault(r["doctor_id"], {})[r["currency"]] = r["s"]
+    grand = {}
+    for t in totals.values():
+        for cur, v in t.items():
+            grand[cur] = grand.get(cur, 0) + v
+    others = q(f"""SELECT id, name, clinic FROM users WHERE role='doctor' AND id NOT IN
+                   (SELECT doctor_id FROM cases c WHERE c.status IN {BILLABLE} AND {IN_PERIOD})
+                   ORDER BY COALESCE(NULLIF(clinic,''), name)""", rng)
+    return render_template("admin/reports.html", p=p, clients=clients, totals=totals, grand=grand, others=others,
+                           args=_report_args(p), presets=report_presets(), rate=request.args.get("curs", ""))
+
+
 @app.route("/admin/rapoarte/<int:doctor_id>")
 @roles_required("admin")
 def admin_report_view(doctor_id):
-    data = report_data(doctor_id, _report_month(), _report_rate(), not request.args.get("fara_sold"))
-    return render_template("admin/report_view.html", d=data, args=_report_args(), rate=request.args.get("curs", ""))
+    p = report_period()
+    data = report_data(doctor_id, p, _report_rate(), not request.args.get("fara_sold"))
+    return render_template("admin/report_view.html", d=data, p=p, args=_report_args(p), presets=report_presets(),
+                           rate=request.args.get("curs", ""))
 
 
 @app.route("/admin/rapoarte/<int:doctor_id>.<fmt>")
@@ -1181,7 +1215,7 @@ def admin_report_file(doctor_id, fmt):
     import reports
     if fmt not in ("pdf", "xlsx"):
         abort(404)
-    data = report_data(doctor_id, _report_month(), _report_rate(), not request.args.get("fara_sold"))
+    data = report_data(doctor_id, report_period(), _report_rate(), not request.args.get("fara_sold"))
     body = reports.build_pdf(data) if fmt == "pdf" else reports.build_xlsx(data)
     mime = "application/pdf" if fmt == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     inline = fmt == "pdf" and request.args.get("inline") == "1"
@@ -1192,19 +1226,19 @@ def admin_report_file(doctor_id, fmt):
 @roles_required("admin")
 def admin_reports_zip():
     import reports
-    month, rate, bal = _report_month(), _report_rate(), not request.args.get("fara_sold")
+    p, rate, bal = report_period(), _report_rate(), not request.args.get("fara_sold")
     ids = [r["doctor_id"] for r in q(f"""SELECT DISTINCT c.doctor_id FROM cases c WHERE c.status IN {BILLABLE}
-                                         AND strftime('%Y-%m', {DONE_DATE})=?""", (month,))]
+                                         AND {IN_PERIOD}""", (p["start"], p["end"]))]
     if not ids:
-        flash("Nu există lucrări finalizate în această lună.", "error")
-        return redirect(url_for("admin_reports", luna=month))
+        flash("Nu există lucrări finalizate în această perioadă.", "error")
+        return redirect(url_for("admin_reports", **_report_args(p)))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for i in ids:
-            data = report_data(i, month, rate, bal)
+            data = report_data(i, p, rate, bal)
             z.writestr(reports.filename(data, "pdf"), reports.build_pdf(data))
     buf.seek(0)
-    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=f"Rapoarte_{month}.zip")
+    return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=f"Rapoarte_{p['key']}.zip")
 
 
 CLINIC_STATUSES = [

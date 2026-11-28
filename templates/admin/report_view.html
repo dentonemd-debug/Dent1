@@ -3,9 +3,9 @@
 {% block content %}
 <div class="head">
   <div>
-    <p class="muted small" style="margin:0"><a href="{{ url_for('admin_reports', luna=d.month, curs=rate or None) }}">← Rapoarte {{ d.month_label }}</a></p>
+    <p class="muted small" style="margin:0"><a href="{{ url_for('admin_reports', **args) }}">← Toți clienții · {{ d.month_label }}</a></p>
     <h1>{{ d.client.title }}</h1>
-    <p class="muted" style="margin:0">Raport lucrări — {{ d.month_label }} · perioada {{ d.period }}{% if d.client.clinic and d.client.doctor != d.client.title %} · {{ d.client.doctor }}{% endif %}</p>
+    <p class="muted" style="margin:0">Raport lucrări · perioada {{ d.period }}{% if d.client.clinic and d.client.doctor != d.client.title %} · {{ d.client.doctor }}{% endif %}</p>
   </div>
   <div class="row" style="flex:0 0 auto">
     <a class="btn primary" href="{{ url_for('admin_report_file', doctor_id=d.client.id, fmt='pdf', **args) }}">⬇ PDF</a>
@@ -14,13 +14,7 @@
   </div>
 </div>
 
-<form method="get" class="card row" style="margin-bottom:16px;padding:14px">
-  <div class="field" style="flex:0 0 200px;margin:0"><label>Luna</label><input type="month" name="luna" value="{{ d.month }}" onchange="this.form.submit()"></div>
-  <div class="field" style="flex:0 0 200px;margin:0"><label>Curs 1 € în MDL (opțional)</label><input name="curs" value="{{ rate }}" inputmode="decimal" placeholder="ex. 20.09"></div>
-  <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;font-weight:500;margin:0">
-    <input type="checkbox" name="fara_sold" value="1" style="width:auto" {{ 'checked' if not d.show_balance }}> Fără plăți și sold</label>
-  <div class="field shrink" style="margin:0"><button class="btn">Aplică</button></div>
-</form>
+{% with endpoint='admin_report_view', ep_args={'doctor_id': d.client.id}, show_balance_toggle=True %}{% include 'admin/_period.html' %}{% endwith %}
 
 <div class="card table-card" style="margin-bottom:16px">
   <table>
@@ -35,7 +29,7 @@
         <td class="right nowrap">{{ r.unit_price|money(r.currency) }}</td><td class="right nowrap"><b>{{ r.total|money(r.currency) }}</b></td>
       </tr>
     {% else %}
-      <tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nicio lucrare finalizată în {{ d.month_label }}.</td></tr>
+      <tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nicio lucrare finalizată în perioada {{ d.period }}.</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -54,7 +48,7 @@
       </tbody>
       <tfoot>
         <tr><td colspan="3"><b>Total</b></td><td class="right nowrap"><b>{{ d.totals|moneys }}</b></td></tr>
-        {% if d.total_mdl is not none %}<tr><td colspan="3">Total în MDL (curs 1 € = {{ '%g'|format(d.rate) }} MDL)</td><td class="right nowrap"><b>{{ d.total_mdl|money('MDL') }}</b></td></tr>{% endif %}
+        {% if d.total_mdl is not none %}<tr><td colspan="3">Total general în MDL (curs 1 € = {{ '%g'|format(d.rate) }} MDL)</td><td class="right nowrap"><b>{{ d.total_mdl|money('MDL') }}</b></td></tr>{% endif %}
       </tfoot>
     </table>
   </div>
@@ -62,7 +56,7 @@
   <div class="card">
     <h2>Situația plăților</h2>
     <dl class="meta" style="grid-template-columns:1fr auto">
-      <dt>Achitat în {{ d.month_label }}</dt><dd class="right">{{ d.paid|moneys }}</dd>
+      <dt>Achitat în perioada aleasă</dt><dd class="right">{{ d.paid|moneys }}</dd>
       {% set due = {} %}{% for k, v in d.balance.items() if v > 0 %}{% set _ = due.update({k: v}) %}{% endfor %}
       <dt>Sold total de achitat (la zi)</dt><dd class="right {{ 'overdue' if due }}">{{ due|moneys if due else 'achitat integral' }}</dd>
     </dl>

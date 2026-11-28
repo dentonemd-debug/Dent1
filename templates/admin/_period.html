@@ -1,0 +1,36 @@
+{# Alegerea perioadei pentru rapoarte. Variabile: p, presets, rate, endpoint, ep_args, show_balance_toggle, d #}
+<form method="get" class="card" style="margin-bottom:16px;padding:14px" data-period>
+  <div class="tabs" style="margin-bottom:12px">
+    {% for label, a, b in presets %}
+      <a href="{{ url_for(endpoint, de=a.isoformat(), pana=b.isoformat(), curs=rate or None, **ep_args) }}"
+         class="{{ 'on' if p.start == a.isoformat() and p.end == b.isoformat() }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="row">
+    <div class="field" style="flex:0 0 170px;margin:0"><label>Lună întreagă</label>
+      <input type="month" value="{{ p.start[:7] if p.full_month else '' }}" data-month></div>
+    <div class="field" style="flex:0 0 165px;margin:0"><label>De la</label><input type="date" name="de" value="{{ p.start }}" required></div>
+    <div class="field" style="flex:0 0 165px;margin:0"><label>Până la</label><input type="date" name="pana" value="{{ p.end }}" required></div>
+    <div class="field" style="flex:0 0 160px;margin:0"><label>Curs 1 € în MDL</label>
+      <input name="curs" value="{{ rate }}" inputmode="decimal" placeholder="opțional, ex. 20.09"></div>
+    {% if show_balance_toggle %}
+    <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;font-weight:500;margin:0 0 10px">
+      <input type="checkbox" name="fara_sold" value="1" style="width:auto" {{ 'checked' if not d.show_balance }}> Fără plăți și sold</label>
+    {% endif %}
+    <div class="field shrink" style="margin:0"><button class="btn primary">Afișează</button></div>
+  </div>
+</form>
+<script>
+document.querySelectorAll('[data-period]').forEach(f => {
+  const m = f.querySelector('[data-month]');
+  m.addEventListener('change', () => {
+    if (!m.value) return;
+    const [y, mo] = m.value.split('-').map(Number);
+    const last = new Date(y, mo, 0).getDate();
+    f.querySelector('[name=de]').value = `${m.value}-01`;
+    f.querySelector('[name=pana]').value = `${m.value}-${String(last).padStart(2, '0')}`;
+    f.submit();
+  });
+  f.querySelectorAll('[type=date]').forEach(i => i.addEventListener('input', () => { m.value = ''; }));
+});
+</script>

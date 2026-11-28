@@ -38,7 +38,9 @@ def seed(db, init_db, upload_dir):
               ("Proteză totală acrilică", "arcadă", 3500), ("Gutieră chirurgicală", "bucată", 900),
               ("Wax-up digital", "dinte", 300), ("Model printat 3D", "bucată", 250)]
     if not db.execute("SELECT COUNT(*) FROM work_types").fetchone()[0]:
-        db.executemany("INSERT INTO work_types (name, unit, price) VALUES (?,?,?)", prices)
+        db.executemany("INSERT INTO work_types (name, unit, price, category) VALUES (?,?,?,'Clinici')", prices)
+    import pricelist
+    pricelist.ensure(db)  # lista oficială (EUR), ca demo-ul să o poată folosi
     wt = {r[1]: (r[0], r[2]) for r in db.execute("SELECT id, name, price FROM work_types")}
 
     if db.execute("SELECT COUNT(*) FROM cases").fetchone()[0]:
@@ -92,6 +94,8 @@ def seed(db, init_db, upload_dir):
             add_file("cbct", "CBCT_planificare_implant.zip", lambda p: copy_cbct(p), ids[doc])
             add_file("scan", "scanare_inferioara.ply", lambda p: dm.make_scan(p), ids[doc])
 
+    seed_month_cases(db, ids, wt, t)
+
     db.executemany("INSERT INTO stock_items (name, unit, qty, min_qty) VALUES (?,?,?,?)", [
         ("Disc zirconiu 98×14 A2", "buc", 6, 3), ("Disc zirconiu 98×18 multilayer", "buc", 2, 3),
         ("Bloc e.max CAD LT", "buc", 18, 10), ("Rășină print model (1 L)", "flacon", 1, 2),
@@ -103,3 +107,50 @@ def seed(db, init_db, upload_dir):
         (6800, (t - timedelta(days=4)).isoformat(), "Materiale", "Discuri zirconiu"),
         (1200, (t - timedelta(days=2)).isoformat(), "Utilități", "Energie electrică")])
     db.commit()
+
+
+# 10 lucrări finalizate pe parcursul lunii, la Dr. Alexandra Verdes, ca să se vadă raportul lunar.
+MONTH_CASES = [
+    # (zi, pacient, lucrare, variantă, cantitate, dinți, culoare, status)
+    (3, "P-0501", "Zirconiu Multilayer", "cad", 3, "11, 21, 22", "A1", "livrat"),
+    (5, "P-0502", "Coroană zirconiu monolit", None, 2, "36, 37", "A2", "livrat"),
+    (7, "P-0503", "Titan frezat — Toronto / platformă", "stl", 1, "maxilar", "-", "livrat"),
+    (10, "P-0504", "Litiu disilicat, Amber/Rosetta", "cad", 4, "12-22", "BL2", "livrat"),
+    (12, "P-0505", "Scheletată arcada inferioară (prelucrată)", "cad", 1, "mandibulă", "-", "livrat"),
+    (14, "P-0506", "Fațetă e.max", None, 6, "13-23", "BL1", "livrat"),
+    (18, "P-0507", "Capă sinterizată metal (prelucrată)", "stl", 8, "14-17, 24-27", "-", "livrat"),
+    (20, "P-0508", "Model printat", "stl", 2, "-", "-", "livrat"),
+    (24, "P-0509", "PMMA", "cad", 5, "13-23", "A2", "gata"),
+    (27, "P-0510", "Bară cu pini, Cr-Co", "cad", 1, "mandibulă", "-", "gata"),
+]
+
+
+def seed_month_cases(db, ids, wt, today):
+    # luna curentă (din a 10-a zi) sau luna trecută, ca raportul să aibă o lună plină de date
+    if today.day >= 10:
+        y, m, last_day = today.year, today.month, today.day
+    else:
+        y, m = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+        last_day = 28
+    rows = {r[0]: r for r in db.execute("SELECT name, id, price, price_cad, currency FROM work_types")}
+    doc, tech = ids["doctor@1lab.md"], ids["tehnician@1lab.md"]
+    n0 = db.execute("SELECT COUNT(*) FROM cases").fetchone()[0]
+    for i, (day, pat, work, variant, qty, teeth, shade, status) in enumerate(MONTH_CASES, 1):
+        if work not in rows:
+            continue
+        _, wid, price, price_cad, cur = rows[work]
+        unit = price_cad if variant == "cad" and price_cad is not None else price
+        variant = variant if price_cad is not None else "cad"
+        day = min(day, last_day)
+        done = f"{y}-{m:02d}-{day:02d} {9 + i % 8:02d}:{(i * 7) % 60:02d}:00"
+        created = f"{y}-{m:02d}-{max(1, day - 4):02d} 10:00:00"
+        cid = db.execute("""INSERT INTO cases (code, doctor_id, tech_id, patient_code, work_type_id, teeth, shade, quantity,
+                            due_date, status, price_total, variant, currency, done_at, created_at, updated_at)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                         (f"1L-{y}-{n0 + i:04d}", doc, tech, pat, wid, teeth, shade, qty, done[:10], status,
+                          round(unit * qty, 2), variant, cur, done, created, done)).lastrowid
+        db.execute("INSERT INTO events (case_id, user_id, action, created_at) VALUES (?,?,?,?)", (cid, doc, "Caz creat", created))
+        db.execute("INSERT INTO events (case_id, user_id, action, created_at) VALUES (?,?,?,?)",
+                   (cid, tech, "Status: În producție → " + ("Livrat" if status == "livrat" else "Gata"), done))
+    db.execute("INSERT INTO payments (doctor_id, amount, paid_on, method, currency, note) VALUES (?,?,?,?,?,?)",
+               (doc, 300, f"{y}-{m:02d}-{min(15, last_day):02d}", "Transfer", "EUR", "Avans lucrări"))

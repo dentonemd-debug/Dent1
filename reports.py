@@ -126,7 +126,7 @@ def build_pdf(data):
                      Paragraph(f"{r['qty']:g}", s_cell_r), Paragraph(money(r["unit_price"], r["currency"]), s_cell_r),
                      Paragraph(money(r["total"], r["currency"]), s_cell_r)])
     if len(rows) == 1:
-        rows.append([Paragraph("Nicio lucrare finalizată în această lună.", s_small)] + [""] * 8)
+        rows.append([Paragraph("Nicio lucrare finalizată în această perioadă.", s_small)] + [""] * 8)
         teeth = True
     fr = [0.04, 0.08, 0.11, 0.12, 0.33, 0.09, 0.05, 0.09, 0.09]
     if not teeth:
@@ -151,24 +151,26 @@ def build_pdf(data):
                           Paragraph(money(s["unit_price"], s["currency"]), s_cell_r),
                           Paragraph(money(s["total"], s["currency"]), s_cell_r)])
         bold_r = st("br", fontSize=10, leading=13, font="DVB", alignment=TA_RIGHT)
-        srows.append([Paragraph("Total", st("bt", fontSize=10, leading=13, font="DVB")), "", "",
-                      Paragraph(moneys(data["totals"]), bold_r)])
+        tot = sorted((c, v) for c, v in data["totals"].items() if v) or [("MDL", 0)]
+        for cur, v in tot:
+            lbl = "Total" if len(tot) == 1 else f"Total {cur}"
+            srows.append([Paragraph(lbl, st("bt", fontSize=10, leading=13, font="DVB")), "", "", Paragraph(money(v, cur), bold_r)])
         if data.get("total_mdl") is not None:
-            srows.append([Paragraph(f"Total în MDL (curs 1 € = {data['rate']:g} MDL)", s_cell), "", "",
+            srows.append([Paragraph(f"Total general în MDL (curs 1 € = {data['rate']:g} MDL)", s_cell), "", "",
                           Paragraph(money(data["total_mdl"], "MDL"), bold_r)])
         sw = [0.47, 0.13, 0.14, 0.26]
         stbl = Table(srows, colWidths=[W * 0.62 * f for f in sw])
         ss = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ink),
               ("LINEBELOW", (0, 1), (-1, -1), 0.4, line), ("TOPPADDING", (0, 0), (-1, -1), 4),
               ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
-        n_tot = 2 if data.get("total_mdl") is not None else 1
+        n_tot = len(tot) + (1 if data.get("total_mdl") is not None else 0)
         ss += [("LINEABOVE", (0, -n_tot), (-1, -n_tot), 1, ink), ("BACKGROUND", (0, -n_tot), (-1, -1), colors.HexColor("#f2f4f7"))]
         stbl.setStyle(TableStyle(ss))
         stbl.hAlign = "LEFT"
         story.append(KeepTogether([Paragraph("Rezumat pe tipuri de lucrări", s_h2), Spacer(1, 2 * mm), stbl]))
 
     if data.get("show_balance"):
-        bal = [[Paragraph("Achitat în această lună", s_cell), Paragraph(moneys(data["paid"]), s_cell_r)],
+        bal = [[Paragraph("Achitat în această perioadă", s_cell), Paragraph(moneys(data["paid"]), s_cell_r)],
                [Paragraph("Sold total de achitat (la zi)", st("b2", fontSize=9, leading=11, font="DVB")),
                 Paragraph(moneys({k: v for k, v in data["balance"].items() if v > 0}) if any(v > 0 for v in data["balance"].values()) else "achitat integral",
                           st("b3", fontSize=9, leading=11, font="DVB", alignment=TA_RIGHT))]]
@@ -252,13 +254,13 @@ def build_xlsx(data):
         ws.cell(r, 11, cur)
     if data.get("total_mdl") is not None:
         r += 1
-        ws.cell(r, 1, f"Total în MDL (curs 1 € = {data['rate']:g} MDL)").font = bold
+        ws.cell(r, 1, f"Total general în MDL (curs 1 € = {data['rate']:g} MDL)").font = bold
         c = ws.cell(r, 10, data["total_mdl"])
         c.font = bold
         c.number_format = num["MDL"]
     if data.get("show_balance"):
         r += 2
-        ws.cell(r, 1, "Achitat în această lună").font = bold
+        ws.cell(r, 1, "Achitat în această perioadă").font = bold
         ws.cell(r, 10, moneys(data["paid"]))
         r += 1
         ws.cell(r, 1, "Sold total de achitat (la zi)").font = bold
