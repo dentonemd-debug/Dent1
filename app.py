@@ -694,13 +694,6 @@ def login():
     return render_template("login.html")
 
 
-@app.route("/v2")
-def site_dark():
-    """Varianta întunecată a site-ului (în test)."""
-    import reports
-    return render_template("site_dark.html", LAB=reports.LAB)
-
-
 @app.route("/parteneriat", methods=["GET", "POST"])
 def partner_apply():
     """Cererea unei clinici noi de a deveni parteneră. Contul îl creează laboratorul."""
@@ -710,7 +703,7 @@ def partner_apply():
     if request.method == "POST":
         f = request.form
         if f.get("website"):  # câmp ascuns pentru roboți
-            return redirect(url_for("partner_apply", ok=1, tema=request.args.get("tema") or None))
+            return redirect(url_for("partner_apply", ok=1))
         clinic, contact = f.get("clinic", "").strip()[:160], f.get("contact", "").strip()[:120]
         phone, email = f.get("phone", "").strip()[:40], f.get("email", "").strip().lower()[:160]
         if not clinic or not contact or not (phone or email):
@@ -726,10 +719,10 @@ def partner_apply():
                         send_to_user(u, None, f"Cerere de parteneriat: {clinic}",
                                      [f"Contact: {contact}", " · ".join(x for x in (phone, email) if x),
                                       f.get("city", "").strip(), f.get("message", "").strip()[:400]], link, "Vezi cererea")
-            return redirect(url_for("partner_apply", ok=1, tema=request.args.get("tema") or None))
+            return redirect(url_for("partner_apply", ok=1))
     if request.args.get("ok"):
         sent = True
-    return render_template("partner.html", LAB=reports.LAB, sent=sent, form=form, dark=request.args.get("tema") == "dark")
+    return render_template("partner.html", LAB=reports.LAB, sent=sent, form=form)
 
 
 @app.route("/logout", methods=["POST"])
