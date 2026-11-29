@@ -296,21 +296,21 @@ summary{list-style:none}summary::-webkit-details-marker{display:none}
 .odo .r-up .cx::after{top:7px}
 .odo .r-down .cx::after{top:auto;bottom:7px}
 
-/* Urgență: negru cu fulger (nu roșu, ca să nu se confunde cu brandul sau cu erorile) */
-.seg-radio.prio .urg input:checked+span{background:#111418;border-color:#111418;color:#fff}
-.seg-radio.prio .urg span{color:#111418;font-weight:650}
-.badge.urgent-b{background:#111418;color:#fff;font-weight:800;letter-spacing:.03em;margin-left:6px}
-.job.prio{border-left:4px solid #111418;background:#f4f4f5}
-tr.prio td:first-child{box-shadow:inset 4px 0 0 #111418}
-tr.prio{background:#f7f7f8}
-.urgent-banner{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#111418;border:1px solid #111418;color:#fff;border-radius:10px;padding:10px 14px;margin-bottom:14px}
-.urgent-banner .muted{color:#c4c9d0}
+/* Urgență: bordo (culoarea brandului) cu fulger */
+.seg-radio.prio .urg input:checked+span{background:#800020;border-color:#800020;color:#fff}
+.seg-radio.prio .urg span{color:#800020;font-weight:650}
+.badge.urgent-b{background:#800020;color:#fff;font-weight:800;letter-spacing:.03em;margin-left:6px}
+.job.prio{border-left:4px solid #800020;background:#fbf3f4}
+tr.prio td:first-child{box-shadow:inset 4px 0 0 #800020}
+tr.prio{background:#fcf6f7}
+.urgent-banner{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#800020;border:1px solid #800020;color:#fff;border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.urgent-banner .muted{color:#f0d3d9}
 .urgent-banner .btn.link{color:#fff;opacity:.8}
 .urg-dd{position:relative}
-.urg-dd summary{list-style:none;color:#111418;font-weight:650}
+.urg-dd summary{list-style:none;color:#800020;font-weight:650}
 .urg-dd summary::-webkit-details-marker{display:none}
 .urg-dd[open] form{position:absolute;right:0;top:calc(100% + 6px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;gap:6px;width:320px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
-.btn.danger-solid{background:#111418;border-color:#111418;color:#fff;white-space:nowrap}
+.btn.danger-solid{background:#800020;border-color:#800020;color:#fff;white-space:nowrap}
 
 /* File (tabs) */
 .utabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 14px}
