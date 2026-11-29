@@ -1,0 +1,16 @@
+{# Schema dinților (FDI). colors: {dinte: culoare}; conns: set de „a-b” pentru coroane unite; live: interactivă (fișa de comandă) #}
+{% macro odo(colors={}, conns=[], live=false, small=false) %}
+<div class="odo{{ ' sm' if small }}"{% if live %} data-odo{% endif %}>
+  {% for row in [['18','17','16','15','14','13','12','11','21','22','23','24','25','26','27','28'], ['48','47','46','45','44','43','42','41','31','32','33','34','35','36','37','38']] %}
+  <div class="odo-row">
+    {% for t in row %}
+      {% set col = colors.get(t) %}
+      <button type="button" {% if live %}data-t="{{ t }}"{% else %}class="ro"{% endif %}{% if col %} style="background:{{ col }};border-color:{{ col }};color:#fff"{% endif %}>{{ t }}</button>
+      {% if not loop.last %}{% set nx = row[loop.index] %}{% set key = t ~ '-' ~ nx %}
+        <span class="cx{{ ' mid' if loop.index == 8 }}{{ ' on' if key in conns }}{{ ' na' if not live and not (colors.get(t) and colors.get(nx)) }}" data-cx="{{ key }}"{% if live %} title="Unește / desparte coroanele {{ t }} și {{ nx }}"{% endif %}></span>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}

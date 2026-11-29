@@ -114,12 +114,32 @@ if (order) {
     paint(); save();
   };
   const markActive = () => [...list.children].forEach((el, i) => el.classList.toggle('on', i === active));
-  const paint = () => btns.forEach(b => {
-    const i = items.findIndex(it => it.teeth.includes(b.dataset.t));
-    b.style.background = i >= 0 ? COLORS[i % COLORS.length] : ''; b.style.borderColor = i >= 0 ? COLORS[i % COLORS.length] : '';
-    b.style.color = i >= 0 ? '#fff' : '';
-  });
-  const save = () => { hidden.value = JSON.stringify(items.map(it => ({ ...it, teeth: ORDER.filter(t => it.teeth.includes(t)) }))); };
+  const connIn = order.querySelector('[data-conns]'), cxs = [...order.querySelectorAll('[data-cx]')];
+  const conns = new Set((connIn.value || '').split(',').map(s => s.trim()).filter(Boolean));
+  const marked = t => items.some(it => it.teeth.includes(t));
+  const paint = () => {
+    btns.forEach(b => {
+      const i = items.findIndex(it => it.teeth.includes(b.dataset.t));
+      b.style.background = i >= 0 ? COLORS[i % COLORS.length] : ''; b.style.borderColor = i >= 0 ? COLORS[i % COLORS.length] : '';
+      b.style.color = i >= 0 ? '#fff' : '';
+    });
+    cxs.forEach(c => {
+      const [a, b] = c.dataset.cx.split('-'), ok = marked(a) && marked(b);
+      c.classList.toggle('na', !ok); c.classList.toggle('on', ok && conns.has(c.dataset.cx));
+    });
+  };
+  cxs.forEach(c => c.addEventListener('click', () => {
+    if (c.classList.contains('na')) return;
+    conns.has(c.dataset.cx) ? conns.delete(c.dataset.cx) : conns.add(c.dataset.cx); paint(); save();
+  }));
+  order.querySelectorAll('[data-join]').forEach(bt => bt.addEventListener('click', () => {
+    cxs.forEach(c => { if (!c.classList.contains('na')) bt.dataset.join === 'all' ? conns.add(c.dataset.cx) : conns.delete(c.dataset.cx); });
+    paint(); save();
+  }));
+  const save = () => {
+    hidden.value = JSON.stringify(items.map(it => ({ ...it, teeth: ORDER.filter(t => it.teeth.includes(t)) })));
+    connIn.value = [...conns].filter(k => k.split('-').every(marked)).join(', ');
+  };
   const assign = (ts, add) => {
     const it = items[active];
     ts.forEach(t => {
@@ -128,7 +148,18 @@ if (order) {
     });
     render();
   };
-  btns.forEach(b => b.addEventListener('click', () => assign([b.dataset.t], !items[active].teeth.includes(b.dataset.t))));
+  const ROWS = [ORDER.slice(0, 16), ORDER.slice(16)];
+  let anchor = null;
+  btns.forEach(b => b.addEventListener('click', e => {
+    const t = b.dataset.t, row = ROWS.find(r => r.includes(t));
+    if (e.shiftKey && anchor && row.includes(anchor) && anchor !== t) {
+      const [i, j] = [row.indexOf(anchor), row.indexOf(t)].sort((x, y) => x - y);
+      assign(row.slice(i, j + 1), true);   // Shift + clic: toți dinții dintre cei doi
+    } else {
+      assign([t], !items[active].teeth.includes(t));
+    }
+    anchor = t;
+  }));
   order.querySelectorAll('[data-arch]').forEach(a => a.addEventListener('click', () => {
     const up = ORDER.filter(t => '12'.includes(t[0])), down = ORDER.filter(t => '34'.includes(t[0]));
     if (a.dataset.arch === 'none') { items[active].teeth = []; render(); }

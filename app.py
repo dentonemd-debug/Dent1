@@ -165,7 +165,8 @@ MIGRATIONS = {
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
-              ("work_summary", "TEXT NOT NULL DEFAULT ''")],  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+              ("work_summary", "TEXT NOT NULL DEFAULT ''"),
+              ("connectors", "TEXT NOT NULL DEFAULT ''")],  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -655,6 +656,39 @@ def normalize_teeth(raw):
     return ", ".join(sorted(out, key=order.index))
 
 
+ARCH_ROWS = [["18", "17", "16", "15", "14", "13", "12", "11", "21", "22", "23", "24", "25", "26", "27", "28"],
+             ["48", "47", "46", "45", "44", "43", "42", "41", "31", "32", "33", "34", "35", "36", "37", "38"]]
+ADJACENT = {f"{r[i]}-{r[i + 1]}" for r in ARCH_ROWS for i in range(len(r) - 1)}
+
+
+def parse_connectors(raw, teeth):
+    """Perechi de dinți vecini unite („14-15”), doar dacă ambii dinți sunt marcați."""
+    out = []
+    for p in (raw or "").replace(";", ",").split(","):
+        p = p.strip()
+        if p in ADJACENT and all(t in teeth for t in p.split("-")):
+            out.append(p)
+    return ", ".join(sorted(set(out), key=lambda k: (ARCH_ROWS[0] + ARCH_ROWS[1]).index(k.split("-")[0])))
+
+
+def splint_groups(raw):
+    """„14-15, 15-16, 42-43” → ["14–16", "42–43"] (blocuri de coroane unite)."""
+    conns = {p.strip() for p in (raw or "").split(",") if p.strip()}
+    groups = []
+    for r in ARCH_ROWS:
+        run = [r[0]]
+        for a, b in zip(r, r[1:]):
+            if f"{a}-{b}" in conns:
+                run.append(b)
+            else:
+                if len(run) > 1:
+                    groups.append(f"{run[0]}–{run[-1]}")
+                run = [b]
+        if len(run) > 1:
+            groups.append(f"{run[0]}–{run[-1]}")
+    return groups
+
+
 def teeth_set(s):
     """Dinții FDI ai unui caz, sau un set gol dacă textul nu e o listă FDI (atunci se afișează doar textul)."""
     ts = {t.strip() for t in (s or "").split(",") if t.strip()}
@@ -742,15 +776,16 @@ def case_new():
             info["system"] = (f.get("imp_system_other", "") if f.get("imp_system") == "__other" else f.get("imp_system", "")).strip()[:120]
             implant = json.dumps(info, ensure_ascii=False)
         all_teeth = normalize_teeth(", ".join(t for it in items for t in it["teeth"]))
+        connectors = parse_connectors(f.get("connectors", ""), {t for it in items for t in it["teeth"]})
         first = items[0]
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
-                        due_date, notes, price_total, variant, currency, stage, implant, work_summary)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?)""",
+                        due_date, notes, price_total, variant, currency, stage, implant, work_summary, connectors)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?)""",
                      (code, doctor_id, patient, first["wt"]["id"], all_teeth,
                       (f.get("shade_custom", "") if f.get("shade") == "__other" else f.get("shade", "")).strip()[:40],
                       sum(it["qty"] for it in items), f.get("due_date") or None, f.get("notes", "").strip(),
                       round(sum(it["price"] for it in items), 2), first["variant"], first["wt"]["currency"], implant,
-                      items_summary(items)))
+                      items_summary(items), connectors))
         for pos, it in enumerate(items):
             ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                   VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
@@ -771,7 +806,7 @@ def case_new():
 
 @app.context_processor
 def inject_order_form():
-    return dict(ITEM_COLORS=ITEM_COLORS, VITA_SHADES=VITA_SHADES, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, IMPLANT_CONNECTIONS=IMPLANT_CONNECTIONS,
+    return dict(splint_groups=splint_groups, ITEM_COLORS=ITEM_COLORS, VITA_SHADES=VITA_SHADES, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, IMPLANT_CONNECTIONS=IMPLANT_CONNECTIONS,
                 IMPLANT_RETENTION=IMPLANT_RETENTION, CLINICAL_STEPS=CLINICAL_STEPS, teeth_set=teeth_set,
                 implant_info=lambda c: json.loads(c["implant"]) if c["implant"] else None)
 
@@ -804,6 +839,7 @@ def case_detail(case_id):
     return render_template("case_detail.html", c=c, files=files, comments=comments, events=events,
                            techs=techs, stock=stock, models=models, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
+                           conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
                            ITEM_COLORS=ITEM_COLORS)
 
 
@@ -920,6 +956,7 @@ def case_sheet_text(c):
         f"Variantă: {VARIANTS.get(c['variant'], c['variant'])}",
         f"Dinți: {c['teeth'] or '-'}",
         f"Culoare: {c['shade'] or '-'}",
+        f"Coroane unite: {', '.join(splint_groups(c['connectors'])) or '-'}",
         f"Termen: {c['due_date'] or '-'}",
         f"Status: {STATUS_LABEL.get(c['status'], c['status'])}",
         "",
