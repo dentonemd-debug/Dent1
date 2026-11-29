@@ -181,57 +181,88 @@ if (order) {
   const shadeSync = () => { other.hidden = !order.querySelector('[data-shade-other]').checked; };
   order.querySelectorAll('[name=shade]').forEach(r => r.addEventListener('change', shadeSync)); shadeSync();
 
-  // Culoare pe fiecare dinte
-  const mix = order.querySelector('[data-shade-mix]'), panel = order.querySelector('[data-shade-panel]');
+  // Culoare: una generală pentru toți dinții; la nevoie, altă culoare pe dinții selectați
   const tsIn = order.querySelector('[data-tooth-shades]'), tsBox = order.querySelector('[data-shade-teeth]');
+  const map = order.querySelector('[data-shade-map]'), pick = order.querySelector('[data-shade-pick]');
+  const pickCustom = order.querySelector('[data-pick-custom]'), sum = order.querySelector('[data-shade-sum]');
   let tshades = {}; try { tshades = JSON.parse(tsIn.value || '{}'); } catch (e) { tshades = {}; }
+  let picked = new Set(), lastPick = null;
   const general = () => {
     const r = order.querySelector('[name=shade]:checked');
     if (!r || !r.value) return '';
     return r.value === '__other' ? other.value.trim() : r.value;
   };
-  const bCustom = order.querySelector('[data-brush-custom]');
-  const curShade = () => {
-    if (bCustom.value.trim()) return bCustom.value.trim();
-    const r = order.querySelector('[data-brush]:checked'); return r ? r.value : '';
-  };
-  order.querySelectorAll('[data-brush]').forEach(r => r.addEventListener('change', () => { bCustom.value = ''; }));
   const allMarked = () => ORDER.filter(marked);
+  const isUp = t => '12'.includes(t[0]);
+  const itemOf = t => items.findIndex(it => it.teeth.includes(t));
   const shadeSave = () => {
-    const keep = {}; if (mix.checked) allMarked().forEach(t => { if (tshades[t]) keep[t] = tshades[t]; });
+    const keep = {}; allMarked().forEach(t => { if (tshades[t] && tshades[t] !== general()) keep[t] = tshades[t]; });
     tsIn.value = Object.keys(keep).length ? JSON.stringify(keep) : '';
+    return keep;
+  };
+  const summary = keep => {
+    const g = general(), ts = allMarked(), by = {};
+    ts.forEach(t => { if (keep[t]) (by[keep[t]] = by[keep[t]] || []).push(t); });
+    const rest = ts.filter(t => !keep[t]);
+    if (!Object.keys(by).length) return g ? `Toți dinții: <b>${g}</b>` : '';
+    const parts = rest.length ? [`<b>${g || '—'}</b>: ${rest.join(', ')}`] : [];
+    Object.entries(by).forEach(([sh, l]) => parts.push(`<b>${sh}</b>: ${l.join(', ')}`));
+    return parts.join(' &nbsp;·&nbsp; ');
   };
   window.renderShades = () => {
-    panel.hidden = !mix.checked;
-    tsBox.innerHTML = '';
     const ts = allMarked();
-    if (!ts.length) tsBox.innerHTML = '<span class="muted small">Marchează întâi dinții la pasul 2.</span>';
+    picked = new Set([...picked].filter(t => ts.includes(t)));
+    tsBox.innerHTML = '';
+    map.classList.toggle('empty', !ts.length);
+    if (!ts.length) tsBox.innerHTML = '<span class="muted small">Dinții marcați la pasul 2 apar aici.</span>';
     let lastRow = null;
     ts.forEach(t => {
-      const row = '12'.includes(t[0]) ? 'up' : 'down';
+      const row = isUp(t) ? 'up' : 'down';
       if (lastRow && row !== lastRow) tsBox.appendChild(Object.assign(document.createElement('div'), { className: 'shade-break' }));
       lastRow = row;
       const b = document.createElement('button'); b.type = 'button';
-      const own = tshades[t];
-      b.className = 'shade-t' + (own ? ' own' : '');
+      const own = tshades[t] && tshades[t] !== general() ? tshades[t] : '';
+      b.className = 'shade-t' + (own ? ' own' : '') + (picked.has(t) ? ' sel' : '');
+      b.style.setProperty('--c', COLORS[itemOf(t) % COLORS.length]);
       b.innerHTML = `<b>${t}</b><span>${own || general() || '—'}</span>`;
-      b.addEventListener('click', () => {
-        const sh = curShade(); if (!sh) { alert('Alege întâi o culoare din pensulă.'); return; }
-        tshades[t] = tshades[t] === sh ? undefined : sh; if (!tshades[t]) delete tshades[t];
-        renderShades(); shadeSave();
+      b.addEventListener('click', e => {
+        if (e.shiftKey && lastPick && isUp(lastPick) === isUp(t)) {
+          const r = ts.filter(x => isUp(x) === isUp(t)), i = r.indexOf(lastPick), j = r.indexOf(t);
+          r.slice(Math.min(i, j), Math.max(i, j) + 1).forEach(x => picked.add(x));
+        } else picked.has(t) ? picked.delete(t) : picked.add(t);
+        lastPick = t; renderShades();
       });
       tsBox.appendChild(b);
     });
-    shadeSave();
+    pick.hidden = !picked.size;
+    order.querySelector('[data-pick-label]').textContent = picked.size === 1 ? 'Dintele ' + [...picked][0] : 'Dinții ' + ts.filter(t => picked.has(t)).join(', ');
+    order.querySelector('[data-shade-hint]').textContent = picked.size ? 'Poți selecta mai mulți (Shift = interval).' : 'Un dinte are altă culoare? Apasă pe el.';
+    order.querySelector('[data-shade-quick]').hidden = !ts.length;
+    const si = order.querySelector('[data-sel-items]'); si.innerHTML = '';
+    if (items.filter(it => it.teeth.length).length > 1) items.forEach((it, i) => {
+      if (!it.teeth.length) return;
+      const o = order.querySelector(`[data-item-tpl]`).content.querySelector(`[data-f=work_type_id] option[value="${it.work_type_id}"]`);
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'btn link sel-item';
+      a.style.setProperty('--c', COLORS[i % COLORS.length]);
+      a.textContent = (o && it.work_type_id ? o.textContent.split('—')[0].trim() : 'lucrarea ' + (i + 1));
+      a.addEventListener('click', () => { picked = new Set(it.teeth); renderShades(); });
+      si.append(si.childNodes.length ? ' · ' : ' · pe lucrare: ', a);
+    });
+    const keep = shadeSave(); sum.innerHTML = summary(keep);
+    order.querySelector('[data-shade-reset]').hidden = !Object.keys(keep).length;
   };
-  order.querySelectorAll('[data-shade-arch]').forEach(a => a.addEventListener('click', () => {
-    const k = a.dataset.shadeArch;
-    if (k === 'none') tshades = {};
-    else { const sh = curShade(); if (!sh) { alert('Alege întâi o culoare din pensulă.'); return; }
-      allMarked().filter(t => (k === 'up') === '12'.includes(t[0])).forEach(t => { tshades[t] = sh; }); }
-    renderShades();
+  const applyPick = sh => {
+    picked.forEach(t => { if (sh && sh !== general()) tshades[t] = sh; else delete tshades[t]; });
+    picked = new Set(); pickCustom.value = ''; renderShades();
+  };
+  order.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => applyPick(b.dataset.pick)));
+  pickCustom.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (pickCustom.value.trim()) applyPick(pickCustom.value.trim()); } });
+  pickCustom.addEventListener('change', () => { if (pickCustom.value.trim()) applyPick(pickCustom.value.trim()); });
+  order.querySelector('[data-pick-cancel]').addEventListener('click', () => { picked = new Set(); renderShades(); });
+  order.querySelectorAll('[data-sel]').forEach(a => a.addEventListener('click', () => {
+    if (a.dataset.sel === 'reset') { tshades = {}; picked = new Set(); renderShades(); return; }
+    picked = new Set(allMarked().filter(t => (a.dataset.sel === 'up') === isUp(t))); renderShades();
   }));
-  mix.addEventListener('change', renderShades);
   order.querySelectorAll('[name=shade]').forEach(r => r.addEventListener('change', renderShades));
   other.addEventListener('input', renderShades);
   renderShades();

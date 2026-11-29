@@ -58,21 +58,26 @@
 
     <div class="card step">
       <h2><span class="num">3</span> Culoare</h2>
-      <p class="muted small" style="margin:-6px 0 10px">Culoarea generală a lucrării.</p>
+      <p class="muted small" style="margin:-6px 0 10px">Alege culoarea o dată — se aplică pe toți dinții lucrării.</p>
       <div class="chips">
         {% for s in VITA_SHADES %}<label><input type="radio" name="shade" value="{{ s }}" {{ 'checked' if form.get('shade') == s }}><span>{{ s }}</span></label>{% endfor %}
         <label><input type="radio" name="shade" value="__other" {{ 'checked' if form.get('shade') == '__other' }} data-shade-other><span>Altă</span></label>
         <label><input type="radio" name="shade" value="" {{ 'checked' if not form.get('shade') }}><span class="muted">Nu e cazul</span></label>
       </div>
       <input name="shade_custom" value="{{ form.get('shade_custom','') }}" placeholder="ex. A2 cervical / A1 incizal, 3D-Master 2M2" data-shade-custom hidden style="margin-top:10px">
-      <label class="check" style="margin-top:12px"><input type="checkbox" data-shade-mix {{ 'checked' if form.get('tooth_shades') and form.get('tooth_shades') != '{}' }}> Culori diferite pe dinți <span class="muted">(ex. sus A2, jos A3)</span></label>
       <input type="hidden" name="tooth_shades" value="{{ form.get('tooth_shades','') }}" data-tooth-shades>
-      <div data-shade-panel hidden>
-        <p class="muted small" style="margin:4px 0 8px">Alege o culoare de aici, apoi apasă pe dinții care o au. Dinții neatinși rămân cu culoarea generală.</p>
-        <div class="chips brush" style="margin-bottom:10px">{% for s in VITA_SHADES %}<label><input type="radio" name="_brush" value="{{ s }}" data-brush><span>{{ s }}</span></label>{% endfor %}
-          <input data-brush-custom placeholder="altă…" style="width:90px;padding:6px 8px;font-size:13px"></div>
+      <div class="shade-map" data-shade-map>
+        <div class="shade-map-head"><b>Pe dinți</b> <span class="muted small" data-shade-hint>Un dinte are altă culoare? Apasă pe el.</span></div>
         <div class="shade-teeth" data-shade-teeth></div>
-        <div class="odo-tools"><span class="muted">Culoarea din pensulă pentru:</span> <button type="button" class="btn link" data-shade-arch="up">toți dinții de sus</button> · <button type="button" class="btn link" data-shade-arch="down">toți dinții de jos</button> · <button type="button" class="btn link" data-shade-arch="none">resetează</button></div>
+        <div class="shade-pick" data-shade-pick hidden>
+          <div class="small"><b data-pick-label></b> <span class="muted">→ alege culoarea:</span></div>
+          <div class="chips">{% for s in VITA_SHADES %}<button type="button" class="chip-btn" data-pick="{{ s }}">{{ s }}</button>{% endfor %}
+            <input data-pick-custom placeholder="altă…" style="width:84px;padding:6px 8px;font-size:13px">
+            <button type="button" class="chip-btn ghost" data-pick="">ca restul</button></div>
+          <button type="button" class="btn link" data-pick-cancel>anulează selecția</button>
+        </div>
+        <div class="odo-tools" data-shade-quick><span class="muted">Selectează rapid:</span> <button type="button" class="btn link" data-sel="up">dinții de sus</button> · <button type="button" class="btn link" data-sel="down">dinții de jos</button><span data-sel-items></span> <span data-shade-reset hidden>· <button type="button" class="btn link" data-sel="reset">toți ca generală</button></span></div>
+        <div class="shade-sum small" data-shade-sum></div>
       </div>
     </div>
 
