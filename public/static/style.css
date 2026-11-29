@@ -348,3 +348,18 @@ table.mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:t
 .mine-row{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 .mine-row span{flex:1}
 .mine-row form{margin:0}
+
+.role.r-reception{background:#fff4e5;color:#b54708;padding:2px 8px;border-radius:10px}
+.perm-grp{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:10px 0 4px}
+.perm{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:13px;margin:0 0 5px;line-height:1.35}
+.perm input{width:auto;margin-top:2px}
+.perm:has(input:disabled){opacity:.45}
+
+.todo{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:16px}
+.todo-h{font-weight:650;margin-bottom:8px}
+.todo-i{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:#fffaeb;border:1px solid #fedf89;margin-top:6px;color:var(--ink);text-decoration:none}
+.todo-i.st-gata{background:#ecfdf3;border-color:#abefc6}
+.todo-i:hover{text-decoration:none;border-color:var(--ink)}
+.todo-tag{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:#b54708}
+.todo-i.st-gata .todo-tag{color:#067647}
+.todo-go{margin-left:auto;font-weight:600;color:var(--accent)}

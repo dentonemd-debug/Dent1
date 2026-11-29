@@ -27,7 +27,7 @@
         <input name="urgent_note" maxlength="200" placeholder="Motiv (opțional)">
         <button class="btn danger-solid">Marchează urgent</button></form></details>
     {% endif %}
-    {% if is_lab() %}<a class="btn" href="{{ url_for('case_label', case_id=c.id) }}" target="_blank">Etichetă QR</a>{% endif %}
+    {% if can('production') %}<a class="btn" href="{{ url_for('case_label', case_id=c.id) }}" target="_blank">Etichetă QR</a>{% endif %}
     {% if files %}<a class="btn" href="{{ url_for('case_zip', case_id=c.id) }}">⬇ Descarcă tot (.zip)</a>{% endif %}
   </div>
 </div>
@@ -184,7 +184,7 @@
         <dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>
         <dt>Creat</dt><dd>{{ c.created_at|dt }}</dd>
         {% if c.work_price_cad is not none %}<dt>Variantă</dt><dd>{{ VARIANTS[c.variant] }}</dd>{% endif %}
-        {% if g.user.role in ('admin','doctor') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
+        {% if g.user.role == 'doctor' or can('case_prices') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
       </dl>
       {% if items|length > 1 %}
       <div class="legend" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
@@ -212,7 +212,7 @@
       {% endif %}
     </div>
 
-    {% if is_lab() %}
+    {% if can('production') %}
     <div class="card">
       <h2>Acțiuni laborator</h2>
       <form method="post" action="{{ url_for('case_stage', case_id=c.id) }}" class="field">
@@ -248,7 +248,7 @@
     </div>
     {% endif %}
 
-    {% if is_lab() %}
+    {% if can('work_log', 'salaries') %}
     {% from '_ops.html' import ops_picker %}
     <div class="card" id="manopere">
       <h2>Manopere tehnicieni</h2>
@@ -256,22 +256,22 @@
       <table class="mini">
         {% for w in work %}<tr><td>{{ w.op_name }} ×{{ '%g'|format(w.qty) }}<div class="muted small">{{ w.tech_name }} · {{ w.done_on|d }}</div></td>
           <td class="right nowrap"><b>{{ w.amount|money(w.currency) }}</b></td>
-          <td class="right">{% if g.user.role == 'admin' or (w.tech_id == g.user.id and w.done_on[:7] == today[:7]) %}<form method="post" action="{{ url_for('work_delete', work_id=w.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn link sm" title="Șterge">✕</button></form>{% endif %}</td></tr>{% endfor %}
+          <td class="right">{% if can('salaries') or (w.tech_id == g.user.id and w.done_on[:7] == today[:7]) %}<form method="post" action="{{ url_for('work_delete', work_id=w.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn link sm" title="Șterge">✕</button></form>{% endif %}</td></tr>{% endfor %}
       </table>
       {% else %}<p class="muted small" style="margin-top:0">Nicio manoperă înregistrată încă.</p>{% endif %}
       <details style="margin-top:10px" {{ 'open' if not work }}>
         <summary class="btn sm">+ Adaugă manoperă</summary>
         <form method="post" action="{{ url_for('case_work_add', case_id=c.id) }}" style="margin-top:10px">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          {% if g.user.role == 'admin' %}<div class="field"><label>Tehnician</label><select name="tech_id">{% for t in techs %}<option value="{{ t.id }}" {{ 'selected' if t.id == (c.tech_id or g.user.id) }}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}
-          {{ ops_picker(ops, g.user.role != 'admin') }}
+          {% if can('salaries') %}<div class="field"><label>Tehnician</label><select name="tech_id">{% for t in techs %}<option value="{{ t.id }}" {{ 'selected' if t.id == (c.tech_id or g.user.id) }}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}
+          {{ ops_picker(ops, not can('salaries')) }}
           <button class="btn primary sm" style="margin-top:8px">Înregistrează</button>
         </form>
       </details>
     </div>
     {% endif %}
 
-    {% if g.user.role == 'admin' %}
+    {% if can('case_prices') %}
     <div class="card">
       <h2>Preț</h2>
       <form method="post" action="{{ url_for('case_price', case_id=c.id) }}">
@@ -306,7 +306,7 @@
         <div class="field"><label>Data finalizării (luna raportului)</label>
           <input type="date" name="done_at" value="{{ (c.done_at or c.updated_at)[:10] }}"></div>
         {% endif %}
-        <p class="muted small" style="margin:0 0 10px">La schimbarea lucrării se propun prețurile clientului · <a href="{{ url_for('admin_client_prices', user_id=c.doctor_id) }}">prețurile acestui client</a></p>
+        <p class="muted small" style="margin:0 0 10px">La schimbarea lucrării se propun prețurile clientului · {% if can('price_list') %}<a href="{{ url_for('admin_client_prices', user_id=c.doctor_id) }}">prețurile acestui client</a>{% endif %}</p>
         <button class="btn">Salvează prețul</button>
       </form>
     </div>

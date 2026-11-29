@@ -24,6 +24,8 @@ def seed(db, init_db, upload_dir):
         ("admin@1lab.md", "Administrator Untiladent", "admin", "Untiladent Lab", ""),
         ("tehnician@1lab.md", "Ion Rusu", "tech", "Untiladent Lab", ""),
         ("tehnician2@1lab.md", "Mihai Ceban", "tech", "Untiladent Lab", ""),
+        ("receptie@1lab.md", "Elena Moraru", "reception", "Untiladent Lab", ""),
+        ("admin2@1lab.md", "Victoria Untila", "admin", "Untiladent Lab", ""),
         ("doctor@1lab.md", "Dr. Alexandra Verdes", "doctor", "Alexandra Dental Clinic", "079000000"),
         ("doctor2@1lab.md", "Dr. Victor Popa", "doctor", "Dental Art Chișinău", "069000000"),
     ]
@@ -32,6 +34,11 @@ def seed(db, init_db, upload_dir):
         cur = db.execute("INSERT OR IGNORE INTO users (email,name,role,clinic,phone,password_hash) VALUES (?,?,?,?,?,?)",
                          (email, name, role, clinic, phone, pw))
         ids[email] = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()[0]
+    # Administrator secundar cu drepturi restrânse (fără salarii, contabilitate și utilizatori)
+    if "perms" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}:
+        db.execute("ALTER TABLE users ADD COLUMN perms TEXT")
+    db.execute("""UPDATE users SET perms=? WHERE email='admin2@1lab.md'""",
+               ('["case_create","case_prices","crm","dashboard","finance","notifications","price_list","production","reports","stock"]',))
 
     prices = [("Coroană zirconiu monolit", "dinte", 1400), ("Coroană zirconiu stratificat", "dinte", 1900),
               ("Fațetă e.max", "dinte", 2200), ("Coroană pe implant (zirconiu)", "dinte", 2400),

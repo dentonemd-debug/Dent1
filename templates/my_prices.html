@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Prețurile mele{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Prețurile mele</h1>
+  <p class="muted" style="margin:0">Prețurile pe care le plătiți pentru fiecare lucrare{% if discount %}, cu reducerea dumneavoastră de {{ '%g'|format(discount) }}%{% endif %}. Se aplică automat când trimiteți un caz.</p></div></div>
+{% for cat, items in works|groupby('category') %}
+<div class="card table-card" style="margin-bottom:16px">
+  <table>
+    <thead><tr><th>{{ cat or 'Lucrări' }}</th><th>Unitate</th><th class="right">Doar producție (STL)</th><th class="right">Design + producție (CAD)</th></tr></thead>
+    <tbody>
+    {% for w in items %}{% set e = prices.get(w.id) %}
+      <tr><td><b>{{ w.name }}</b>{% if e and e.custom %} <span class="badge" title="Preț negociat pentru dumneavoastră">prețul dvs.</span>{% endif %}</td>
+        <td class="muted">{{ w.unit }}</td>
+        <td class="right nowrap">{% if w.price_cad is not none %}{{ e.price|money(w.currency) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="right nowrap"><b>{{ (e.price_cad if w.price_cad is not none else e.price)|money(w.currency) }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+{% endblock %}

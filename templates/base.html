@@ -12,33 +12,39 @@
     <div class="brand"><span class="dot">1L</span><div>1lab.md<small>Untiladent Lab</small></div></div>
     {% set ep = request.endpoint or '' %}
     <nav class="nav">
-      {% if g.user.role == 'admin' %}
-        <a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>
-      {% endif %}
+      {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}
       <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ 'Cazurile mele' if g.user.role == 'doctor' else 'Cazuri' }}</a>
-      {% if g.user.role in ('doctor','admin') %}
+      {% if g.user.role == 'doctor' or can('case_create') %}
         <a href="{{ url_for('case_new') }}" class="{{ 'on' if ep == 'case_new' }}">+ Lucrare nouă</a>
       {% endif %}
-      {% if g.user.role in ('tech','admin') %}
-        <div class="sep">Laborator</div>
-        <a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">Producție</a>
-        <a href="{{ url_for('scanner') }}">Scanează QR</a>
-        <a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>
-        {% if g.user.role == 'tech' %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
+      {% if g.user.role == 'doctor' %}
+        <a href="{{ url_for('my_statement') }}" class="{{ 'on' if ep == 'my_statement' }}">Situația mea</a>
+        <a href="{{ url_for('my_prices') }}" class="{{ 'on' if ep == 'my_prices' }}">Prețurile mele</a>
       {% endif %}
-      {% if g.user.role == 'admin' %}
+      {% if can('production', 'stock', 'work_log') %}
+        <div class="sep">Laborator</div>
+        {% if can('production') %}<a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">Producție</a>
+        <a href="{{ url_for('scanner') }}">Scanează QR</a>{% endif %}
+        {% if can('stock') %}<a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>{% endif %}
+        {% if can('work_log') and not can('salaries') %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
+      {% endif %}
+      {% if can('crm', 'price_list') %}
         <div class="sep">Clienți</div>
-        <a href="{{ url_for('admin_clinics') }}" class="{{ 'on' if ep in ('admin_clinics','admin_clinic_detail') }}">Clinici (CRM)</a>
-        <a href="{{ url_for('admin_prices') }}" class="{{ 'on' if ep in ('admin_prices','admin_client_prices') }}">Listă de prețuri</a>
+        {% if can('crm') %}<a href="{{ url_for('admin_clinics') }}" class="{{ 'on' if ep in ('admin_clinics','admin_clinic_detail') }}">Clinici (CRM)</a>{% endif %}
+        {% if can('price_list') %}<a href="{{ url_for('admin_prices') }}" class="{{ 'on' if ep in ('admin_prices','admin_client_prices') }}">Listă de prețuri</a>{% endif %}
+      {% endif %}
+      {% if can('finance', 'reports', 'accounting', 'salaries') %}
         <div class="sep">Bani</div>
-        <a href="{{ url_for('admin_finance') }}" class="{{ 'on' if ep == 'admin_finance' }}">Finanțe</a>
-        <a href="{{ url_for('admin_reports') }}" class="{{ 'on' if ep in ('admin_reports','admin_report_view','admin_report_edit') }}">Rapoarte clienți</a>
-        <a href="{{ url_for('admin_accounting') }}" class="{{ 'on' if ep == 'admin_accounting' }}">Contabilitate</a>
-        <a href="{{ url_for('admin_salaries') }}" class="{{ 'on' if ep in ('admin_salaries','salary_view','salary_edit_view') }}">Salarizare</a>
+        {% if can('finance') %}<a href="{{ url_for('admin_finance') }}" class="{{ 'on' if ep == 'admin_finance' }}">Finanțe</a>{% endif %}
+        {% if can('reports') %}<a href="{{ url_for('admin_reports') }}" class="{{ 'on' if ep in ('admin_reports','admin_report_view','admin_report_edit') }}">Rapoarte clienți</a>{% endif %}
+        {% if can('accounting') %}<a href="{{ url_for('admin_accounting') }}" class="{{ 'on' if ep == 'admin_accounting' }}">Contabilitate</a>{% endif %}
+        {% if can('salaries') %}<a href="{{ url_for('admin_salaries') }}" class="{{ 'on' if ep in ('admin_salaries','salary_view','salary_edit_view') }}">Salarizare</a>{% endif %}
+      {% endif %}
+      {% if can('users', 'salaries', 'notifications') %}
         <div class="sep">Setări</div>
-        <a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep == 'admin_users' }}">Utilizatori</a>
-        <a href="{{ url_for('admin_operations') }}" class="{{ 'on' if ep in ('admin_operations','admin_tech_rates') }}">Manopere și tarife</a>
-        <a href="{{ url_for('admin_notifications') }}" class="{{ 'on' if ep == 'admin_notifications' }}">Notificări</a>
+        {% if can('users') %}<a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep == 'admin_users' }}">Utilizatori</a>{% endif %}
+        {% if can('salaries') %}<a href="{{ url_for('admin_operations') }}" class="{{ 'on' if ep in ('admin_operations','admin_tech_rates') }}">Manopere și tarife</a>{% endif %}
+        {% if can('notifications') %}<a href="{{ url_for('admin_notifications') }}" class="{{ 'on' if ep == 'admin_notifications' }}">Notificări</a>{% endif %}
       {% endif %}
     </nav>
     <div class="me">

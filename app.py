@@ -48,7 +48,42 @@ app.config.update(
 # --------------------------------------------------------------------------
 # Constante
 # --------------------------------------------------------------------------
-ROLES = {"doctor": "Doctor", "tech": "Tehnician", "admin": "Administrator"}
+ROLES = {"doctor": "Doctor", "tech": "Tehnician", "reception": "Recepție", "admin": "Administrator"}
+STAFF_ROLES = ("tech", "reception", "admin")
+
+# Drepturile echipei. Fiecare angajat are drepturile implicite ale rolului; administratorul le poate schimba pe persoană.
+PERMISSIONS = [
+    ("Lucru zilnic", [
+        ("case_create", "Introduce cazuri în numele doctorilor"),
+        ("production", "Producție: etape, scanare QR, etichete, atribuire tehnician"),
+        ("work_log", "Își înregistrează manoperele (pentru salariu)"),
+        ("stock", "Stoc materiale"),
+    ]),
+    ("Clienți", [
+        ("crm", "Clinici (CRM)"),
+        ("case_prices", "Vede și modifică prețul pe caz"),
+        ("price_list", "Listă de prețuri și prețuri pe client"),
+    ]),
+    ("Bani", [
+        ("dashboard", "Panou cu cifrele laboratorului"),
+        ("finance", "Finanțe: încasări și cheltuieli"),
+        ("reports", "Rapoarte pentru clienți"),
+        ("accounting", "Contabilitate și export date"),
+        ("salaries", "Salarizare, manopere și tarife"),
+    ]),
+    ("Setări", [
+        ("users", "Utilizatori (clienți și echipă)"),
+        ("notifications", "Jurnalul de notificări"),
+    ]),
+]
+PERM_KEYS = [k for _, items in PERMISSIONS for k, _ in items]
+PERM_LABEL = {k: l for _, items in PERMISSIONS for k, l in items}
+ROLE_DEFAULT_PERMS = {
+    "tech": ["production", "work_log", "stock"],
+    "reception": ["case_create", "production", "crm"],
+    "admin": [k for k in PERM_KEYS if k != "work_log"],
+    "doctor": [],
+}
 
 STATUSES = [
     ("nou", "Nou"),
@@ -158,7 +193,7 @@ def init_db():
 
 
 MIGRATIONS = {
-    "users": [("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
+    "users": [("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
               ("notify_email", "INTEGER NOT NULL DEFAULT 1"), ("notify_telegram", "INTEGER NOT NULL DEFAULT 1"),
               ("tg_chat_id", "TEXT"), ("tg_token", "TEXT")],
@@ -219,6 +254,16 @@ def migrate():
     import pricelist
     db = get_db()
     changed = False
+    # Rolul „Recepție”: lărgește constrângerea CHECK pe users.role (fără a reconstrui tabelul)
+    sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").fetchone()[0]
+    if "'reception'" not in sql and "role IN ('doctor','tech','admin')" in sql:
+        ver = db.execute("PRAGMA schema_version").fetchone()[0]
+        db.execute("PRAGMA writable_schema=ON")
+        db.execute("UPDATE sqlite_master SET sql=replace(sql, \"role IN ('doctor','tech','admin')\", \"role IN ('doctor','tech','reception','admin')\") WHERE type='table' AND name='users'")
+        db.execute(f"PRAGMA schema_version={ver + 1}")
+        db.execute("PRAGMA writable_schema=OFF")
+        db.commit()
+        changed = True
     for table, columns in MIGRATIONS.items():
         have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
         for col, typ in columns:
@@ -229,6 +274,10 @@ def migrate():
         changed = True
     if pricelist.ensure(db):
         changed = True
+    # Administratorul principal: primul cont de administrator (poate adăuga administratori și le stabilește drepturile)
+    if not db.execute("SELECT 1 FROM users WHERE is_owner=1").fetchone():
+        if db.execute("UPDATE users SET is_owner=1 WHERE id=(SELECT MIN(id) FROM users WHERE role='admin')").rowcount:
+            changed = True
     if not db.execute("SELECT 1 FROM operations LIMIT 1").fetchone():
         for i, (name, unit, stage, demo_price) in enumerate(DEFAULT_OPERATIONS):
             db.execute("INSERT INTO operations (name, unit, stage, price, pos) VALUES (?,?,?,?,?)",
@@ -347,7 +396,47 @@ def roles_required(*roles):
 
 
 def is_lab():
-    return g.user is not None and g.user["role"] in ("tech", "admin")
+    """Orice cont din echipa laboratorului (nu doctor)."""
+    return g.user is not None and g.user["role"] in STAFF_ROLES
+
+
+def is_owner(u=None):
+    u = u if u is not None else g.get("user")
+    return bool(u and u["role"] == "admin" and u["is_owner"])
+
+
+def user_perms(u):
+    if not u or u["role"] == "doctor":
+        return set()
+    if is_owner(u):
+        return set(PERM_KEYS)
+    if u["perms"]:
+        try:
+            return {p for p in json.loads(u["perms"]) if p in PERM_KEYS}
+        except ValueError:
+            pass
+    return set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+
+
+def can(*perms):
+    """Utilizatorul curent are cel puțin unul dintre drepturi."""
+    if g.get("user") is None:
+        return False
+    if "perms_cache" not in g:
+        g.perms_cache = user_perms(g.user)
+    return any(p in g.perms_cache for p in perms)
+
+
+def perm_required(*perms):
+    def deco(view):
+        @wraps(view)
+        @login_required
+        def wrapped(*a, **kw):
+            if not can(*perms):
+                abort(403)
+            return view(*a, **kw)
+        return wrapped
+    return deco
 
 
 def get_case_or_404(case_id):
@@ -415,7 +504,7 @@ def notify_doctor(c, event, extra=None):
 def notify_lab(c, title, lines):
     """Administratorii + tehnicianul responsabil (fără cel care a făcut acțiunea)."""
     me = g.user["id"] if g.get("user") else None
-    users = q("""SELECT * FROM users WHERE active=1 AND id != ? AND (role='admin' OR id=?)""", (me or 0, c["tech_id"] or 0))
+    users = q("""SELECT * FROM users WHERE active=1 AND id != ? AND (role IN ('admin','reception') OR id=?)""", (me or 0, c["tech_id"] or 0))
     link = public_url(url_for("case_detail", case_id=c["id"]))
     for u in users:
         send_to_user(u, c["id"], title, lines, link, "Deschide lucrarea")
@@ -477,7 +566,7 @@ def next_stage(c):
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
-                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, today=date.today().isoformat(),
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, is_owner=is_owner, today=date.today().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
 
@@ -634,7 +723,11 @@ def account():
 @app.route("/")
 @login_required
 def index():
-    return redirect(url_for("admin_dashboard" if g.user["role"] == "admin" else "cases"))
+    if can("dashboard"):
+        return redirect(url_for("admin_dashboard"))
+    if can("production") and g.user["role"] == "tech":
+        return redirect(url_for("production"))
+    return redirect(url_for("cases"))
 
 
 @app.route("/cazuri")
@@ -674,7 +767,12 @@ def cases():
         count_sql += " WHERE doctor_id=?"
         count_args.append(g.user["id"])
     counts = {r["status"]: r["n"] for r in q(count_sql + " GROUP BY status", count_args)}
-    return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts)
+    todo = []
+    if g.user["role"] == "doctor" and not status and not search:
+        todo = q("""SELECT c.*, COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name FROM cases c
+                    LEFT JOIN work_types w ON w.id=c.work_type_id
+                    WHERE c.doctor_id=? AND c.status IN ('aprobare','gata') ORDER BY c.status, c.due_date""", (g.user["id"],))
+    return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts, todo=todo)
 
 
 FDI_TEETH = [str(q_ * 10 + n) for q_ in (1, 2, 3, 4) for n in range(1, 9)]
@@ -816,17 +914,19 @@ def next_case_code():
 
 
 @app.route("/cazuri/nou", methods=["GET", "POST"])
-@roles_required("doctor", "admin")
+@login_required
 def case_new():
+    if g.user["role"] != "doctor" and not can("case_create"):
+        abort(403)
     work_types = q("""SELECT * FROM work_types WHERE active=1
                       ORDER BY category = 'Colaborare laboratoare' DESC, category, id""")
-    doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 ORDER BY name") if g.user["role"] == "admin" else []
+    doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 ORDER BY name") if g.user["role"] != "doctor" else []
     # Doctorul vede prețurile lui; administratorul vede lista generală (prețul clientului se aplică la salvare)
     prices = client_prices(g.user["id"]) if g.user["role"] == "doctor" else {}
     if request.method == "POST":
         f = request.form
-        doctor_id = int(f.get("doctor_id") or 0) if g.user["role"] == "admin" else g.user["id"]
-        if g.user["role"] == "admin" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True):
+        doctor_id = int(f.get("doctor_id") or 0) if g.user["role"] != "doctor" else g.user["id"]
+        if g.user["role"] != "doctor" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True):
             flash("Alege doctorul.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
         patient = f.get("patient_code", "").strip()
@@ -902,14 +1002,14 @@ def case_detail(case_id):
                     JOIN users u ON u.id=m.user_id WHERE m.case_id=? ORDER BY m.id""", (case_id,))
     events = q("""SELECT e.*, u.name AS author FROM events e LEFT JOIN users u ON u.id=e.user_id
                   WHERE e.case_id=? ORDER BY e.id DESC""", (case_id,))
-    techs = q("SELECT id, name FROM users WHERE role IN ('tech','admin') AND active=1 ORDER BY name") if is_lab() else []
+    techs = q("SELECT id, name FROM users WHERE role IN ('tech','reception','admin') AND active=1 ORDER BY name") if is_lab() else []
     stock = q("SELECT * FROM stock_items ORDER BY name") if is_lab() else []
     work_types = q("""SELECT * FROM work_types WHERE active=1
-                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""") if g.user["role"] == "admin" else []
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""") if can("case_prices") else []
     models = [f for f in files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
     images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
     dicoms = [f for f in files if is_dicom_file(f)]
-    prices = client_prices(c["doctor_id"]) if g.user["role"] == "admin" else {}
+    prices = client_prices(c["doctor_id"]) if can("case_prices") else {}
     items = case_items(case_id)
     tooth_color = {}
     for n, it in enumerate(items):
@@ -922,7 +1022,7 @@ def case_detail(case_id):
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
                            ITEM_COLORS=ITEM_COLORS, work=case_work(case_id) if is_lab() else [],
-                           ops=ops_for_case(c, g.user["id"]) if is_lab() else [])
+                           ops=ops_for_case(c, g.user["id"]) if can("work_log", "salaries") else [])
 
 
 def is_dicom_file(f):
@@ -1147,7 +1247,7 @@ def case_status(case_id):
 
 
 @app.route("/cazuri/<int:case_id>/etapa", methods=["POST"])
-@roles_required("tech", "admin")
+@perm_required("production")
 def case_stage(case_id):
     c = get_case_or_404(case_id)
     stage = request.form.get("stage", "")
@@ -1161,12 +1261,12 @@ def case_stage(case_id):
 
 
 @app.route("/cazuri/<int:case_id>/atribuie", methods=["POST"])
-@roles_required("tech", "admin")
+@perm_required("production")
 def case_assign(case_id):
     c = get_case_or_404(case_id)
     tech_id = request.form.get("tech_id")
     tech_id = int(tech_id) if tech_id else None
-    if tech_id and not q("SELECT 1 FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True):
+    if tech_id and not q("SELECT 1 FROM users WHERE id=? AND role IN ('tech','reception','admin')", (tech_id,), one=True):
         abort(400)
     ex("UPDATE cases SET tech_id=?, updated_at=datetime('now') WHERE id=?", (tech_id, case_id))
     if c["status"] == "nou" and tech_id:
@@ -1177,7 +1277,7 @@ def case_assign(case_id):
 
 
 @app.route("/cazuri/<int:case_id>/pret", methods=["POST"])
-@roles_required("admin")
+@perm_required("case_prices")
 def case_price(case_id):
     c = get_case_or_404(case_id)
     f = request.form
@@ -1219,7 +1319,7 @@ def case_price(case_id):
 
 
 @app.route("/cazuri/<int:case_id>/material", methods=["POST"])
-@roles_required("tech", "admin")
+@perm_required("stock", "production")
 def case_material(case_id):
     get_case_or_404(case_id)
     item = q("SELECT * FROM stock_items WHERE id=?", (request.form.get("item_id"),), one=True)
@@ -1248,7 +1348,7 @@ BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS 
 
 
 @app.route("/productie")
-@roles_required("tech", "admin")
+@perm_required("production")
 def production():
     mine = request.args.get("mine", "")
     sql = BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat')"
@@ -1266,13 +1366,13 @@ def production():
 
 
 @app.route("/cazuri/<int:case_id>/eticheta")
-@roles_required("tech", "admin")
+@perm_required("production")
 def case_label(case_id):
     return labels_page([get_case_or_404(case_id)])
 
 
 @app.route("/etichete")
-@roles_required("tech", "admin")
+@perm_required("production")
 def labels_bulk():
     ids = [int(x) for x in request.args.get("ids", "").split(",") if x.strip().isdigit()][:100]
     if not ids:
@@ -1301,6 +1401,8 @@ def scan_case(code):
     c = find_case_by_code(code)
     if not is_lab():
         return redirect(url_for("case_detail", case_id=c["id"]))
+    if request.method == "POST" and not can("production"):
+        abort(403)
     moved = None
     if request.method == "POST":
         frm, to = request.form.get("from", ""), request.form.get("to", "")
@@ -1309,7 +1411,7 @@ def scan_case(code):
         if (c["stage"] or "") != frm:
             flash(f"Lucrarea a fost deja mutată în „{STAGE_LABEL.get(c['stage'], c['stage'])}”. Nu am schimbat nimic.", "error")
         else:
-            recorded = record_work(c, g.user["id"], request.form) if request.form.getlist("op") else []
+            recorded = record_work(c, g.user["id"], request.form) if request.form.getlist("op") and can("work_log") else []
             move_case(c, STAGE_STATUS[to], to)
             if not c["tech_id"] and g.user["role"] == "tech":
                 ex("UPDATE cases SET tech_id=? WHERE id=?", (g.user["id"], c["id"]))
@@ -1318,11 +1420,12 @@ def scan_case(code):
                 flash("Înregistrat pentru tine: " + ", ".join(recorded), "ok")
         c = find_case_by_code(code)
     mine = [w for w in case_work(c["id"]) if w["tech_id"] == g.user["id"]]
-    return render_template("scan.html", c=c, nxt=next_stage(c), moved=moved, ops=ops_for_case(c, g.user["id"]), mine=mine)
+    ops = ops_for_case(c, g.user["id"]) if can("work_log") else []
+    return render_template("scan.html", c=c, nxt=next_stage(c) if can("production") else None, moved=moved, ops=ops, mine=mine)
 
 
 @app.route("/scaneaza")
-@roles_required("tech", "admin")
+@perm_required("production")
 def scanner():
     code = request.args.get("cod", "").strip()
     if code:
@@ -1330,6 +1433,36 @@ def scanner():
             code = code.rsplit("/q/", 1)[1]
         return redirect(url_for("scan_case", code=code.strip().upper()))
     return render_template("scanner.html")
+
+
+# --------------------------------------------------------------------------
+# Pentru doctori: situația lunară și prețurile lor
+# --------------------------------------------------------------------------
+@app.route("/situatia-mea")
+@roles_required("doctor")
+def my_statement():
+    p = report_period()
+    d = report_data(g.user["id"], p)
+    return render_template("my_statement.html", d=d, p=p, presets=report_presets())
+
+
+@app.route("/situatia-mea.pdf")
+@roles_required("doctor")
+def my_statement_pdf():
+    import reports
+    d = report_data(g.user["id"], report_period())
+    return send_file(io.BytesIO(reports.build_pdf(d)), mimetype="application/pdf", as_attachment=True,
+                     download_name=reports.filename(d, "pdf"))
+
+
+@app.route("/preturile-mele")
+@roles_required("doctor")
+def my_prices():
+    prices = client_prices(g.user["id"])
+    works = q("""SELECT * FROM work_types WHERE active=1
+                 ORDER BY category = 'Colaborare laboratoare' DESC, category, id""")
+    return render_template("my_prices.html", works=works, prices=prices,
+                           discount=g.user["discount"] or 0)
 
 
 # --------------------------------------------------------------------------
@@ -1384,12 +1517,12 @@ def case_work(case_id):
 
 
 @app.route("/cazuri/<int:case_id>/manopere", methods=["POST"])
-@roles_required("tech", "admin")
+@roles_required(*STAFF_ROLES)
 def case_work_add(case_id):
     c = get_case_or_404(case_id)
     tech_id = g.user["id"]
-    if g.user["role"] == "admin" and request.form.get("tech_id"):
-        t = q("SELECT id FROM users WHERE id=? AND role IN ('tech','admin')", (request.form.get("tech_id"),), one=True)
+    if can("salaries") and request.form.get("tech_id"):
+        t = q("SELECT id FROM users WHERE id=? AND role IN ('tech','reception','admin')", (request.form.get("tech_id"),), one=True)
         tech_id = t["id"] if t else tech_id
     saved = record_work(c, tech_id, request.form)
     flash("Manoperă înregistrată: " + ", ".join(saved) if saved else "Bifează cel puțin o manoperă.", "ok" if saved else "error")
@@ -1398,12 +1531,12 @@ def case_work_add(case_id):
 
 
 @app.route("/manopere/<int:work_id>/sterge", methods=["POST"])
-@roles_required("tech", "admin")
+@roles_required(*STAFF_ROLES)
 def work_delete(work_id):
     w = q("SELECT * FROM tech_work WHERE id=?", (work_id,), one=True)
     if not w:
         abort(404)
-    if g.user["role"] != "admin" and (w["tech_id"] != g.user["id"] or w["done_on"][:7] != date.today().isoformat()[:7]):
+    if not can("salaries") and (w["tech_id"] != g.user["id"] or w["done_on"][:7] != date.today().isoformat()[:7]):
         abort(403)  # tehnicianul își poate șterge doar propriile manopere din luna curentă
     ex("DELETE FROM tech_work WHERE id=?", (work_id,))
     log_event(w["case_id"], f"Manoperă ștearsă: {w['op_name']} ×{w['qty']:g}")
@@ -1434,7 +1567,7 @@ def salary_edit(tech_id, period):
 
 
 def salary_data(tech_id, period, use_edit=True):
-    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True)
+    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','reception','admin')", (tech_id,), one=True)
     if not tech:
         abort(404)
     base = salary_base_rows(tech_id, period)
@@ -1464,7 +1597,7 @@ def salary_data(tech_id, period, use_edit=True):
 
 
 @app.route("/salarizare/<int:tech_id>/editeaza", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("salaries")
 def salary_edit_view(tech_id):
     import json
     p = report_period()
@@ -1517,13 +1650,13 @@ def salary_edit_view(tech_id):
 
 
 @app.route("/admin/salarizare")
-@roles_required("admin")
+@perm_required("salaries")
 def admin_salaries():
     p = report_period()
     techs = q("""SELECT u.id, u.name, u.role, u.active, COUNT(w.id) AS n, COUNT(DISTINCT w.case_id) AS n_cases,
                         COALESCE(SUM(w.amount),0) AS total
                  FROM users u LEFT JOIN tech_work w ON w.tech_id=u.id AND w.done_on BETWEEN ? AND ?
-                 WHERE u.role IN ('tech','admin') GROUP BY u.id
+                 WHERE u.role IN ('tech','reception','admin') GROUP BY u.id
                  HAVING u.active=1 OR n>0 ORDER BY u.role='admin', u.name""", (p["start"], p["end"]))
     techs = [dict(t) for t in techs]
     for t in techs:  # totalul din raport, inclusiv modificările manuale (bonusuri, rețineri)
@@ -1534,11 +1667,11 @@ def admin_salaries():
 
 
 @app.route("/salarizare/<int:tech_id>")
-@roles_required("tech", "admin")
+@roles_required(*STAFF_ROLES)
 def salary_view(tech_id):
-    if g.user["role"] != "admin" and tech_id != g.user["id"]:
+    if not can("salaries") and tech_id != g.user["id"]:
         abort(404)
-    p = report_period() if (request.args.get("de") or request.args.get("luna") or g.user["role"] == "admin") else _this_month()
+    p = report_period() if (request.args.get("de") or request.args.get("luna") or can("salaries")) else _this_month()
     return render_template("salary_view.html", d=salary_data(tech_id, p), p=p, presets=report_presets())
 
 
@@ -1551,16 +1684,16 @@ def _this_month():
 
 
 @app.route("/manoperele-mele")
-@roles_required("tech", "admin")
+@roles_required(*STAFF_ROLES)
 def my_work():
-    return redirect(url_for("salary_view", tech_id=g.user["id"]) if g.user["role"] == "tech" else url_for("admin_salaries"))
+    return redirect(url_for("admin_salaries") if can("salaries") else url_for("salary_view", tech_id=g.user["id"]))
 
 
 @app.route("/salarizare/<int:tech_id>.<fmt>")
-@roles_required("tech", "admin")
+@roles_required(*STAFF_ROLES)
 def salary_file(tech_id, fmt):
     import reports
-    if fmt not in ("pdf", "xlsx") or (g.user["role"] != "admin" and tech_id != g.user["id"]):
+    if fmt not in ("pdf", "xlsx") or (not can("salaries") and tech_id != g.user["id"]):
         abort(404)
     p = report_period() if (request.args.get("de") or request.args.get("luna")) else _this_month()
     d = salary_data(tech_id, p)
@@ -1570,7 +1703,7 @@ def salary_file(tech_id, fmt):
 
 
 @app.route("/admin/salarizare.zip")
-@roles_required("admin")
+@perm_required("salaries")
 def admin_salaries_zip():
     import reports
     import zipfile
@@ -1586,7 +1719,7 @@ def admin_salaries_zip():
 
 
 @app.route("/admin/manopere", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("salaries")
 def admin_operations():
     if request.method == "POST":
         f = request.form
@@ -1617,9 +1750,9 @@ def admin_operations():
 
 
 @app.route("/admin/manopere/tehnician/<int:tech_id>", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("salaries")
 def admin_tech_rates(tech_id):
-    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True)
+    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','reception','admin')", (tech_id,), one=True)
     if not tech:
         abort(404)
     ops = q("SELECT * FROM operations WHERE active=1 ORDER BY pos, id")
@@ -1686,7 +1819,7 @@ def telegram_webhook(secret):
 
 
 @app.route("/admin/notificari", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("notifications")
 def admin_notifications():
     if request.method == "POST":
         action = request.form.get("action")
@@ -1733,7 +1866,7 @@ def sums_by_currency(sql, args=()):
 
 
 @app.route("/admin")
-@roles_required("admin")
+@perm_required("dashboard")
 def admin_dashboard():
     month = date.today().strftime("%Y-%m")
     stats = {
@@ -1764,7 +1897,7 @@ def admin_dashboard():
 
 
 @app.route("/admin/utilizatori", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("users")
 def admin_users():
     """Două file: clienții (doctorii) și echipa laboratorului (tehnicieni, administratori)."""
     if request.method == "POST":
@@ -1772,9 +1905,11 @@ def admin_users():
         team = f.get("kind") == "echipa"
         email = f.get("email", "").strip().lower()
         role = f.get("role", "tech") if team else "doctor"
+        if team and (role not in STAFF_ROLES or (role == "admin" and not is_owner())):
+            abort(403)
         pw = f.get("password", "")
         tab = "echipa" if team else "clienti"
-        if not email or not f.get("name", "").strip() or role not in ROLES or (team and role == "doctor") or len(pw) < 8:
+        if not email or not f.get("name", "").strip() or len(pw) < 8:
             flash("Completează numele, emailul" + (", rolul" if team else "") + " și o parolă de minim 8 caractere.", "error")
         elif q("SELECT 1 FROM users WHERE email=?", (email,), one=True):
             flash("Există deja un cont cu acest email.", "error")
@@ -1796,16 +1931,22 @@ def admin_users():
                        (SELECT MAX(e.created_at) FROM events e WHERE e.user_id=u.id) AS last_seen
                 FROM users u WHERE u.role<>'doctor' ORDER BY u.active DESC, u.role, u.name""")
     return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args,
-                           team_roles={k: v for k, v in ROLES.items() if k != "doctor"})
+                           team_roles={k: v for k, v in ROLES.items() if k in STAFF_ROLES and (k != "admin" or is_owner())},
+                           PERMISSIONS=PERMISSIONS, user_perms=user_perms, is_owner=is_owner, ROLE_DEFAULT_PERMS=ROLE_DEFAULT_PERMS)
 
 
 @app.route("/admin/utilizatori/<int:user_id>", methods=["POST"])
-@roles_required("admin")
+@perm_required("users")
 def admin_user_update(user_id):
     user = q("SELECT * FROM users WHERE id=?", (user_id,), one=True)
     if not user:
         abort(404)
     action = request.form.get("action")
+    if user["role"] == "admin" and not is_owner() and user_id != g.user["id"]:
+        abort(403)  # doar administratorul principal gestionează alți administratori
+    if is_owner(user) and action in ("toggle", "perms", "role"):
+        flash("Contul administratorului principal nu poate fi restricționat.", "error")
+        return redirect(url_for("admin_users", tab="echipa"))
     if action == "toggle":
         if user_id == g.user["id"]:
             flash("Nu îți poți dezactiva propriul cont.", "error")
@@ -1826,6 +1967,21 @@ def admin_user_update(user_id):
             f.get("phone", "").strip(), f.get("legal_name", "").strip(), f.get("idno", "").strip(),
             f.get("legal_address", "").strip(), user_id))
         flash("Datele au fost salvate.", "ok")
+    elif action in ("perms", "role") and user["role"] in STAFF_ROLES:
+        role = request.form.get("role", user["role"])
+        if role not in STAFF_ROLES or (role == "admin" and not is_owner()):
+            abort(403)
+        if request.form.get("defaults") == "1":
+            perms = None
+        else:
+            chosen = [k for k in PERM_KEYS if request.form.get("p_" + k)]
+            if not is_owner():  # nimeni nu poate da drepturi pe care nu le are
+                mine = user_perms(g.user)
+                keep = [k for k in user_perms(user) if k not in mine]
+                chosen = [k for k in chosen if k in mine] + keep
+            perms = None if set(chosen) == set(ROLE_DEFAULT_PERMS.get(role, [])) else json.dumps(sorted(set(chosen)))
+        ex("UPDATE users SET role=?, perms=? WHERE id=?", (role, perms, user_id))
+        flash(f"Drepturile pentru {user['name']} au fost salvate.", "ok")
     return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
 
 
@@ -1841,7 +1997,7 @@ def _num_or_none(v):
 
 
 @app.route("/admin/utilizatori/<int:user_id>/preturi", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("price_list")
 def admin_client_prices(user_id):
     doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (user_id,), one=True)
     if not doc:
@@ -1884,7 +2040,7 @@ def admin_client_prices(user_id):
 
 
 @app.route("/admin/preturi", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("price_list")
 def admin_prices():
     if request.method == "POST":
         f = request.form
@@ -1924,7 +2080,7 @@ def admin_prices():
 
 
 @app.route("/admin/finante")
-@roles_required("admin")
+@perm_required("finance")
 def admin_finance():
     month = request.args.get("luna") or date.today().strftime("%Y-%m")
     payments = q("""SELECT p.*, u.name doctor_name, u.clinic FROM payments p JOIN users u ON u.id=p.doctor_id
@@ -1950,7 +2106,7 @@ def parse_amount(v):
 
 
 @app.route("/admin/plati", methods=["POST"])
-@roles_required("admin")
+@perm_required("finance")
 def admin_payment_add():
     f = request.form
     amount = parse_amount(f.get("amount"))
@@ -1965,7 +2121,7 @@ def admin_payment_add():
 
 
 @app.route("/admin/cheltuieli", methods=["POST"])
-@roles_required("admin")
+@perm_required("finance")
 def admin_expense_add():
     f = request.form
     amount = parse_amount(f.get("amount"))
@@ -1980,7 +2136,7 @@ def admin_expense_add():
 
 
 @app.route("/admin/stoc", methods=["GET", "POST"])
-@roles_required("admin", "tech")
+@perm_required("stock")
 def admin_stock():
     if request.method == "POST":
         if g.user["role"] != "admin":
@@ -2007,7 +2163,7 @@ def admin_stock():
 
 
 @app.route("/admin/stoc/<int:item_id>/miscare", methods=["POST"])
-@roles_required("admin", "tech")
+@perm_required("stock")
 def admin_stock_move(item_id):
     item = q("SELECT * FROM stock_items WHERE id=?", (item_id,), one=True)
     if not item:
@@ -2179,7 +2335,7 @@ def report_data(doctor_id, period, rate=None, show_balance=True, use_edit=True):
 
 
 @app.route("/admin/rapoarte/<int:doctor_id>/editeaza", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("reports")
 def admin_report_edit(doctor_id):
     import json
     p = report_period()
@@ -2243,7 +2399,7 @@ def _report_args(period):
 
 
 @app.route("/admin/rapoarte")
-@roles_required("admin")
+@perm_required("reports")
 def admin_reports():
     p = report_period()
     rng = (p["start"], p["end"])
@@ -2274,7 +2430,7 @@ def admin_reports():
 
 
 @app.route("/admin/rapoarte/<int:doctor_id>")
-@roles_required("admin")
+@perm_required("reports")
 def admin_report_view(doctor_id):
     p = report_period()
     data = report_data(doctor_id, p, _report_rate(), not request.args.get("fara_sold"))
@@ -2287,7 +2443,7 @@ def admin_report_view(doctor_id):
 
 
 @app.route("/admin/rapoarte/<int:doctor_id>.<fmt>")
-@roles_required("admin")
+@perm_required("reports")
 def admin_report_file(doctor_id, fmt):
     import reports
     if fmt not in ("pdf", "xlsx"):
@@ -2300,7 +2456,7 @@ def admin_report_file(doctor_id, fmt):
 
 
 @app.route("/admin/rapoarte/toate.zip")
-@roles_required("admin")
+@perm_required("reports")
 def admin_reports_zip():
     import reports
     p, rate, bal = report_period(), _report_rate(), not request.args.get("fara_sold")
@@ -2348,7 +2504,7 @@ def settlement_mismatch(s, totals):
 
 
 @app.route("/admin/rapoarte/<int:doctor_id>/plata", methods=["POST"])
-@roles_required("admin")
+@perm_required("reports")
 def admin_report_settlement(doctor_id):
     import json
     p = report_period()
@@ -2440,7 +2596,7 @@ def accounting_data(period, statuses=("confirmat", "trimis", "facturat")):
 
 
 @app.route("/admin/contabilitate", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("accounting")
 def admin_accounting():
     p = report_period()
     if request.method == "POST":
@@ -2464,7 +2620,7 @@ def admin_accounting():
 
 
 @app.route("/admin/contabilitate.pdf")
-@roles_required("admin")
+@perm_required("accounting")
 def admin_accounting_pdf():
     import reports
     p = report_period()
@@ -2493,7 +2649,7 @@ CLINIC_SORTS = {
 
 
 @app.route("/admin/clinici")
-@roles_required("admin")
+@perm_required("crm")
 def admin_clinics():
     a = request.args
     where, args = ["1=1"], []
@@ -2520,7 +2676,7 @@ def admin_clinics():
 
 
 @app.route("/admin/clinici/import", methods=["POST"])
-@roles_required("admin")
+@perm_required("crm")
 def admin_clinics_import():
     import clinics_import
     up = request.files.get("file")
@@ -2538,7 +2694,7 @@ def admin_clinics_import():
 
 
 @app.route("/admin/clinici/<int:clinic_id>", methods=["GET", "POST"])
-@roles_required("admin")
+@perm_required("crm")
 def admin_clinic_detail(clinic_id):
     c = q("SELECT * FROM clinics WHERE id=?", (clinic_id,), one=True)
     if not c:
@@ -2562,7 +2718,7 @@ def admin_clinic_detail(clinic_id):
 
 
 @app.route("/admin/export/<what>.csv")
-@roles_required("admin")
+@perm_required("accounting")
 def admin_export(what):
     queries = {
         "cazuri": ("""SELECT c.code Cod, c.created_at Creat, d.name Doctor, d.clinic Clinica, c.patient_code Pacient,

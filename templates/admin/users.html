@@ -1,9 +1,10 @@
 {% extends 'base.html' %}
 {% block title %}Utilizatori{% endblock %}
 {% macro manage(u) %}
+{% if u.role != 'admin' or is_owner() or u.id == g.user.id %}
           <details style="display:inline-block;text-align:left">
             <summary class="btn sm">Gestionează</summary>
-            <div class="card" style="position:absolute;right:40px;z-index:5;width:340px;max-height:80vh;overflow:auto;margin-top:6px;box-shadow:0 10px 30px rgba(0,0,0,.12)">
+            <div class="card" style="position:absolute;right:16px;z-index:5;width:380px;max-height:80vh;overflow:auto;margin-top:6px;box-shadow:0 10px 30px rgba(0,0,0,.12)">
               <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit">
                 <div class="field"><label>Nume</label><input name="name" value="{{ u.name }}"></div>
@@ -17,6 +18,23 @@
                 {% endif %}
                 <button class="btn sm">Salvează</button>
               </form>
+              {% if u.role != 'doctor' and not u.is_owner %}
+              {% set up = user_perms(u) %}{% set mine = user_perms(g.user) %}
+              <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:14px" class="perm-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="perms">
+                <p class="muted small" style="margin:0 0 6px"><b>Rol și drepturi</b></p>
+                <div class="field"><select name="role">{% for k, l in team_roles.items() %}<option value="{{ k }}" {{ 'selected' if k == u.role }}>{{ l }}</option>{% endfor %}
+                  {% if u.role not in team_roles %}<option value="{{ u.role }}" selected>{{ ROLES[u.role] }}</option>{% endif %}</select></div>
+                {% for grp, items in PERMISSIONS %}
+                  <div class="perm-grp">{{ grp }}</div>
+                  {% for k, l in items %}
+                  <label class="perm"><input type="checkbox" name="p_{{ k }}" value="1" {{ 'checked' if k in up }} {{ 'disabled' if not is_owner() and k not in mine }}> {{ l }}</label>
+                  {% endfor %}
+                {% endfor %}
+                <div class="row" style="margin-top:8px"><button class="btn sm primary">Salvează drepturile</button>
+                  <button class="btn sm" name="defaults" value="1" title="Drepturile standard ale rolului ales">Implicite rolului</button></div>
+              </form>
+              {% endif %}
               <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:14px">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="password">
                 <div class="row"><input name="password" placeholder="Parolă nouă" minlength="8" required><button class="btn sm shrink">Resetează</button></div>
@@ -27,6 +45,7 @@
               </form>
             </div>
           </details>
+{% endif %}
 {% endmacro %}
 {% block content %}
 <div class="head"><div><h1>Utilizatori</h1><p class="muted" style="margin:0">{% if tab == 'clienti' %}Doctorii nu se pot înregistra singuri. Laboratorul le creează contul.{% else %}Conturile celor care lucrează în laborator.{% endif %}</p></div>
@@ -69,23 +88,23 @@
         <td class="nowrap">{{ u.last_case[:10]|d if u.last_case else '—' }}</td>
         <td class="nowrap">{% if u.discount %}−{{ u.discount|round(1)|string|replace('.0','') }}%{% endif %}{% if u.n_prices %}{{ ' · ' if u.discount }}{{ u.n_prices }} speciale{% endif %}{% if not u.discount and not u.n_prices %}<span class="muted">lista standard</span>{% endif %}</td>
         <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
-        <td class="right nowrap"><a class="btn sm" href="{{ url_for('admin_client_prices', user_id=u.id) }}">Prețuri{% if u.n_prices or u.discount %} ★{% endif %}</a>
+        <td class="right nowrap">{% if can('price_list') %}<a class="btn sm" href="{{ url_for('admin_client_prices', user_id=u.id) }}">Prețuri{% if u.n_prices or u.discount %} ★{% endif %}</a>{% endif %}
           {{ manage(u) }}</td>
       </tr>
     {% else %}<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">Niciun client încă.</td></tr>{% endfor %}
     </tbody>
   {% else %}
-    <thead><tr><th>Nume</th><th>Rol</th><th>Telefon</th><th class="right">Cazuri în lucru</th><th>Ultima activitate</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Nume</th><th>Rol</th><th>Drepturi</th><th class="right">Cazuri în lucru</th><th>Ultima activitate</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for u in team %}
       <tr style="{{ 'opacity:.5' if not u.active }}">
         <td><b>{{ u.name }}</b><div class="muted small">{{ u.email }}</div></td>
-        <td><span class="role r-{{ u.role }}">{{ ROLES[u.role] }}</span></td>
-        <td>{{ u.phone or '—' }}</td>
+        <td><span class="role r-{{ u.role }}">{{ 'Administrator principal' if u.is_owner else ROLES[u.role] }}</span></td>
+        <td class="small">{% if u.is_owner %}toate{% else %}{% set up = user_perms(u) %}{% if u.perms %}<b>personalizate</b> · {% else %}<span class="muted">implicite</span> · {% endif %}{{ up|length }} din {{ PERMISSIONS|map(attribute=1)|map('length')|sum }}{% endif %}</td>
         <td class="right">{{ u.n_work or '—' }}</td>
         <td class="nowrap">{{ u.last_seen[:10]|d if u.last_seen else '—' }}</td>
         <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
-        <td class="right nowrap">{% if u.role == 'tech' %}<a class="btn sm" href="{{ url_for('admin_tech_rates', tech_id=u.id) }}">Tarife</a> <a class="btn sm" href="{{ url_for('salary_view', tech_id=u.id) }}">Manopere</a>{% endif %}
+        <td class="right nowrap">{% if u.role == 'tech' and can('salaries') %}<a class="btn sm" href="{{ url_for('admin_tech_rates', tech_id=u.id) }}">Tarife</a> <a class="btn sm" href="{{ url_for('salary_view', tech_id=u.id) }}">Manopere</a>{% endif %}
           {{ manage(u) }}</td>
       </tr>
     {% endfor %}

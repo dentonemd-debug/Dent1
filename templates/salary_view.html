@@ -2,15 +2,15 @@
 {% block title %}Manopere · {{ d.tech.name }}{% endblock %}
 {% block content %}
 <div class="head"><div>
-  {% if g.user.role == 'admin' %}<p class="muted small" style="margin:0"><a href="{{ url_for('admin_salaries', de=p.start, pana=p.end) }}">← Salarizare</a></p>{% endif %}
-  <h1>{{ 'Manoperele mele' if d.tech.id == g.user.id and g.user.role != 'admin' else d.tech.name }}</h1>
+  {% if can('salaries') %}<p class="muted small" style="margin:0"><a href="{{ url_for('admin_salaries', de=p.start, pana=p.end) }}">← Salarizare</a></p>{% endif %}
+  <h1>{{ 'Manoperele mele' if d.tech.id == g.user.id and not can('salaries') else d.tech.name }}</h1>
   <p class="muted" style="margin:0">{{ d.label }}{% if p.full_month %} · {{ d.period }}{% endif %} · {{ d.rows|length }} rânduri</p></div>
-  <div class="row shrink">{% if g.user.role == 'admin' %}<a class="btn" href="{{ url_for('salary_edit_view', tech_id=d.tech.id, de=p.start, pana=p.end) }}">✎ Editează raportul</a>{% endif %}<a class="btn" href="{{ url_for('salary_file', tech_id=d.tech.id, fmt='pdf', de=p.start, pana=p.end) }}">⬇ PDF</a>
+  <div class="row shrink">{% if can('salaries') %}<a class="btn" href="{{ url_for('salary_edit_view', tech_id=d.tech.id, de=p.start, pana=p.end) }}">✎ Editează raportul</a>{% endif %}<a class="btn" href="{{ url_for('salary_file', tech_id=d.tech.id, fmt='pdf', de=p.start, pana=p.end) }}">⬇ PDF</a>
     <a class="btn" href="{{ url_for('salary_file', tech_id=d.tech.id, fmt='xlsx', de=p.start, pana=p.end) }}">⬇ Excel</a></div></div>
 {% if d.edited %}
 <div class="flash" style="background:#eef4ff;color:#3538cd;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
   <span><b>Raport editat manual</b> ({{ d.edited_at[:16] }}). PDF-ul și Excel-ul folosesc varianta editată.{% if d.new_since_edit %} <b>{{ d.new_since_edit }} manopere noi</b> au fost înregistrate după editare și apar la final, marcate „nou”.{% endif %}</span>
-  {% if g.user.role == 'admin' %}<form method="post" action="{{ url_for('salary_edit_view', tech_id=d.tech.id, de=p.start, pana=p.end) }}" style="margin-left:auto" data-confirm="Renunți la modificări și revii la manoperele înregistrate?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset"><button class="btn sm">Resetează</button></form>{% endif %}
+  {% if can('salaries') %}<form method="post" action="{{ url_for('salary_edit_view', tech_id=d.tech.id, de=p.start, pana=p.end) }}" style="margin-left:auto" data-confirm="Renunți la modificări și revii la manoperele înregistrate?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset"><button class="btn sm">Resetează</button></form>{% endif %}
 </div>
 {% endif %}
 {% with endpoint='salary_view', ep_args={'tech_id': d.tech.id}, rate=None, show_balance_toggle=false %}{% include 'admin/_period.html' %}{% endwith %}

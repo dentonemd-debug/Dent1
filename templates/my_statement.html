@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Situația mea{% endblock %}
+{% block content %}
+{% set bal = d.balance %}{% set due = bal.items()|selectattr(1, 'gt', 0)|list %}
+<div class="head"><div><h1>Situația mea</h1>
+  <p class="muted" style="margin:0">Lucrările finalizate în perioada {{ d.period }} și plățile. Raportul e același pe care vi-l trimite laboratorul.</p></div>
+  <div class="shrink"><a class="btn primary" href="{{ url_for('my_statement_pdf', de=p.start, pana=p.end) }}">⬇ Descarcă PDF</a></div></div>
+{% with endpoint='my_statement', ep_args={}, rate=None, show_balance_toggle=false %}{% include 'admin/_period.html' %}{% endwith %}
+
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card stat"><div class="n">{{ d.totals|moneys }}</div><div class="l">Lucrări în perioadă · {{ d.rows|length }}</div></div>
+  <div class="card stat"><div class="n">{{ d.paid|moneys }}</div><div class="l">Achitat în perioadă</div></div>
+  <div class="card stat {{ 'alert' if due }}"><div class="n">{% if due %}{% for cur, v in due %}{{ v|money(cur) }}{% if not loop.last %} + {% endif %}{% endfor %}{% else %}0{% endif %}</div>
+    <div class="l">{{ 'De achitat (la zi)' if due else 'Nimic de achitat la zi' }}</div></div>
+</div>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Nr.</th><th>Data</th><th>Caz</th><th>Pacient</th><th>Lucrare</th><th>Dinți</th><th class="right">Cant.</th><th class="right">Preț</th><th class="right">Total</th></tr></thead>
+    <tbody>
+    {% for r in d.rows %}
+      <tr><td class="muted">{{ r.nr }}</td><td class="nowrap">{{ r.date }}</td>
+        <td class="nowrap">{% if r.case_id %}<a href="{{ url_for('case_detail', case_id=r.case_id) }}"><b>{{ r.code }}</b></a>{% else %}{{ r.code or '—' }}{% endif %}</td>
+        <td>{{ r.patient }}</td><td>{{ r.work }}</td><td class="small">{{ r.teeth or '—' }}</td>
+        <td class="right">{{ '%g'|format(r.qty) }}</td><td class="right nowrap">{{ r.unit_price|money(r.currency) }}</td>
+        <td class="right nowrap"><b>{{ r.total|money(r.currency) }}</b></td></tr>
+    {% else %}
+      <tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nicio lucrare finalizată în această perioadă.</td></tr>
+    {% endfor %}
+    {% if d.rows %}<tr class="tot"><td colspan="8"><b>Total</b></td><td class="right nowrap"><b>{{ d.totals|moneys }}</b></td></tr>{% endif %}
+    </tbody>
+  </table>
+</div>
+{% if d.note %}<div class="card" style="margin-top:16px;max-width:720px"><h2>Notă de la laborator</h2><p style="margin:0;white-space:pre-line">{{ d.note }}</p></div>{% endif %}
+<p class="muted small" style="margin-top:14px">Întrebări despre plăți? Scrieți-ne direct într-un caz sau sunați la laborator.</p>
+{% endblock %}

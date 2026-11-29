@@ -12,10 +12,22 @@
       {% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
       <input name="q" value="{{ search }}" placeholder="Caută după cod, pacient, doctor, clinică…">
     </form>
-    {% if g.user.role in ('doctor','admin') %}<a class="btn primary shrink" href="{{ url_for('case_new') }}">+ Caz nou</a>{% endif %}
+    {% if g.user.role == 'doctor' or can('case_create') %}<a class="btn primary shrink" href="{{ url_for('case_new') }}">+ Caz nou</a>{% endif %}
   </div>
 </div>
 
+{% if todo %}
+<div class="todo">
+  <div class="todo-h">Așteaptă răspunsul dumneavoastră</div>
+  {% for c in todo %}
+  <a class="todo-i st-{{ c.status }}" href="{{ url_for('case_detail', case_id=c.id) }}">
+    <span class="todo-tag">{{ 'Aprobă designul' if c.status == 'aprobare' else 'Gata de ridicat' }}</span>
+    <b>{{ c.code }}</b> <span class="muted">· {{ c.patient_code }} · {{ c.work_name or 'Lucrare' }}</span>
+    <span class="todo-go">{{ 'Vezi designul →' if c.status == 'aprobare' else 'Detalii →' }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
 {% set total = counts.values()|sum %}
 <div class="tabs">
   <a href="{{ url_for('cases', q=search, mine=mine) }}" class="{{ 'on' if not status }}">Toate<span class="n">{{ total }}</span></a>
