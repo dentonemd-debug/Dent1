@@ -11,7 +11,7 @@
     <p class="muted small" style="margin:0"><a href="{{ url_for('cases') }}">← Cazuri</a></p>
     <h1>{{ c.code }} <span class="badge st-{{ c.status }}" style="vertical-align:middle">{{ STATUS_LABEL[c.status] }}</span>
       {% if is_lab() and c.status == 'productie' and c.stage %}<span class="badge" style="vertical-align:middle">{{ STAGE_LABEL[c.stage] }}</span>{% endif %}</h1>
-    <p class="muted" style="margin:0">Pacient {{ c.patient_code }} · {{ c.work_name or 'Lucrare nespecificată' }}{% if c.quantity > 1 %} ×{{ c.quantity }}{% endif %}
+    <p class="muted" style="margin:0">Pacient {{ c.patient_code }} · {{ c.work_name or 'Lucrare nespecificată' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}
       {% if c.due_date %} · termen <span class="{{ 'overdue' if late }}">{{ c.due_date|d }}</span>{% endif %}</p>
   </div>
   <div class="row" style="flex:0 0 auto">
@@ -145,9 +145,11 @@
         <dt>Clinică</dt><dd>{{ c.clinic or '—' }}</dd>
         {% if is_lab() and c.doctor_phone %}<dt>Telefon</dt><dd>{{ c.doctor_phone }}</dd>{% endif %}
         <dt>Pacient</dt><dd>{{ c.patient_code }}</dd>
+        {% if items|length < 2 %}
         <dt>Lucrare</dt><dd>{{ c.work_name or '—' }}</dd>
         <dt>Cantitate</dt><dd>{{ c.quantity }} {{ c.work_unit or '' }}</dd>
         <dt>Dinți</dt><dd>{{ c.teeth or '—' }}</dd>
+        {% endif %}
         <dt>Culoare</dt><dd>{{ c.shade or '—' }}</dd>
         <dt>Termen</dt><dd class="{{ 'overdue' if late }}">{{ c.due_date|d }}</dd>
         <dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>
@@ -155,11 +157,17 @@
         {% if c.work_price_cad is not none %}<dt>Variantă</dt><dd>{{ VARIANTS[c.variant] }}</dd>{% endif %}
         {% if g.user.role in ('admin','doctor') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
       </dl>
-      {% set ts = teeth_set(c.teeth) %}
-      {% if ts %}
+      {% if items|length > 1 %}
+      <div class="legend" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+        {% for it in items %}<div><i style="background:{{ ITEM_COLORS[loop.index0 % ITEM_COLORS|length] }}"></i>
+          <span><b>{{ it.work_name or 'Lucrare' }}</b>{% if it.quantity > 1 %} ×{{ it.quantity }}{% endif %}{% if it.teeth %} <span class="muted">· {{ it.teeth }}</span>{% endif %}</span></div>{% endfor %}
+      </div>
+      {% endif %}
+      {% if tooth_color %}
       <div class="odo sm" style="margin-top:12px">
-        <div class="odo-row">{% for t in ['18','17','16','15','14','13','12','11'] %}<button type="button" class="ro {{ 'on' if t in ts }}">{{ t }}</button>{% endfor %}<i></i>{% for t in ['21','22','23','24','25','26','27','28'] %}<button type="button" class="ro {{ 'on' if t in ts }}">{{ t }}</button>{% endfor %}</div>
-        <div class="odo-row">{% for t in ['48','47','46','45','44','43','42','41'] %}<button type="button" class="ro {{ 'on' if t in ts }}">{{ t }}</button>{% endfor %}<i></i>{% for t in ['31','32','33','34','35','36','37','38'] %}<button type="button" class="ro {{ 'on' if t in ts }}">{{ t }}</button>{% endfor %}</div>
+        {% for row in [['18','17','16','15','14','13','12','11','|','21','22','23','24','25','26','27','28'], ['48','47','46','45','44','43','42','41','|','31','32','33','34','35','36','37','38']] %}
+        <div class="odo-row">{% for t in row %}{% if t == '|' %}<i></i>{% else %}{% set col = tooth_color.get(t) %}<button type="button" class="ro" {% if col %}style="background:{{ col }};border-color:{{ col }};color:#fff"{% endif %}>{{ t }}</button>{% endif %}{% endfor %}</div>
+        {% endfor %}
       </div>
       {% endif %}
       {% set imp = implant_info(c) %}
@@ -219,6 +227,17 @@
       <h2>Preț</h2>
       <form method="post" action="{{ url_for('case_price', case_id=c.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if items|length > 1 %}
+        {% for it in items %}
+        <div style="margin-bottom:10px">
+          <div style="font-size:13px;margin-bottom:4px"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:{{ ITEM_COLORS[loop.index0 % ITEM_COLORS|length] }}"></i> <b>{{ it.work_name }}</b>{% if it.variant == 'stl' and it.wt_cad is not none %} <span class="muted">STL</span>{% endif %}</div>
+          <div class="row" style="flex-wrap:nowrap"><input name="qty_{{ it.id }}" type="number" min="1" value="{{ it.quantity }}" title="Cantitate" style="min-width:0">
+            <input name="price_{{ it.id }}" value="{{ '%.2f'|format(it.price) }}" title="Total linie" style="min-width:0"></div>
+        </div>
+        {% endfor %}
+        <div class="row"><div class="field" style="flex:0 0 90px"><label>Monedă</label><select name="currency">{% for cur in CURRENCIES %}<option {{ 'selected' if cur == c.currency }}>{{ cur }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Total caz</label><div style="padding:9px 0;font-weight:600">{{ c.price_total|money(c.currency) }}</div></div></div>
+        {% else %}
         <div class="field"><label>Tip lucrare</label><select name="work_type_id" data-price-src><option value="">—</option>
           {% for cat, items in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
           {% for w in items %}{% set e = prices.get(w.id) or {'price': w.price, 'price_cad': w.price_cad} %}<option value="{{ w.id }}" data-price="{{ e.price }}" data-cad="{{ e.price_cad if e.price_cad is not none else '' }}" data-cur="{{ w.currency }}" {{ 'selected' if w.id == c.work_type_id }}>{{ w.name }}</option>{% endfor %}
@@ -233,6 +252,7 @@
           <div class="field"><label>Cantitate</label><input type="number" min="1" name="quantity" value="{{ c.quantity }}" data-qty></div>
           <div class="field"><label>Total</label><input name="price_total" value="{{ '%.2f'|format(c.price_total) }}" data-total></div>
         </div>
+        {% endif %}
         {% if c.status in ('gata','livrat') %}
         <div class="field"><label>Data finalizării (luna raportului)</label>
           <input type="date" name="done_at" value="{{ (c.done_at or c.updated_at)[:10] }}"></div>

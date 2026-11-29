@@ -43,7 +43,7 @@
         <td class="nowrap"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a></td>
         <td>{{ c.patient_code }}</td>
         {% if g.user.role != 'doctor' %}<td>{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>{% endif %}
-        <td>{{ c.work_name or '—' }}{% if c.quantity > 1 %} <span class="muted">×{{ c.quantity }}</span>{% endif %}</td>
+        <td>{{ c.work_name or '—' }}{% if c.quantity > 1 and not c.work_summary %} <span class="muted">×{{ c.quantity }}</span>{% endif %}</td>
         <td>{{ c.teeth or '—' }}</td>
         <td class="nowrap {{ 'overdue' if late }}">{{ c.due_date|d }}</td>
         <td><span class="badge st-{{ c.status }}">{{ STATUS_LABEL[c.status] }}</span></td>

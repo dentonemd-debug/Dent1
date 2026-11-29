@@ -208,3 +208,17 @@ CREATE TABLE IF NOT EXISTS notif_log (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_cases_stage ON cases(stage);
+
+-- Mai multe lucrări pe același pacient (ex. 2 coroane zirconiu + 2 metalo-ceramică)
+CREATE TABLE IF NOT EXISTS case_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL DEFAULT 0,
+  work_type_id INTEGER REFERENCES work_types(id),
+  teeth TEXT NOT NULL DEFAULT '',
+  quantity INTEGER NOT NULL DEFAULT 1,
+  variant TEXT NOT NULL DEFAULT 'cad',
+  price REAL NOT NULL DEFAULT 0,          -- totalul liniei
+  currency TEXT NOT NULL DEFAULT 'MDL'
+);
+CREATE INDEX IF NOT EXISTS idx_items_case ON case_items(case_id);

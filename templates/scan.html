@@ -16,7 +16,7 @@
 
   <div class="scan-card">
     <div class="scan-code">{{ c.code }}</div>
-    <div class="scan-work">{{ c.work_name or 'Lucrare' }}{% if c.quantity > 1 %} ×{{ c.quantity }}{% endif %}</div>
+    <div class="scan-work">{{ c.work_name or 'Lucrare' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}</div>
     <div class="muted">{{ c.patient_code }} · {{ c.clinic or c.doctor_name }}</div>
     {% if c.teeth or c.shade %}<div class="muted small" style="margin-top:4px">{% if c.teeth %}Dinți {{ c.teeth }}{% endif %}{% if c.teeth and c.shade %} · {% endif %}{% if c.shade %}Culoare {{ c.shade }}{% endif %}</div>{% endif %}
     {% if c.due_date %}<div class="small" style="margin-top:4px">Termen <b class="{{ 'overdue' if c.due_date < today and c.status not in ('gata','livrat') }}">{{ c.due_date|d }}</b></div>{% endif %}

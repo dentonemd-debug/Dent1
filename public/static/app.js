@@ -74,34 +74,76 @@ document.querySelectorAll('[data-tab]').forEach(btn => {
   });
 });
 
-// Fișa de comandă: schema dinților, culoare, implanturi, cantitate automată
+// Fișa de comandă: mai multe lucrări pe același pacient, fiecare cu dinții și culoarea ei
 const order = document.querySelector('[data-order]');
 if (order) {
-  const hidden = order.querySelector('[data-teeth]'), txt = order.querySelector('[data-teeth-txt]');
-  const qty = order.querySelector('[data-qty-new]'), hint = order.querySelector('[data-qty-hint]');
-  const wt = order.querySelector('[data-wt]');
+  const COLORS = JSON.parse(order.dataset.colors);
+  const hidden = order.querySelector('[data-items]'), list = order.querySelector('[data-item-list]');
+  const tpl = order.querySelector('[data-item-tpl]');
   const btns = [...order.querySelectorAll('[data-odo] button')];
   const ORDER = btns.map(b => b.dataset.t);
-  const sel = new Set((hidden.value || '').split(',').map(s => s.trim()).filter(Boolean));
-  const sync = () => {
-    const list = ORDER.filter(t => sel.has(t));
-    hidden.value = list.join(', ');
-    btns.forEach(b => b.classList.toggle('on', sel.has(b.dataset.t)));
-    txt.textContent = list.length ? `${list.length} ${list.length === 1 ? 'dinte' : 'dinți'}: ${list.join(', ')}` : '';
-    const unit = wt.selectedOptions[0] && wt.selectedOptions[0].dataset.unit;
-    const auto = unit === 'element' && list.length > 0;
-    if (auto) qty.value = list.length;
-    qty.readOnly = auto; hint.hidden = !auto;
+  let items = [], active = 0;
+  try { items = JSON.parse(hidden.value || '[]'); } catch (e) { items = []; }
+  if (!items.length) items = [{ work_type_id: '', variant: 'cad', qty: 1, teeth: [] }];
+
+  const render = () => {
+    list.innerHTML = '';
+    items.forEach((it, i) => {
+      const el = tpl.content.firstElementChild.cloneNode(true);
+      const color = COLORS[i % COLORS.length];
+      el.style.setProperty('--c', color);
+      el.classList.toggle('on', i === active);
+      const sel = el.querySelector('[data-f=work_type_id]'), vr = el.querySelector('[data-f=variant]'), qt = el.querySelector('[data-f=qty]');
+      sel.value = it.work_type_id; vr.value = it.variant || 'cad';
+      const o = sel.selectedOptions[0];
+      vr.hidden = !(o && o.dataset.cad === '1');
+      const auto = o && ['element', 'dinte'].includes(o.dataset.unit) && it.teeth.length;
+      if (auto) it.qty = it.teeth.length;
+      qt.value = it.qty || 1; qt.readOnly = !!auto; qt.title = auto ? 'Calculată după dinții marcați' : 'Cantitate';
+      const tt = ORDER.filter(t => it.teeth.includes(t));
+      el.querySelector('.item-teeth').textContent = tt.length ? 'Dinți: ' + tt.join(', ') : (i === active ? 'Atinge dinții pe schemă ↓' : 'Fără dinți marcați');
+      el.querySelector('.item-del').hidden = items.length === 1;
+      el.addEventListener('click', e => { if (active !== i && !e.target.closest('select,input,.item-del')) { active = i; render(); } });
+      sel.addEventListener('focus', () => { if (active !== i) { active = i; paint(); markActive(); } });
+      sel.addEventListener('change', () => { it.work_type_id = sel.value; active = i; render(); });
+      vr.addEventListener('change', () => { it.variant = vr.value; save(); });
+      qt.addEventListener('input', () => { it.qty = parseInt(qt.value) || 1; save(); });
+      el.querySelector('.item-del').addEventListener('click', () => { items.splice(i, 1); active = Math.max(0, Math.min(active, items.length - 1)); render(); });
+      list.appendChild(el);
+    });
+    paint(); save();
   };
-  btns.forEach(b => b.addEventListener('click', () => { sel.has(b.dataset.t) ? sel.delete(b.dataset.t) : sel.add(b.dataset.t); sync(); }));
+  const markActive = () => [...list.children].forEach((el, i) => el.classList.toggle('on', i === active));
+  const paint = () => btns.forEach(b => {
+    const i = items.findIndex(it => it.teeth.includes(b.dataset.t));
+    b.style.background = i >= 0 ? COLORS[i % COLORS.length] : ''; b.style.borderColor = i >= 0 ? COLORS[i % COLORS.length] : '';
+    b.style.color = i >= 0 ? '#fff' : '';
+  });
+  const save = () => { hidden.value = JSON.stringify(items.map(it => ({ ...it, teeth: ORDER.filter(t => it.teeth.includes(t)) }))); };
+  const assign = (ts, add) => {
+    const it = items[active];
+    ts.forEach(t => {
+      items.forEach(o => { if (o !== it) o.teeth = o.teeth.filter(x => x !== t); });
+      if (add) { if (!it.teeth.includes(t)) it.teeth.push(t); } else it.teeth = it.teeth.filter(x => x !== t);
+    });
+    render();
+  };
+  btns.forEach(b => b.addEventListener('click', () => assign([b.dataset.t], !items[active].teeth.includes(b.dataset.t))));
   order.querySelectorAll('[data-arch]').forEach(a => a.addEventListener('click', () => {
-    const up = ORDER.filter(t => t[0] === '1' || t[0] === '2'), down = ORDER.filter(t => t[0] === '3' || t[0] === '4');
-    if (a.dataset.arch === 'none') sel.clear();
-    else (a.dataset.arch === 'up' ? up : down).forEach(t => sel.add(t));
-    sync();
+    const up = ORDER.filter(t => '12'.includes(t[0])), down = ORDER.filter(t => '34'.includes(t[0]));
+    if (a.dataset.arch === 'none') { items[active].teeth = []; render(); }
+    else assign(a.dataset.arch === 'up' ? up : down, true);
   }));
-  wt.addEventListener('change', sync);
-  sync();
+  order.querySelector('[data-add-item]').addEventListener('click', () => {
+    items.push({ work_type_id: '', variant: 'cad', qty: 1, teeth: [] }); active = items.length - 1; render();
+    list.lastElementChild.querySelector('select').focus();
+  });
+  order.addEventListener('submit', e => {
+    if (!items.some(it => it.work_type_id)) { e.preventDefault(); alert('Alege cel puțin un tip de lucrare.'); return; }
+    const curs = new Set(items.filter(it => it.work_type_id).map(it => order.querySelector(`[data-item-list] option[value="${it.work_type_id}"]`)?.dataset.cur));
+    if (curs.size > 1) { e.preventDefault(); alert('Lucrările dintr-un caz trebuie să fie în aceeași monedă (MDL sau EUR). Fă un caz separat pentru celelalte.'); }
+  });
+  render();
 
   const other = order.querySelector('[data-shade-custom]');
   const shadeSync = () => { other.hidden = !order.querySelector('[data-shade-other]').checked; };
@@ -110,4 +152,7 @@ if (order) {
   const impT = order.querySelector('[data-implant-toggle]'), imp = order.querySelector('[data-implant]');
   const impSync = () => { imp.hidden = !impT.checked; };
   impT.addEventListener('change', impSync); impSync();
+  const sys = order.querySelector('[data-imp-sys]'), sysO = order.querySelector('[data-imp-other]');
+  const sysSync = () => { sysO.hidden = sys.value !== '__other'; if (!sysO.hidden) sysO.focus(); };
+  sys.addEventListener('change', sysSync); sysO.hidden = sys.value !== '__other';
 }

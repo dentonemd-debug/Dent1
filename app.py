@@ -87,6 +87,8 @@ PROD_STAGES = ("frezare", "sinterizare", "finisare", "control")
 # Fișa de comandă
 VITA_SHADES = ["BL1", "BL2", "BL3", "BL4", "A1", "A2", "A3", "A3.5", "A4", "B1", "B2", "B3", "B4",
                "C1", "C2", "C3", "C4", "D2", "D3", "D4"]
+PER_TOOTH = ("element", "dinte")  # unități la care cantitatea = numărul de dinți marcați
+ITEM_COLORS = ["#2563eb", "#16a34a", "#9333ea", "#db2777", "#0891b2", "#ca8a04", "#475467", "#dc2626"]
 IMPLANT_SYSTEMS = ["Straumann", "Nobel Biocare", "Osstem", "Megagen", "Dentium", "Neodent", "Alpha-Bio",
                    "MIS", "BioHorizons", "Zimmer Biomet", "Implantium", "Bredent", "Dentsply Astra"]
 IMPLANT_CONNECTIONS = ["Multi-unit", "Ti-base", "Direct pe implant", "Abutment personalizat"]
@@ -162,7 +164,8 @@ MIGRATIONS = {
                    ("category", "TEXT NOT NULL DEFAULT ''")],
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
-              ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''")],
+              ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
+              ("work_summary", "TEXT NOT NULL DEFAULT ''")],  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -299,7 +302,7 @@ def is_lab():
 
 def get_case_or_404(case_id):
     c = q("""SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, d.phone AS doctor_phone,
-                    t.name AS tech_name, w.name AS work_name, w.unit AS work_unit, w.price_cad AS work_price_cad
+                    t.name AS tech_name, COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name, w.unit AS work_unit, w.price_cad AS work_price_cad
              FROM cases c
              JOIN users d ON d.id = c.doctor_id
              LEFT JOIN users t ON t.id = c.tech_id
@@ -322,7 +325,8 @@ def public_url(path):
 
 def case_line(c):
     work = c["work_name"] or "lucrare"
-    return f"Pacient {c['patient_code']} · {work}" + (f" ×{c['quantity']}" if c["quantity"] > 1 else "")
+    many = c["quantity"] > 1 and not c["work_summary"]
+    return f"Pacient {c['patient_code']} · {work}" + (f" ×{c['quantity']}" if many else "")
 
 
 def send_to_user(u, case_id, title, lines, link=None, link_label="Deschide în 1LAB"):
@@ -589,7 +593,8 @@ def cases():
     status = request.args.get("status", "")
     search = request.args.get("q", "").strip()
     mine = request.args.get("mine", "")
-    sql = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name, w.name AS work_name,
+    sql = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
+                    COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name,
                     (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id) AS n_files,
                     (SELECT COUNT(*) FROM comments m WHERE m.case_id=c.id) AS n_comments
              FROM cases c JOIN users d ON d.id=c.doctor_id
@@ -656,6 +661,49 @@ def teeth_set(s):
     return ts if ts and ts <= set(FDI_TEETH) else set()
 
 
+def parse_items(raw, doctor_id):
+    """Lucrările din fișă (JSON din formular) → listă validată, cu prețul clientului. Întoarce (items, eroare)."""
+    try:
+        data = json.loads(raw or "[]")
+    except ValueError:
+        data = []
+    items, used = [], set()
+    for d in data[:12]:
+        try:
+            wt_id = int(d.get("work_type_id") or 0)
+        except (TypeError, ValueError):
+            wt_id = 0
+        wt = q("SELECT * FROM work_types WHERE id=? AND active=1", (wt_id,), one=True) if wt_id else None
+        if not wt:
+            continue
+        teeth = [t for t in normalize_teeth(", ".join(map(str, d.get("teeth") or []))).split(", ") if t in FDI_TEETH and t not in used]
+        used.update(teeth)
+        try:
+            qty = max(1, min(99, int(d.get("qty") or 1)))
+        except (TypeError, ValueError):
+            qty = 1
+        if wt["unit"] in PER_TOOTH and teeth:
+            qty = len(teeth)  # câte un element pe dinte marcat
+        unit, variant = unit_price(wt, "stl" if d.get("variant") == "stl" else "cad", doctor_id)
+        items.append(dict(wt=wt, teeth=teeth, qty=qty, variant=variant, price=round(unit * qty, 2)))
+    if not items:
+        return [], "Alege cel puțin un tip de lucrare."
+    if len({it["wt"]["currency"] for it in items}) > 1:
+        return [], "Lucrările dintr-un caz trebuie să fie în aceeași monedă (MDL sau EUR). Fă un caz separat pentru celelalte."
+    return items, None
+
+
+def items_summary(items):
+    if len(items) < 2:
+        return ""
+    return " + ".join(f"{it['wt']['name']}" + (f" ×{it['qty']}" if it["qty"] > 1 else "") for it in items)[:300]
+
+
+def case_items(case_id):
+    return q("""SELECT i.*, w.name AS work_name, w.unit, w.price_cad AS wt_cad FROM case_items i
+                LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos, i.id""", (case_id,))
+
+
 def next_case_code():
     year = date.today().year
     row = q("SELECT COUNT(*) n FROM cases WHERE code LIKE ?", (f"1L-{year}-%",), one=True)
@@ -683,29 +731,30 @@ def case_new():
         if not patient:
             flash("Codul pacientului este obligatoriu.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
-        wt_id = int(f.get("work_type_id") or 0) or None
-        qty = max(1, int(f.get("quantity") or 1))
-        wt = q("SELECT * FROM work_types WHERE id=?", (wt_id,), one=True) if wt_id else None
-        variant = "stl" if f.get("variant") == "stl" else "cad"
-        teeth_list = [t for t in normalize_teeth(f.get("teeth", "")).split(", ") if t in FDI_TEETH]
-        if wt and wt["unit"] == "element" and teeth_list:
-            qty = len(teeth_list)  # coroane/elemente: câte un element pe dinte marcat
-        price, currency = 0, "MDL"
-        if wt:
-            unit, variant = unit_price(wt, variant, doctor_id)
-            price, currency = unit * qty, wt["currency"]
+        items, err = parse_items(f.get("items", ""), doctor_id)
+        if err:
+            flash(err, "error")
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
         code = next_case_code()
         implant = ""
         if f.get("on_implant"):
-            implant = json.dumps({k: f.get("imp_" + k, "").strip()[:120]
-                                  for k in ("system", "connection", "retention", "step", "count")}, ensure_ascii=False)
-        teeth = normalize_teeth(f.get("teeth", ""))
+            info = {k: f.get("imp_" + k, "").strip()[:120] for k in ("connection", "retention", "step", "count")}
+            info["system"] = (f.get("imp_system_other", "") if f.get("imp_system") == "__other" else f.get("imp_system", "")).strip()[:120]
+            implant = json.dumps(info, ensure_ascii=False)
+        all_teeth = normalize_teeth(", ".join(t for it in items for t in it["teeth"]))
+        first = items[0]
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
-                        due_date, notes, price_total, variant, currency, stage, implant)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?)""",
-                     (code, doctor_id, patient, wt_id, teeth,
+                        due_date, notes, price_total, variant, currency, stage, implant, work_summary)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?)""",
+                     (code, doctor_id, patient, first["wt"]["id"], all_teeth,
                       (f.get("shade_custom", "") if f.get("shade") == "__other" else f.get("shade", "")).strip()[:40],
-                      qty, f.get("due_date") or None, f.get("notes", "").strip(), price, variant, currency, implant))
+                      sum(it["qty"] for it in items), f.get("due_date") or None, f.get("notes", "").strip(),
+                      round(sum(it["price"] for it in items), 2), first["variant"], first["wt"]["currency"], implant,
+                      items_summary(items)))
+        for pos, it in enumerate(items):
+            ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
+                  VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
+                                                it["variant"], it["price"], it["wt"]["currency"]))
         log_event(case_id, "Caz creat")
         saved = save_uploads(case_id, request.files.getlist("files"), f.get("kind", "scan"))
         if saved:
@@ -722,7 +771,7 @@ def case_new():
 
 @app.context_processor
 def inject_order_form():
-    return dict(VITA_SHADES=VITA_SHADES, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, IMPLANT_CONNECTIONS=IMPLANT_CONNECTIONS,
+    return dict(ITEM_COLORS=ITEM_COLORS, VITA_SHADES=VITA_SHADES, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, IMPLANT_CONNECTIONS=IMPLANT_CONNECTIONS,
                 IMPLANT_RETENTION=IMPLANT_RETENTION, CLINICAL_STEPS=CLINICAL_STEPS, teeth_set=teeth_set,
                 implant_info=lambda c: json.loads(c["implant"]) if c["implant"] else None)
 
@@ -745,9 +794,17 @@ def case_detail(case_id):
     images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
     dicoms = [f for f in files if is_dicom_file(f)]
     prices = client_prices(c["doctor_id"]) if g.user["role"] == "admin" else {}
+    items = case_items(case_id)
+    tooth_color = {}
+    for n, it in enumerate(items):
+        for t in teeth_set(it["teeth"]):
+            tooth_color[t] = ITEM_COLORS[n % len(ITEM_COLORS)]
+    if not items:
+        tooth_color = {t: ITEM_COLORS[0] for t in teeth_set(c["teeth"])}
     return render_template("case_detail.html", c=c, files=files, comments=comments, events=events,
                            techs=techs, stock=stock, models=models, images=images, dicoms=dicoms,
-                           work_types=work_types, prices=prices)
+                           work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
+                           ITEM_COLORS=ITEM_COLORS)
 
 
 def is_dicom_file(f):
@@ -941,18 +998,33 @@ def case_assign(case_id):
 @app.route("/cazuri/<int:case_id>/pret", methods=["POST"])
 @roles_required("admin")
 def case_price(case_id):
-    get_case_or_404(case_id)
+    c = get_case_or_404(case_id)
     f = request.form
-    wt_id = int(f.get("work_type_id") or 0) or None
-    qty = max(1, int(f.get("quantity") or 1))
-    try:
-        price = float(f.get("price_total", "0").replace(",", "."))
-    except ValueError:
-        abort(400)
-    variant = "stl" if f.get("variant") == "stl" else "cad"
     currency = f.get("currency") if f.get("currency") in CURRENCIES else "MDL"
-    ex("""UPDATE cases SET work_type_id=?, quantity=?, price_total=?, variant=?, currency=?,
-          updated_at=datetime('now') WHERE id=?""", (wt_id, qty, price, variant, currency, case_id))
+    items = case_items(case_id)
+    if items:
+        total = 0.0
+        for it in items:
+            try:
+                p = round(float(f.get(f"price_{it['id']}", it["price"]).replace(",", ".")), 2)
+                qty = max(1, int(f.get(f"qty_{it['id']}", it["quantity"])))
+            except (ValueError, AttributeError):
+                abort(400)
+            ex("UPDATE case_items SET price=?, quantity=?, currency=? WHERE id=?", (p, qty, currency, it["id"]))
+            total += p
+        price = round(total, 2)
+        ex("UPDATE cases SET price_total=?, currency=?, quantity=?, updated_at=datetime('now') WHERE id=?",
+           (price, currency, sum(max(1, int(f.get(f"qty_{it['id']}", it["quantity"]))) for it in items), case_id))
+    else:
+        wt_id = int(f.get("work_type_id") or 0) or None
+        qty = max(1, int(f.get("quantity") or 1))
+        try:
+            price = float(f.get("price_total", "0").replace(",", "."))
+        except ValueError:
+            abort(400)
+        variant = "stl" if f.get("variant") == "stl" else "cad"
+        ex("""UPDATE cases SET work_type_id=?, quantity=?, price_total=?, variant=?, currency=?,
+              updated_at=datetime('now') WHERE id=?""", (wt_id, qty, price, variant, currency, case_id))
     done = f.get("done_at", "")
     if done:  # data finalizării decide în raportul cărei luni intră cazul
         try:
@@ -988,7 +1060,8 @@ def case_material(case_id):
 # --------------------------------------------------------------------------
 # Producție: panou, etichete QR, scanare
 # --------------------------------------------------------------------------
-BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name, w.name AS work_name
+BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
+                      COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name
                FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
                LEFT JOIN work_types w ON w.id=c.work_type_id"""
 
@@ -1515,6 +1588,15 @@ def report_base_rows(doctor_id, period):
                    ORDER BY {DONE_DATE}, c.id""", (doctor_id, period["start"], period["end"]))
     rows = []
     for c in cases_:
+        its = case_items(c["id"])
+        if its:
+            for it in its:
+                qty = it["quantity"] or 1
+                rows.append(dict(case_id=c["id"], date=fmt_d(c["done"][:10]), code=c["code"], patient=c["patient_code"],
+                                 work=it["work_name"] or "Lucrare nespecificată",
+                                 variant=it["variant"].upper() if it["wt_cad"] is not None else "", teeth=it["teeth"] or "",
+                                 qty=qty, unit_price=round(it["price"] / qty, 2), currency=it["currency"], hidden=False))
+            continue
         qty = c["quantity"] or 1
         rows.append(dict(case_id=c["id"], date=fmt_d(c["done"][:10]), code=c["code"], patient=c["patient_code"],
                          work=c["work_name"] or "Lucrare nespecificată",
