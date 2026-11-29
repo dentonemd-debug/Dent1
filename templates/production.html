@@ -23,7 +23,7 @@
       {% set nx = next_stage(c) %}
       <article class="job {{ 'late' if late }}{{ ' near' if near }}{{ ' prio' if c.urgent }}">
         <a class="job-main" href="{{ url_for('case_detail', case_id=c.id) }}">
-          <div class="job-top"><b>{{ c.code }}</b>{% if c.urgent %}<span class="badge urgent-b">URGENT</span>{% endif %}{% if c.status == 'corecturi' %}<span class="badge st-corecturi">corecturi</span>{% endif %}</div>
+          <div class="job-top"><b>{{ c.code }}</b>{% if c.urgent %}<span class="badge urgent-b">⚡ URGENT</span>{% endif %}{% if c.status == 'corecturi' %}<span class="badge st-corecturi">corecturi</span>{% endif %}</div>
           <div>{{ c.work_name or 'Lucrare' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}</div>
           <div class="muted small">{{ c.patient_code }} · {{ c.clinic or c.doctor_name }}</div>
           <div class="job-foot small">

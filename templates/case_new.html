@@ -30,7 +30,7 @@
       </div>
       <div class="seg-radio prio" style="margin-top:4px">
         <label><input type="radio" name="urgent" value="0" {{ 'checked' if form.get('urgent') != '1' }}><span>Normal</span></label>
-        <label class="urg"><input type="radio" name="urgent" value="1" {{ 'checked' if form.get('urgent') == '1' }} data-urgent><span>● Urgent</span></label>
+        <label class="urg"><input type="radio" name="urgent" value="1" {{ 'checked' if form.get('urgent') == '1' }} data-urgent><span>⚡ Urgent</span></label>
       </div>
       <div data-urgent-box hidden style="margin-top:10px">
         <input name="urgent_note" value="{{ form.get('urgent_note','') }}" maxlength="200" placeholder="Motiv (opțional), ex. pacientul pleacă vineri">
