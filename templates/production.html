@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Producție{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Producție</h1><p class="muted" style="margin:0">Fiecare lucrare, în etapa în care se află. Scanează eticheta de pe lădiță ca s-o muți mai departe.</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn" href="{{ url_for('scanner') }}">Scanează</a>
+    <a class="btn" href="{{ url_for('labels_bulk') }}" target="_blank" title="Etichete pentru lucrările noi și primite">Etichete pentru lucrările noi</a>
+  </div>
+</div>
+<div class="tabs">
+  <a href="{{ url_for('production') }}" class="{{ 'on' if not mine }}">Toate</a>
+  {% if g.user.role == 'tech' %}<a href="{{ url_for('production', mine=1) }}" class="{{ 'on' if mine }}">Doar ale mele</a>{% endif %}
+</div>
+<div class="board">
+  {% for key, label, st in STAGES if key != 'livrat' %}
+  {% set items = cols[key] %}
+  <section class="col">
+    <header><span>{{ label }}</span><span class="n">{{ items|length }}</span></header>
+    {% for c in items %}
+      {% set late = c.due_date and c.due_date < today %}
+      {% set urgent = c.due_date and not late and c.due_date <= soon %}
+      {% set nx = next_stage(c) %}
+      <article class="job {{ 'late' if late }}{{ ' urgent' if urgent }}">
+        <a class="job-main" href="{{ url_for('case_detail', case_id=c.id) }}">
+          <div class="job-top"><b>{{ c.code }}</b>{% if c.status == 'corecturi' %}<span class="badge st-corecturi">corecturi</span>{% endif %}</div>
+          <div>{{ c.work_name or 'Lucrare' }}{% if c.quantity > 1 %} ×{{ c.quantity }}{% endif %}</div>
+          <div class="muted small">{{ c.patient_code }} · {{ c.clinic or c.doctor_name }}</div>
+          <div class="job-foot small">
+            <span class="{{ 'overdue' if late }}{{ ' soon' if urgent }}">{{ c.due_date|d if c.due_date else 'fără termen' }}</span>
+            <span class="muted">{{ c.tech_name or 'neatribuit' }}</span>
+          </div>
+        </a>
+        {% if nx and key != 'aprobare' %}
+        <form method="post" action="{{ url_for('case_stage', case_id=c.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="back" value="{{ request.full_path }}">
+          <button class="job-next" name="stage" value="{{ nx }}">→ {{ STAGE_LABEL[nx] }}</button>
+        </form>
+        {% elif key == 'aprobare' %}
+        <div class="job-wait">Așteaptă medicul</div>
+        {% endif %}
+      </article>
+    {% else %}
+      <div class="col-empty">—</div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

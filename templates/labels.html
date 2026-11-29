@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etichete · 1LAB</title>
+<style>
+  @page { size: {{ w }}mm {{ h }}mm; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, Arial, sans-serif; color: #000; background: #eef0f3; }
+  .bar { position: sticky; top: 0; background: #111418; color: #fff; padding: 12px 18px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .bar button { background: #fff; color: #111; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 700; cursor: pointer; }
+  .bar form { display: flex; gap: 6px; align-items: center; margin-left: auto; color: #9aa3af; }
+  .bar input { width: 52px; padding: 6px; border-radius: 6px; border: 0; font: inherit; }
+  .sheet { display: flex; flex-wrap: wrap; gap: 14px; padding: 18px; }
+  .label { width: {{ w }}mm; height: {{ h }}mm; background: #fff; display: flex; gap: 1.6mm; padding: 1.6mm; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .qr { width: {{ h - 5 }}mm; height: {{ h - 5 }}mm; flex: none; align-self: center; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; line-height: 1.12; }
+  .code { font-weight: 800; font-size: {{ (h * 0.088)|round(1) }}mm; letter-spacing: -.03em; white-space: nowrap; }
+  .l { font-size: {{ (h * 0.072)|round(1) }}mm; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .4mm; }
+  .due { font-weight: 700; font-size: {{ (h * 0.085)|round(1) }}mm; }
+  .brand { font-size: {{ (h * 0.065)|round(1) }}mm; font-weight: 700; color: #000; }
+  .brand i { font-style: normal; color: #ff5a1f; }
+  @media print {
+    body { background: #fff; }
+    .bar { display: none; }
+    .sheet { display: block; padding: 0; }
+    .label { box-shadow: none; page-break-after: always; break-after: page; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button onclick="window.print()">Tipărește {{ labels|length }} etichet{{ 'ă' if labels|length == 1 else 'e' }}</button>
+  <span>{{ w }} × {{ h }} mm · la tipărire alege imprimanta de etichete și „Margini: niciuna”.</span>
+  <form method="get">{% for k, v in request.args.items() if k not in ('w','h') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    Dimensiune <input name="w" value="{{ w }}"> × <input name="h" value="{{ h }}"> mm <button>Aplică</button></form>
+</div>
+<div class="sheet">
+  {% for it in labels %}{% set c = it.c %}
+  <div class="label">
+    <div class="qr">{{ it.qr|safe }}</div>
+    <div class="txt">
+      <div>
+        <div class="code">{{ c.code }}</div>
+        <div class="l">{{ c.patient_code }} · {{ c.clinic or c.doctor_name }}</div>
+        <div class="l">{{ c.work_name or 'Lucrare' }}{% if c.quantity > 1 %} ×{{ c.quantity }}{% endif %}{% if c.teeth %} · {{ c.teeth }}{% endif %}</div>
+        {% if c.shade %}<div class="l">Culoare {{ c.shade }}</div>{% endif %}
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end">
+        <span class="due">{{ c.due_date|d if c.due_date else '' }}</span>
+        <span class="brand">1LAB<i>·</i></span>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <p style="padding:20px">Nicio lucrare de etichetat.</p>
+  {% endfor %}
+</div>
+</body>
+</html>

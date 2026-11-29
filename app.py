@@ -8,6 +8,7 @@ Rulare locală:
 """
 import csv
 import io
+import json
 import os
 import secrets
 import sqlite3
@@ -22,7 +23,9 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+import notify
 import storage
+from qrsvg import qr_svg
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -61,6 +64,34 @@ STATUSES = [
 STATUS_LABEL = dict(STATUSES)
 VARIANTS = {"cad": "Design + producție (CAD)", "stl": "Doar producție, din STL-ul clientului"}
 BILLABLE = ("gata", "livrat")  # cazurile care intră în datoria clinicii
+
+# Etapele interne ale laboratorului (panoul de producție + scanarea QR).
+# Fiecare etapă corespunde unui status vizibil pentru doctor; etapele de producție apar la doctor ca „În producție”.
+STAGES = [
+    ("nou", "Nou", "nou"),
+    ("primit", "Primit", "primit"),
+    ("design", "Design (CAD)", "design"),
+    ("aprobare", "Aprobare medic", "aprobare"),
+    ("frezare", "Frezare / printare", "productie"),
+    ("sinterizare", "Sinterizare", "productie"),
+    ("finisare", "Ceramică / finisare", "productie"),
+    ("control", "Control calitate", "productie"),
+    ("gata", "Gata de livrare", "gata"),
+    ("livrat", "Livrat", "livrat"),
+]
+STAGE_LABEL = {k: l for k, l, _ in STAGES}
+STAGE_STATUS = {k: s for k, _, s in STAGES}
+STAGE_KEYS = [k for k, _, _ in STAGES]
+PROD_STAGES = ("frezare", "sinterizare", "finisare", "control")
+
+# Fișa de comandă
+VITA_SHADES = ["BL1", "BL2", "BL3", "BL4", "A1", "A2", "A3", "A3.5", "A4", "B1", "B2", "B3", "B4",
+               "C1", "C2", "C3", "C4", "D2", "D3", "D4"]
+IMPLANT_SYSTEMS = ["Straumann", "Nobel Biocare", "Osstem", "Megagen", "Dentium", "Neodent", "Alpha-Bio",
+                   "MIS", "BioHorizons", "Zimmer Biomet", "Implantium", "Bredent", "Dentsply Astra"]
+IMPLANT_CONNECTIONS = ["Multi-unit", "Ti-base", "Direct pe implant", "Abutment personalizat"]
+IMPLANT_RETENTION = ["Înșurubat", "Cimentat"]
+CLINICAL_STEPS = ["Prima comandă", "Probă (try-in)", "Provizoriu", "Final"]
 
 FILE_KINDS = [
     ("scan", "Scanare intraorală"),
@@ -124,11 +155,14 @@ def init_db():
 
 MIGRATIONS = {
     "users": [("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
-              ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''")],
+              ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
+              ("notify_email", "INTEGER NOT NULL DEFAULT 1"), ("notify_telegram", "INTEGER NOT NULL DEFAULT 1"),
+              ("tg_chat_id", "TEXT"), ("tg_token", "TEXT")],
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''")],
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
-              ("done_at", "TEXT")],  # când cazul a devenit „Gata” (intră în raportul lunii respective)
+              ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
+              ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''")],
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -148,6 +182,10 @@ def migrate():
     if db.execute("UPDATE work_types SET category='Clinici' WHERE category=''").rowcount:
         changed = True
     if pricelist.ensure(db):
+        changed = True
+    # Etapa internă pentru cazurile vechi, dedusă din status
+    if db.execute("""UPDATE cases SET stage = CASE status WHEN 'productie' THEN 'frezare' WHEN 'corecturi' THEN 'design'
+                     WHEN 'anulat' THEN 'nou' ELSE status END WHERE stage IS NULL""").rowcount:
         changed = True
     db.commit()
     return changed
@@ -222,7 +260,7 @@ def load_user():
             g.user = user
         else:
             session.clear()
-    if request.method == "POST":
+    if request.method == "POST" and request.endpoint != "telegram_webhook":
         token = request.form.get("csrf_token", "")
         if not token or token != session.get("csrf_token"):
             abort(400, "Sesiune expirată. Reîncarcă pagina și încearcă din nou.")
@@ -274,12 +312,119 @@ def get_case_or_404(case_id):
     return c
 
 
+# --------------------------------------------------------------------------
+# Etape de producție și notificări
+# --------------------------------------------------------------------------
+def public_url(path):
+    base = (os.environ.get("PUBLIC_URL") or request.url_root).rstrip("/")
+    return base + path
+
+
+def case_line(c):
+    work = c["work_name"] or "lucrare"
+    return f"Pacient {c['patient_code']} · {work}" + (f" ×{c['quantity']}" if c["quantity"] > 1 else "")
+
+
+def send_to_user(u, case_id, title, lines, link=None, link_label="Deschide în 1LAB"):
+    """Trimite pe canalele alese de utilizator și notează rezultatul în jurnal."""
+    sent = []
+    if u["notify_email"] and u["email"] and notify.email_ready():
+        sent.append(("email",) + notify.send_email(u["email"], title, title, lines, link, link_label))
+    if u["notify_telegram"] and u["tg_chat_id"] and notify.telegram_ready():
+        sent.append(("telegram",) + notify.send_telegram(u["tg_chat_id"], title, lines, link, link_label))
+    for channel, ok, info in sent:
+        ex("INSERT INTO notif_log (user_id, case_id, channel, title, ok, error) VALUES (?,?,?,?,?,?)",
+           (u["id"], case_id, channel, title[:200], 1 if ok else 0, "" if ok else info))
+    return sent
+
+
+DOCTOR_MESSAGES = {
+    "primit": ("Lucrarea {code} a fost primită", "Laboratorul a început lucrul. Te anunțăm când designul e gata."),
+    "aprobare": ("Designul pentru {code} așteaptă aprobarea ta", "Verifică modelul 3D și aprobă sau cere corecturi."),
+    "livrat": ("Lucrarea {code} a fost livrată", "Lucrarea a plecat spre clinică."),
+}
+
+
+def notify_doctor(c, event, extra=None):
+    d = q("SELECT * FROM users WHERE id=? AND active=1", (c["doctor_id"],), one=True)
+    if not d:
+        return
+    if event == "comentariu":
+        title, lines = f"Mesaj nou de la laborator · {c['code']}", [case_line(c), "", extra or ""]
+    else:
+        t, line = DOCTOR_MESSAGES[event]
+        title, lines = t.format(code=c["code"]), [case_line(c), line]
+    send_to_user(d, c["id"], title, lines, public_url(url_for("case_detail", case_id=c["id"])),
+                 "Vezi designul" if event == "aprobare" else "Deschide lucrarea")
+
+
+def notify_lab(c, title, lines):
+    """Administratorii + tehnicianul responsabil (fără cel care a făcut acțiunea)."""
+    me = g.user["id"] if g.get("user") else None
+    users = q("""SELECT * FROM users WHERE active=1 AND id != ? AND (role='admin' OR id=?)""", (me or 0, c["tech_id"] or 0))
+    link = public_url(url_for("case_detail", case_id=c["id"]))
+    for u in users:
+        send_to_user(u, c["id"], title, lines, link, "Deschide lucrarea")
+
+
+def move_case(c, new_status, new_stage, note=""):
+    """Schimbă statusul (vizibil doctorului) și etapa internă, cu istoric și notificări."""
+    old_status, old_stage = c["status"], c["stage"]
+    ex("UPDATE cases SET status=?, stage=?, updated_at=datetime('now') WHERE id=?", (new_status, new_stage, c["id"]))
+    if new_status in BILLABLE:
+        ex("UPDATE cases SET done_at=datetime('now') WHERE id=? AND done_at IS NULL", (c["id"],))
+    else:
+        ex("UPDATE cases SET done_at=NULL WHERE id=?", (c["id"],))  # cazul s-a întors în lucru
+    if new_stage != old_stage and is_lab():
+        log_event(c["id"], f"Etapă: {STAGE_LABEL.get(old_stage, '—')} → {STAGE_LABEL.get(new_stage, '—')}")
+    elif new_status != old_status:
+        log_event(c["id"], f"Status: {STATUS_LABEL[old_status]} → {STATUS_LABEL[new_status]}")
+    if note:
+        ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (c["id"], g.user["id"], note[:5000]))
+    if new_status == old_status:
+        return
+    if is_lab():
+        if new_status in DOCTOR_MESSAGES:
+            notify_doctor(c, new_status)
+        elif note:
+            notify_doctor(c, "comentariu", note)
+    else:  # acțiunea doctorului
+        what = {"productie": f"Designul pentru {c['code']} a fost aprobat",
+                "corecturi": f"Corecturi cerute la {c['code']}",
+                "anulat": f"Cazul {c['code']} a fost anulat de doctor"}.get(new_status)
+        if what:
+            notify_lab(c, what, [case_line(c), f"Doctor: {c['doctor_name']}"] + ([f"„{note}”"] if note else []))
+
+
+def stage_for_status(c, status):
+    if status in STAGE_STATUS:
+        return status
+    if status == "productie":
+        return c["stage"] if c["stage"] in PROD_STAGES else PROD_STAGES[0]
+    if status == "corecturi":
+        return "design"
+    return c["stage"]
+
+
+def next_stage(c):
+    """Etapa următoare la scanare. Lucrările din STL-ul clientului sar peste design și aprobare."""
+    cur = c["stage"] or c["status"]
+    if c["status"] == "corecturi":
+        return "aprobare"
+    if cur not in STAGE_KEYS or cur == "livrat":
+        return None
+    nxt = STAGE_KEYS[STAGE_KEYS.index(cur) + 1]
+    if c["variant"] == "stl" and nxt in ("design", "aprobare"):
+        nxt = PROD_STAGES[0]
+    return nxt
+
+
 @app.context_processor
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
                 FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, today=date.today().isoformat(),
-                CURRENCIES=CURRENCIES, VARIANTS=VARIANTS,
+                CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
 
 
@@ -425,7 +570,8 @@ def account():
             ex("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new), g.user["id"]))
             flash("Parola a fost schimbată.", "ok")
             return redirect(url_for("account"))
-    return render_template("account.html")
+    return render_template("account.html", email_ready=notify.email_ready(),
+                           telegram_ready=notify.telegram_ready(), bot=notify.bot_name())
 
 
 # --------------------------------------------------------------------------
@@ -476,6 +622,40 @@ def cases():
     return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts)
 
 
+FDI_TEETH = [str(q_ * 10 + n) for q_ in (1, 2, 3, 4) for n in range(1, 9)]
+
+
+def normalize_teeth(raw):
+    """„11, 21” / „13-23” → listă FDI sortată pe arcade. Textul neînțeles se păstrează așa cum e."""
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    order = [str(x) for x in (18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28,
+                              48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38)]
+    out = set()
+    for part in raw.replace(";", ",").replace(" ", ",").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, _, b = part.partition("-")
+            if a in order and b in order:
+                i, j = sorted((order.index(a), order.index(b)))
+                out.update(order[i:j + 1])
+                continue
+        if part in order:
+            out.add(part)
+        else:
+            return raw[:200]
+    return ", ".join(sorted(out, key=order.index))
+
+
+def teeth_set(s):
+    """Dinții FDI ai unui caz, sau un set gol dacă textul nu e o listă FDI (atunci se afișează doar textul)."""
+    ts = {t.strip() for t in (s or "").split(",") if t.strip()}
+    return ts if ts and ts <= set(FDI_TEETH) else set()
+
+
 def next_case_code():
     year = date.today().year
     row = q("SELECT COUNT(*) n FROM cases WHERE code LIKE ?", (f"1L-{year}-%",), one=True)
@@ -507,22 +687,44 @@ def case_new():
         qty = max(1, int(f.get("quantity") or 1))
         wt = q("SELECT * FROM work_types WHERE id=?", (wt_id,), one=True) if wt_id else None
         variant = "stl" if f.get("variant") == "stl" else "cad"
+        teeth_list = [t for t in normalize_teeth(f.get("teeth", "")).split(", ") if t in FDI_TEETH]
+        if wt and wt["unit"] == "element" and teeth_list:
+            qty = len(teeth_list)  # coroane/elemente: câte un element pe dinte marcat
         price, currency = 0, "MDL"
         if wt:
             unit, variant = unit_price(wt, variant, doctor_id)
             price, currency = unit * qty, wt["currency"]
         code = next_case_code()
+        implant = ""
+        if f.get("on_implant"):
+            implant = json.dumps({k: f.get("imp_" + k, "").strip()[:120]
+                                  for k in ("system", "connection", "retention", "step", "count")}, ensure_ascii=False)
+        teeth = normalize_teeth(f.get("teeth", ""))
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
-                        due_date, notes, price_total, variant, currency) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                     (code, doctor_id, patient, wt_id, f.get("teeth", "").strip(), f.get("shade", "").strip(),
-                      qty, f.get("due_date") or None, f.get("notes", "").strip(), price, variant, currency))
+                        due_date, notes, price_total, variant, currency, stage, implant)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?)""",
+                     (code, doctor_id, patient, wt_id, teeth,
+                      (f.get("shade_custom", "") if f.get("shade") == "__other" else f.get("shade", "")).strip()[:40],
+                      qty, f.get("due_date") or None, f.get("notes", "").strip(), price, variant, currency, implant))
         log_event(case_id, "Caz creat")
         saved = save_uploads(case_id, request.files.getlist("files"), f.get("kind", "scan"))
         if saved:
             log_event(case_id, f"Încărcate {saved} fișiere")
+        if g.user["role"] == "doctor":
+            c = get_case_or_404(case_id)
+            notify_lab(c, f"Lucrare nouă: {code}", [case_line(c), f"Doctor: {c['doctor_name']}"
+                       + (f" · {c['clinic']}" if c["clinic"] else ""),
+                       f"Termen: {fmt_d(c['due_date'])}" if c["due_date"] else "Fără termen"])
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
     return render_template("case_new.html", work_types=work_types, doctors=doctors, form={}, prices=prices)
+
+
+@app.context_processor
+def inject_order_form():
+    return dict(VITA_SHADES=VITA_SHADES, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, IMPLANT_CONNECTIONS=IMPLANT_CONNECTIONS,
+                IMPLANT_RETENTION=IMPLANT_RETENTION, CLINICAL_STEPS=CLINICAL_STEPS, teeth_set=teeth_set,
+                implant_info=lambda c: json.loads(c["implant"]) if c["implant"] else None)
 
 
 @app.route("/cazuri/<int:case_id>")
@@ -677,6 +879,11 @@ def case_comment(case_id):
     if body:
         ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (case_id, g.user["id"], body[:5000]))
         ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
+        c = get_case_or_404(case_id)
+        if is_lab():
+            notify_doctor(c, "comentariu", body[:600])
+        else:
+            notify_lab(c, f"Mesaj nou de la {c['doctor_name']} · {c['code']}", [case_line(c), "", body[:600]])
     return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
 
 
@@ -696,17 +903,23 @@ def case_status(case_id):
         abort(400)
     if not is_lab() and new not in DOCTOR_TRANSITIONS.get(c["status"], set()):
         abort(403)
-    ex("UPDATE cases SET status=?, updated_at=datetime('now') WHERE id=?", (new, case_id))
-    if new in BILLABLE:
-        ex("UPDATE cases SET done_at=datetime('now') WHERE id=? AND done_at IS NULL", (case_id,))
-    else:
-        ex("UPDATE cases SET done_at=NULL WHERE id=?", (case_id,))  # cazul s-a întors în lucru
-    note = request.form.get("note", "").strip()
-    log_event(case_id, f"Status: {STATUS_LABEL[c['status']]} → {STATUS_LABEL[new]}")
-    if note:
-        ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (case_id, g.user["id"], note[:5000]))
+    move_case(c, new, stage_for_status(c, new), request.form.get("note", "").strip())
     flash(f"Status schimbat: {STATUS_LABEL[new]}", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
+
+
+@app.route("/cazuri/<int:case_id>/etapa", methods=["POST"])
+@roles_required("tech", "admin")
+def case_stage(case_id):
+    c = get_case_or_404(case_id)
+    stage = request.form.get("stage", "")
+    if stage not in STAGE_STATUS:
+        abort(400)
+    if c["stage"] != stage:
+        move_case(c, STAGE_STATUS[stage], stage)
+        flash(f"{c['code']} → {STAGE_LABEL[stage]}", "ok")
+    back = request.form.get("back", "")
+    return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("case_detail", case_id=case_id))
 
 
 @app.route("/cazuri/<int:case_id>/atribuie", methods=["POST"])
@@ -719,7 +932,7 @@ def case_assign(case_id):
         abort(400)
     ex("UPDATE cases SET tech_id=?, updated_at=datetime('now') WHERE id=?", (tech_id, case_id))
     if c["status"] == "nou" and tech_id:
-        ex("UPDATE cases SET status='primit' WHERE id=?", (case_id,))
+        move_case(c, "primit", "primit")
     name = q("SELECT name FROM users WHERE id=?", (tech_id,), one=True)["name"] if tech_id else "nimeni"
     log_event(case_id, f"Atribuit: {name}")
     return redirect(url_for("case_detail", case_id=case_id))
@@ -770,6 +983,169 @@ def case_material(case_id):
         log_event(case_id, f"Material consumat: {item['name']} {qty:g} {item['unit']}")
         flash("Consumul a fost înregistrat.", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
+
+
+# --------------------------------------------------------------------------
+# Producție: panou, etichete QR, scanare
+# --------------------------------------------------------------------------
+BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name, w.name AS work_name
+               FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
+               LEFT JOIN work_types w ON w.id=c.work_type_id"""
+
+
+@app.route("/productie")
+@roles_required("tech", "admin")
+def production():
+    mine = request.args.get("mine", "")
+    sql = BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat')"
+    args = []
+    if mine:
+        sql += " AND c.tech_id=?"
+        args.append(g.user["id"])
+    rows = q(sql + " ORDER BY c.due_date IS NULL, c.due_date, c.id", args)
+    cols = {k: [] for k in STAGE_KEYS if k != "livrat"}
+    for r in rows:
+        cols.get(r["stage"] if r["stage"] in cols else "nou").append(r)
+    soon = (date.today().toordinal() + 1)
+    return render_template("production.html", cols=cols, mine=mine, next_stage=next_stage,
+                           soon=date.fromordinal(soon).isoformat())
+
+
+@app.route("/cazuri/<int:case_id>/eticheta")
+@roles_required("tech", "admin")
+def case_label(case_id):
+    return labels_page([get_case_or_404(case_id)])
+
+
+@app.route("/etichete")
+@roles_required("tech", "admin")
+def labels_bulk():
+    ids = [int(x) for x in request.args.get("ids", "").split(",") if x.strip().isdigit()][:100]
+    if not ids:
+        ids = [r["id"] for r in q("SELECT id FROM cases WHERE stage IN ('nou','primit') ORDER BY id")]
+    rows = [r for r in (q(BOARD_SQL + " WHERE c.id=?", (i,), one=True) for i in ids) if r]
+    return labels_page(rows)
+
+
+def labels_page(rows):
+    w = int(request.args.get("w") or os.environ.get("LABEL_W_MM", 50))
+    h = int(request.args.get("h") or os.environ.get("LABEL_H_MM", 30))
+    labels = [dict(c=r, qr=qr_svg(public_url(url_for("scan_case", code=r["code"])))) for r in rows]
+    return render_template("labels.html", labels=labels, w=w, h=h)
+
+
+def find_case_by_code(code):
+    row = q("SELECT id FROM cases WHERE code=?", (code.strip().upper(),), one=True)
+    if not row:
+        abort(404)
+    return get_case_or_404(row["id"])
+
+
+@app.route("/q/<code>", methods=["GET", "POST"])
+@login_required
+def scan_case(code):
+    c = find_case_by_code(code)
+    if not is_lab():
+        return redirect(url_for("case_detail", case_id=c["id"]))
+    moved = None
+    if request.method == "POST":
+        frm, to = request.form.get("from", ""), request.form.get("to", "")
+        if to not in STAGE_STATUS:
+            abort(400)
+        if (c["stage"] or "") != frm:
+            flash(f"Lucrarea a fost deja mutată în „{STAGE_LABEL.get(c['stage'], c['stage'])}”. Nu am schimbat nimic.", "error")
+        else:
+            move_case(c, STAGE_STATUS[to], to)
+            if not c["tech_id"] and g.user["role"] == "tech":
+                ex("UPDATE cases SET tech_id=? WHERE id=?", (g.user["id"], c["id"]))
+            moved = frm
+        c = find_case_by_code(code)
+    return render_template("scan.html", c=c, nxt=next_stage(c), moved=moved)
+
+
+@app.route("/scaneaza")
+@roles_required("tech", "admin")
+def scanner():
+    code = request.args.get("cod", "").strip()
+    if code:
+        if "/q/" in code:
+            code = code.rsplit("/q/", 1)[1]
+        return redirect(url_for("scan_case", code=code.strip().upper()))
+    return render_template("scanner.html")
+
+
+# --------------------------------------------------------------------------
+# Notificări: preferințe, conectare Telegram, webhook
+# --------------------------------------------------------------------------
+@app.route("/cont/notificari", methods=["POST"])
+@login_required
+def account_notifications():
+    action = request.form.get("action", "save")
+    if action == "tg_connect":
+        token = secrets.token_urlsafe(12)
+        ex("UPDATE users SET tg_token=? WHERE id=?", (token, g.user["id"]))
+        return redirect(f"https://t.me/{notify.bot_name()}?start={token}")
+    if action == "tg_disconnect":
+        ex("UPDATE users SET tg_chat_id=NULL, tg_token=NULL WHERE id=?", (g.user["id"],))
+        flash("Telegram a fost deconectat.", "ok")
+    else:
+        ex("UPDATE users SET notify_email=?, notify_telegram=? WHERE id=?",
+           (1 if request.form.get("notify_email") else 0, 1 if request.form.get("notify_telegram") else 0, g.user["id"]))
+        flash("Preferințele de notificare au fost salvate.", "ok")
+    return redirect(url_for("account") + "#notificari")
+
+
+@app.route("/telegram/<secret>", methods=["POST"])
+def telegram_webhook(secret):
+    expected = os.environ.get("TELEGRAM_SECRET", "")
+    if not expected or not secrets.compare_digest(secret, expected):
+        abort(404)
+    msg = (request.get_json(silent=True) or {}).get("message") or {}
+    chat, text = msg.get("chat", {}).get("id"), (msg.get("text") or "").strip()
+    if not chat:
+        return {"ok": True}
+    if text.startswith("/start"):
+        token = text[6:].strip()
+        u = q("SELECT * FROM users WHERE tg_token=? AND active=1", (token,), one=True) if token else None
+        if u:
+            ex("UPDATE users SET tg_chat_id=?, tg_token=NULL, notify_telegram=1 WHERE id=?", (str(chat), u["id"]))
+            notify.send_telegram(chat, "Gata, ești conectat la 1LAB ✓",
+                                 [f"Salut, {u['name']}! De acum primești aici notificările despre lucrările tale."])
+        else:
+            notify.send_telegram(chat, "1LAB · notificări",
+                                 ["Ca să primești notificări, intră în platformă → „Contul meu” → „Conectează Telegram”."])
+    return {"ok": True}
+
+
+@app.route("/admin/notificari", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_notifications():
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "webhook":
+            sec = os.environ.get("TELEGRAM_SECRET", "")
+            if not sec:
+                flash("Lipsește variabila TELEGRAM_SECRET.", "error")
+            else:
+                ok, info = notify.telegram_set_webhook(public_url(url_for("telegram_webhook", secret=sec)))
+                flash("Botul Telegram este activ." if ok else f"Telegram a refuzat: {info}", "ok" if ok else "error")
+        elif action == "test":
+            sent = send_to_user(g.user, None, "Test 1LAB · notificările funcționează",
+                                ["Acesta este un mesaj de test din platforma 1LAB."], public_url(url_for("index")))
+            if not sent:
+                flash("Nu s-a trimis nimic: verifică setările de mai jos și canalele din „Contul meu”.", "error")
+            else:
+                flash(" · ".join(f"{ch}: {'trimis' if ok else 'eroare — ' + info}" for ch, ok, info in sent),
+                      "ok" if all(ok for _, ok, _ in sent) else "error")
+        return redirect(url_for("admin_notifications"))
+    log = q("""SELECT n.*, u.name AS user_name, c.code FROM notif_log n LEFT JOIN users u ON u.id=n.user_id
+               LEFT JOIN cases c ON c.id=n.case_id ORDER BY n.id DESC LIMIT 60""")
+    counts = q("""SELECT SUM(tg_chat_id IS NOT NULL) tg, SUM(notify_email) em, COUNT(*) n
+                  FROM users WHERE active=1 AND role='doctor'""", one=True)
+    return render_template("admin/notifications.html", log=log, counts=counts,
+                           email_ready=notify.email_ready(), telegram_ready=notify.telegram_ready(),
+                           has_secret=bool(os.environ.get("TELEGRAM_SECRET")), bot=notify.bot_name(),
+                           public=os.environ.get("PUBLIC_URL", ""))
 
 
 # --------------------------------------------------------------------------

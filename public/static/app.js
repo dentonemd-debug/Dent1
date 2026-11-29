@@ -73,3 +73,41 @@ document.querySelectorAll('[data-tab]').forEach(btn => {
     window.dispatchEvent(new Event('resize'));
   });
 });
+
+// Fișa de comandă: schema dinților, culoare, implanturi, cantitate automată
+const order = document.querySelector('[data-order]');
+if (order) {
+  const hidden = order.querySelector('[data-teeth]'), txt = order.querySelector('[data-teeth-txt]');
+  const qty = order.querySelector('[data-qty-new]'), hint = order.querySelector('[data-qty-hint]');
+  const wt = order.querySelector('[data-wt]');
+  const btns = [...order.querySelectorAll('[data-odo] button')];
+  const ORDER = btns.map(b => b.dataset.t);
+  const sel = new Set((hidden.value || '').split(',').map(s => s.trim()).filter(Boolean));
+  const sync = () => {
+    const list = ORDER.filter(t => sel.has(t));
+    hidden.value = list.join(', ');
+    btns.forEach(b => b.classList.toggle('on', sel.has(b.dataset.t)));
+    txt.textContent = list.length ? `${list.length} ${list.length === 1 ? 'dinte' : 'dinți'}: ${list.join(', ')}` : '';
+    const unit = wt.selectedOptions[0] && wt.selectedOptions[0].dataset.unit;
+    const auto = unit === 'element' && list.length > 0;
+    if (auto) qty.value = list.length;
+    qty.readOnly = auto; hint.hidden = !auto;
+  };
+  btns.forEach(b => b.addEventListener('click', () => { sel.has(b.dataset.t) ? sel.delete(b.dataset.t) : sel.add(b.dataset.t); sync(); }));
+  order.querySelectorAll('[data-arch]').forEach(a => a.addEventListener('click', () => {
+    const up = ORDER.filter(t => t[0] === '1' || t[0] === '2'), down = ORDER.filter(t => t[0] === '3' || t[0] === '4');
+    if (a.dataset.arch === 'none') sel.clear();
+    else (a.dataset.arch === 'up' ? up : down).forEach(t => sel.add(t));
+    sync();
+  }));
+  wt.addEventListener('change', sync);
+  sync();
+
+  const other = order.querySelector('[data-shade-custom]');
+  const shadeSync = () => { other.hidden = !order.querySelector('[data-shade-other]').checked; };
+  order.querySelectorAll('[name=shade]').forEach(r => r.addEventListener('change', shadeSync)); shadeSync();
+
+  const impT = order.querySelector('[data-implant-toggle]'), imp = order.querySelector('[data-implant]');
+  const impSync = () => { imp.hidden = !impT.checked; };
+  impT.addEventListener('change', impSync); impSync();
+}

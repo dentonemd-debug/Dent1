@@ -165,3 +165,71 @@ summary{list-style:none}summary::-webkit-details-marker{display:none}
 .dview[data-view="3d"] canvas{cursor:grab}
 .dview .lbl{position:absolute;left:8px;top:6px;color:#9ae6da;font-size:12px;pointer-events:none;text-shadow:0 1px 2px #000}
 @media (max-width:1000px){.dgrid{grid-template-columns:1fr}}
+
+/* Fișa de comandă */
+.step h2{display:flex;align-items:center;gap:9px}
+.step .num{width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;display:inline-grid;place-items:center;font-size:12px;flex:none}
+.sticky{position:sticky;top:20px}
+.check{display:flex;gap:9px;align-items:center;font-weight:500;font-size:14px;margin:6px 0}
+.check input{width:auto}
+.seg-radio{display:flex;gap:8px;flex-wrap:wrap}
+.seg-radio label,.chips label{margin:0;font-weight:500;cursor:pointer}
+.seg-radio input,.chips input{position:absolute;opacity:0;pointer-events:none}
+.seg-radio span{display:block;padding:9px 13px;border:1px solid #d0d5dd;border-radius:8px;font-size:13.5px}
+.seg-radio input:checked+span,.chips input:checked+span{border-color:var(--ink);background:var(--ink);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{display:inline-block;min-width:44px;text-align:center;padding:7px 10px;border:1px solid #d0d5dd;border-radius:8px;font-size:13px}
+.odo{display:inline-flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fafbfc;max-width:100%;overflow-x:auto}
+.odo-row{display:flex;gap:4px;align-items:center}
+.odo-row i{width:1px;align-self:stretch;background:#cbd2dc;margin:0 6px}
+.odo button{width:34px;height:38px;border-radius:9px 9px 13px 13px;border:1px solid #d0d5dd;background:#fff;font:inherit;font-size:12px;font-weight:600;color:#475467;cursor:pointer;padding:0}
+.odo-row:last-child button{border-radius:13px 13px 9px 9px}
+.odo button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.odo button.ro{cursor:default}
+.odo-tools{margin-top:6px;font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.odo.sm button{width:24px;height:26px;font-size:10px;border-radius:6px 6px 9px 9px}
+.odo.sm .odo-row:last-child button{border-radius:9px 9px 6px 6px}
+.tg{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+
+/* Panoul de producție */
+.board{display:flex;gap:12px;overflow-x:auto;padding-bottom:12px;align-items:flex-start}
+.col{flex:0 0 236px;background:#eceef2;border-radius:12px;padding:8px}
+.col header{display:flex;justify-content:space-between;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#475467;padding:4px 6px 8px}
+.col header .n{background:#fff;border-radius:99px;padding:0 8px;color:var(--ink)}
+.col-empty{color:#98a2b3;text-align:center;padding:10px}
+.job{background:#fff;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden;border-left:3px solid transparent}
+.job.urgent{border-left-color:#f79009}
+.job.late{border-left-color:var(--danger)}
+.job-main{display:block;padding:10px 11px;color:inherit;font-size:13.5px;line-height:1.4}
+.job-main:hover{text-decoration:none;background:#fafbfc}
+.job-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.job-foot{display:flex;justify-content:space-between;margin-top:6px}
+.soon{color:#b54708;font-weight:600}
+.job-next{width:100%;border:0;border-top:1px solid var(--line);background:#fafbfc;padding:7px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
+.job-next:hover{background:var(--ink);color:#fff}
+.job-wait{border-top:1px solid var(--line);padding:7px 11px;font-size:12.5px;color:var(--warn);background:var(--warn-soft)}
+
+/* Scanare (telefon) */
+.scan-body{background:var(--bg)}
+.scan{max-width:520px;margin:0 auto;padding:16px 16px 40px}
+.scan-top{display:flex;justify-content:space-between;margin-bottom:12px}
+.scan-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}
+.scan-code{font-size:26px;font-weight:750;letter-spacing:-.02em}
+.scan-work{font-size:17px;font-weight:600;margin:2px 0 4px}
+.steps{list-style:none;padding:0;margin:16px 0;display:flex;flex-wrap:wrap;gap:6px}
+.steps li{font-size:12px;padding:4px 9px;border-radius:99px;background:#eceef2;color:#98a2b3}
+.steps li.done{background:#e7f6ee;color:var(--ok)}
+.steps li.now{background:var(--ink);color:#fff;font-weight:700}
+.scan-go{width:100%;padding:20px;border:0;border-radius:14px;background:var(--ink);color:#fff;font:inherit;font-size:19px;font-weight:700;cursor:pointer}
+.scan-go:active{transform:scale(.99)}
+.scan-ok{padding:18px;border-radius:14px;background:var(--ok-soft);color:var(--ok);font-size:18px;text-align:center}
+.scan-wait{padding:16px;border-radius:14px;background:var(--warn-soft);color:var(--warn)}
+.scan-undo{text-align:center;margin-top:10px}
+.scan-more{margin-top:16px}
+.scan-more summary{cursor:pointer;color:var(--muted);font-size:14px}
+.scan-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.cam{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:1}
+.cam video{width:100%;height:100%;object-fit:cover}
+.cam-frame{position:absolute;inset:18%;border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.cam[hidden]{display:none}
+@media (max-width:1000px){.sticky{position:static}}

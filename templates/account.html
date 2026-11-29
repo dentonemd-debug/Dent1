@@ -2,13 +2,44 @@
 {% block title %}Contul meu{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Contul meu</h1><p class="muted" style="margin:0">{{ g.user.email }} · {{ ROLES[g.user.role] }}</p></div></div>
-<div class="card" style="max-width:440px">
-  <h2>Schimbă parola</h2>
-  <form method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="field"><label>Parola actuală</label><input type="password" name="old" required></div>
-    <div class="field"><label>Parola nouă (minim 8 caractere)</label><input type="password" name="new" minlength="8" required></div>
-    <button class="btn primary">Salvează</button>
-  </form>
+<div class="grid g2" style="max-width:920px;align-items:start">
+  <div class="card" id="notificari">
+    <h2>Notificări</h2>
+    <p class="muted small" style="margin-top:-6px">
+      {% if g.user.role == 'doctor' %}Te anunțăm când lucrarea e primită, când designul așteaptă aprobarea ta, când lucrarea e livrată și când laboratorul îți scrie.
+      {% else %}Primești lucrările noi, aprobările și mesajele de la medici pentru lucrările tale.{% endif %}</p>
+    <form method="post" action="{{ url_for('account_notifications') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="check"><input type="checkbox" name="notify_email" {{ 'checked' if g.user.notify_email }}> Pe email <span class="muted">({{ g.user.email }})</span></label>
+      <label class="check"><input type="checkbox" name="notify_telegram" {{ 'checked' if g.user.notify_telegram }} {{ 'disabled' if not g.user.tg_chat_id }}> Pe Telegram</label>
+      <button class="btn sm" style="margin-top:6px">Salvează</button>
+    </form>
+    <div class="tg">
+      {% if not telegram_ready %}
+        <p class="muted small" style="margin:0">Notificările pe Telegram nu sunt încă activate de laborator.</p>
+      {% elif g.user.tg_chat_id %}
+        <p style="margin:0 0 8px"><span class="badge st-gata">Telegram conectat</span></p>
+        <form method="post" action="{{ url_for('account_notifications') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn sm" name="action" value="tg_disconnect">Deconectează</button></form>
+      {% else %}
+        <p class="small" style="margin:0 0 8px">Primește notificările instant pe telefon: apasă butonul, iar în Telegram apasă <b>Start</b>.</p>
+        <form method="post" action="{{ url_for('account_notifications') }}" target="_blank">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn primary sm" name="action" value="tg_connect">Conectează Telegram</button></form>
+        <p class="muted small" style="margin:8px 0 0">După ce apeși Start, reîncarcă această pagină.</p>
+      {% endif %}
+    </div>
+    {% if not email_ready %}<p class="muted small" style="margin:10px 0 0">Trimiterea pe email nu e încă activată de laborator.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Schimbă parola</h2>
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field"><label>Parola actuală</label><input type="password" name="old" required></div>
+      <div class="field"><label>Parola nouă (minim 8 caractere)</label><input type="password" name="new" minlength="8" required></div>
+      <button class="btn primary">Salvează</button>
+    </form>
+  </div>
 </div>
 {% endblock %}

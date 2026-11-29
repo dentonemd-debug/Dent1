@@ -1,12 +1,13 @@
 {% extends 'base.html' %}
-{% block title %}Caz nou{% endblock %}
+{% block title %}Lucrare nouă{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Caz nou</h1><p class="muted" style="margin:0">Completează fișa și atașează fișierele. Laboratorul primește cazul imediat.</p></div></div>
-<form method="post" enctype="multipart/form-data" class="case-grid">
+<div class="head"><div><h1>Lucrare nouă</h1><p class="muted" style="margin:0">Completează pașii de mai jos. Laboratorul primește lucrarea imediat.</p></div></div>
+<form method="post" enctype="multipart/form-data" class="case-grid" data-order>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="stack">
-    <div class="card">
-      <h2>Fișa lucrării</h2>
+
+    <div class="card step">
+      <h2><span class="num">1</span> Pacient</h2>
       {% if doctors %}
       <div class="field"><label>Doctor *</label>
         <select name="doctor_id" required><option value="">— alege —</option>
@@ -15,30 +16,72 @@
       {% endif %}
       <div class="row">
         <div class="field"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
-          <div class="muted small">Nu introduce numele complet al pacientului.</div></div>
-        <div class="field"><label>Termen dorit</label><input type="date" name="due_date" value="{{ form.get('due_date','') }}"></div>
+          <div class="muted small">Fără numele complet al pacientului.</div></div>
+        <div class="field"><label>Termen dorit</label><input type="date" name="due_date" min="{{ today }}" value="{{ form.get('due_date','') }}"></div>
       </div>
-      <div class="row">
-        <div class="field" style="flex:2"><label>Tip lucrare</label>
-          <select name="work_type_id" data-wt><option value="">— alege —</option>
-            {% for cat, items in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
-            {% for w in items %}{% set e = prices.get(w.id) or {'price': w.price, 'price_cad': w.price_cad} %}<option value="{{ w.id }}" data-cad="{{ 1 if w.price_cad is not none else 0 }}" {{ 'selected' if form.get('work_type_id')|string == w.id|string }}>{{ w.name }} — {% if e.price_cad is not none %}STL {{ e.price|money(w.currency) }} / CAD {{ e.price_cad|money(w.currency) }}{% else %}{{ e.price|money(w.currency) }}{% endif %}</option>{% endfor %}
-            </optgroup>{% endfor %}
-          </select></div>
-        <div class="field"><label>Cantitate</label><input type="number" name="quantity" min="1" value="{{ form.get('quantity', 1) }}"></div>
+    </div>
+
+    <div class="card step">
+      <h2><span class="num">2</span> Lucrarea</h2>
+      <div class="field"><label>Tip lucrare *</label>
+        <select name="work_type_id" data-wt required><option value="">— alege —</option>
+          {% for cat, items in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
+          {% for w in items %}{% set e = prices.get(w.id) or {'price': w.price, 'price_cad': w.price_cad} %}<option value="{{ w.id }}" data-cad="{{ 1 if w.price_cad is not none else 0 }}" data-unit="{{ w.unit }}" {{ 'selected' if form.get('work_type_id')|string == w.id|string }}>{{ w.name }} — {% if e.price_cad is not none %}STL {{ e.price|money(w.currency) }} / CAD {{ e.price_cad|money(w.currency) }}{% else %}{{ e.price|money(w.currency) }}{% endif %}</option>{% endfor %}
+          </optgroup>{% endfor %}
+        </select></div>
+      <div class="field" data-variant hidden><label>Cine face designul?</label>
+        <div class="seg-radio">
+          <label><input type="radio" name="variant" value="cad" {{ 'checked' if form.get('variant','cad') != 'stl' }}><span>Laboratorul (design + producție)</span></label>
+          <label><input type="radio" name="variant" value="stl" {{ 'checked' if form.get('variant') == 'stl' }}><span>Eu trimit STL-ul (doar producție)</span></label>
+        </div>
       </div>
-      <div class="field" data-variant hidden><label>Variantă</label>
-        <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="radio" name="variant" value="cad" style="width:auto" {{ 'checked' if form.get('variant','cad') != 'stl' }}> {{ VARIANTS.cad }}</label>
-        <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="radio" name="variant" value="stl" style="width:auto" {{ 'checked' if form.get('variant') == 'stl' }}> {{ VARIANTS.stl }}</label>
+      <div class="field"><label>Dinți <span class="muted" style="font-weight:400">· atinge dinții pe schemă</span></label>
+        <input type="hidden" name="teeth" value="{{ form.get('teeth','') }}" data-teeth>
+        <div class="odo" data-odo>
+          <div class="odo-row">{% for t in [18,17,16,15,14,13,12,11] %}<button type="button" data-t="{{ t }}">{{ t }}</button>{% endfor %}<i></i>{% for t in [21,22,23,24,25,26,27,28] %}<button type="button" data-t="{{ t }}">{{ t }}</button>{% endfor %}</div>
+          <div class="odo-row">{% for t in [48,47,46,45,44,43,42,41] %}<button type="button" data-t="{{ t }}">{{ t }}</button>{% endfor %}<i></i>{% for t in [31,32,33,34,35,36,37,38] %}<button type="button" data-t="{{ t }}">{{ t }}</button>{% endfor %}</div>
+        </div>
+        <div class="odo-tools"><button type="button" class="btn link" data-arch="up">Toată arcada sus</button> · <button type="button" class="btn link" data-arch="down">Toată arcada jos</button> · <button type="button" class="btn link" data-arch="none">Șterge</button>
+          <span class="muted small" data-teeth-txt></span></div>
       </div>
-      <div class="row">
-        <div class="field"><label>Dinți</label><input name="teeth" value="{{ form.get('teeth','') }}" placeholder="ex. 11, 21 sau 13-23"></div>
-        <div class="field"><label>Culoare</label><input name="shade" value="{{ form.get('shade','') }}" placeholder="ex. A2, BL2"></div>
+      <div class="field" style="max-width:180px"><label>Cantitate</label><input type="number" name="quantity" min="1" value="{{ form.get('quantity', 1) }}" data-qty-new>
+        <div class="muted small" data-qty-hint hidden>Calculată după dinții marcați</div></div>
+    </div>
+
+    <div class="card step">
+      <h2><span class="num">3</span> Culoare</h2>
+      <div class="chips">
+        {% for s in VITA_SHADES %}<label><input type="radio" name="shade" value="{{ s }}" {{ 'checked' if form.get('shade') == s }}><span>{{ s }}</span></label>{% endfor %}
+        <label><input type="radio" name="shade" value="__other" {{ 'checked' if form.get('shade') == '__other' }} data-shade-other><span>Altă</span></label>
+        <label><input type="radio" name="shade" value="" {{ 'checked' if not form.get('shade') }}><span class="muted">Nu e cazul</span></label>
       </div>
-      <div class="field"><label>Observații pentru laborator</label><textarea name="notes" placeholder="Implant, material, preferințe de formă, termen urgent…">{{ form.get('notes','') }}</textarea></div>
+      <input name="shade_custom" value="{{ form.get('shade_custom','') }}" placeholder="ex. A2 cervical / A1 incizal, 3D-Master 2M2" data-shade-custom hidden style="margin-top:10px">
+    </div>
+
+    <div class="card step">
+      <h2><span class="num">4</span> Implanturi <span class="muted" style="font-weight:400">· dacă e cazul</span></h2>
+      <label class="check"><input type="checkbox" name="on_implant" value="1" data-implant-toggle {{ 'checked' if form.get('on_implant') }}> Lucrare pe implanturi (inclusiv All-on-4 / All-on-6)</label>
+      <div data-implant hidden style="margin-top:12px">
+        <div class="row">
+          <div class="field"><label>Sistem de implant</label><input name="imp_system" list="imp-systems" value="{{ form.get('imp_system','') }}" placeholder="ex. Straumann BLT RC">
+            <datalist id="imp-systems">{% for s in IMPLANT_SYSTEMS %}<option value="{{ s }}">{% endfor %}</datalist></div>
+          <div class="field" style="flex:0 0 130px"><label>Nr. implanturi</label><input name="imp_count" type="number" min="1" max="12" value="{{ form.get('imp_count','') }}"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>Conexiune</label><select name="imp_connection"><option value="">—</option>{% for s in IMPLANT_CONNECTIONS %}<option {{ 'selected' if form.get('imp_connection') == s }}>{{ s }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Fixare</label><select name="imp_retention"><option value="">—</option>{% for s in IMPLANT_RETENTION %}<option {{ 'selected' if form.get('imp_retention') == s }}>{{ s }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Etapa</label><select name="imp_step"><option value="">—</option>{% for s in CLINICAL_STEPS %}<option {{ 'selected' if form.get('imp_step') == s }}>{{ s }}</option>{% endfor %}</select></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card step">
+      <h2><span class="num">5</span> Observații</h2>
+      <textarea name="notes" placeholder="Formă, preferințe estetice, ce să urmărim, urgență…">{{ form.get('notes','') }}</textarea>
     </div>
   </div>
-  <div class="stack">
+
+  <div class="stack sticky">
     <div class="card">
       <h2>Fișiere</h2>
       <div class="field"><label>Tip fișiere</label>
@@ -49,9 +92,9 @@
         <div class="small">STL, PLY, OBJ, poze, CBCT (.zip), PDF</div>
         <div class="files"></div>
       </label>
-      <p class="muted small">Poți adăuga și alte fișiere după ce creezi cazul (de ex. pozele separat de scanări).</p>
+      <p class="muted small" style="margin-bottom:0">Poți adăuga și alte fișiere după ce trimiți lucrarea.</p>
     </div>
-    <button class="btn primary" style="width:100%;padding:12px">Trimite cazul în laborator</button>
+    <button class="btn primary" style="width:100%;padding:13px">Trimite lucrarea în laborator</button>
   </div>
 </form>
 {% endblock %}

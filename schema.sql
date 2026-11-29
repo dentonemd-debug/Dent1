@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS cases (
   variant TEXT NOT NULL DEFAULT 'cad',
   currency TEXT NOT NULL DEFAULT 'MDL',
   done_at TEXT,
+  stage TEXT,                       -- etapa internă de producție (vezi STAGES în app.py)
+  implant TEXT NOT NULL DEFAULT '', -- JSON: sistem, conexiune, retenție, etapă clinică (lucrări pe implanturi)
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -193,3 +195,16 @@ CREATE TABLE IF NOT EXISTS clinics (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_clinics_status ON clinics(status);
+
+-- Jurnalul notificărilor trimise (email / Telegram)
+CREATE TABLE IF NOT EXISTS notif_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  case_id INTEGER REFERENCES cases(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  title TEXT NOT NULL,
+  ok INTEGER NOT NULL,
+  error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_cases_stage ON cases(stage);

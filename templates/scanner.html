@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scanează · 1LAB</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="scan-body">
+<div class="scan">
+  <div class="scan-top"><a href="{{ url_for('production') }}" class="muted small">← Producție</a><span></span></div>
+  <h1 style="margin-bottom:4px">Scanează eticheta</h1>
+  <p class="muted" style="margin-top:0">Îndreaptă camera spre codul QR de pe lădiță.</p>
+  <div class="cam" hidden><video playsinline muted></video><div class="cam-frame"></div></div>
+  <p class="muted small" data-nocam hidden>Pe acest telefon, deschide camera obișnuită și îndreapt-o spre codul QR: se deschide direct lucrarea. Sau scrie codul mai jos.</p>
+  <form method="get" class="row" style="margin-top:14px">
+    <input name="cod" placeholder="Cod lucrare, ex. 1L-2026-0012" autocapitalize="characters" style="flex:1">
+    <button class="btn primary shrink">Deschide</button>
+  </form>
+</div>
+<script>
+(async () => {
+  const nocam = document.querySelector('[data-nocam]');
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices) { nocam.hidden = false; return; }
+  try {
+    const det = new BarcodeDetector({ formats: ['qr_code'] });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const box = document.querySelector('.cam'), v = box.querySelector('video');
+    v.srcObject = stream; await v.play(); box.hidden = false;
+    const tick = async () => {
+      const codes = await det.detect(v).catch(() => []);
+      if (codes.length) {
+        const val = codes[0].rawValue; stream.getTracks().forEach(t => t.stop());
+        location.href = val.includes('/q/') ? val : '?cod=' + encodeURIComponent(val);
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) { nocam.hidden = false; }
+})();
+</script>
+</body>
+</html>

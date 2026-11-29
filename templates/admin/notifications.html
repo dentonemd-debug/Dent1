@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% block title %}Notificări{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Notificări</h1><p class="muted" style="margin:0">Ce primesc medicii și laboratorul, pe email și Telegram.</p></div>
+  <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" name="action" value="test">Trimite-mi un mesaj de test</button></form></div>
+
+<div class="grid g3">
+  <div class="card">
+    <h2>Email {% if email_ready %}<span class="badge st-gata">activ</span>{% else %}<span class="badge st-anulat">neconfigurat</span>{% endif %}</h2>
+    {% if email_ready %}<p class="small muted" style="margin:0">Mesajele pleacă prin Resend. {{ counts.em or 0 }} din {{ counts.n or 0 }} medici au emailul pornit.</p>
+    {% else %}<p class="small" style="margin:0">Necesită variabilele <code>RESEND_API_KEY</code> și <code>MAIL_FROM</code> în Vercel (cont gratuit pe resend.com, cu domeniul verificat).</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Telegram {% if telegram_ready %}<span class="badge st-gata">activ</span>{% else %}<span class="badge st-anulat">neconfigurat</span>{% endif %}</h2>
+    {% if telegram_ready %}
+      <p class="small muted" style="margin:0 0 10px">Bot: <a href="https://t.me/{{ bot }}" target="_blank">@{{ bot }}</a> · {{ counts.tg or 0 }} medici conectați.</p>
+      {% if has_secret %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm" name="action" value="webhook">Activează / reîmprospătează botul</button></form>
+      {% else %}<p class="small" style="margin:0">Lipsește <code>TELEGRAM_SECRET</code>.</p>{% endif %}
+    {% else %}<p class="small" style="margin:0">Necesită <code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_BOT_NAME</code> și <code>TELEGRAM_SECRET</code> (botul se creează gratuit la @BotFather).</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Ce se trimite</h2>
+    <p class="small" style="margin:0"><b>Medicului:</b> lucrare primită · design de aprobat · lucrare livrată · mesaj de la laborator.<br>
+      <b>Laboratorului:</b> lucrare nouă · design aprobat / corecturi · mesaj de la medic.<br>
+      <span class="muted">Etapele interne (frezare, sinterizare…) nu se trimit medicilor.</span></p>
+    {% if not public %}<p class="small muted" style="margin:8px 0 0">Recomandat: <code>PUBLIC_URL</code> = adresa finală a platformei, pentru linkurile din mesaje.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card table-card" style="margin-top:16px">
+  <table>
+    <tr><th>Când</th><th>Cui</th><th>Canal</th><th>Mesaj</th><th>Caz</th><th>Rezultat</th></tr>
+    {% for n in log %}
+    <tr><td class="nowrap small">{{ n.created_at|dt }}</td><td>{{ n.user_name or '—' }}</td><td>{{ 'Email' if n.channel == 'email' else 'Telegram' }}</td>
+      <td>{{ n.title }}</td><td>{{ n.code or '' }}</td>
+      <td>{% if n.ok %}<span class="badge st-gata">trimis</span>{% else %}<span class="badge st-corecturi" title="{{ n.error }}">eroare</span> <span class="muted small">{{ n.error[:60] }}</span>{% endif %}</td></tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">Nicio notificare trimisă încă.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
