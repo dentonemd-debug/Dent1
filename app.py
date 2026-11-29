@@ -1006,7 +1006,7 @@ def case_price(case_id):
         total = 0.0
         for it in items:
             try:
-                p = round(float(f.get(f"price_{it['id']}", it["price"]).replace(",", ".")), 2)
+                p = round(float(str(f.get(f"price_{it['id']}", it["price"])).replace(",", ".")), 2)
                 qty = max(1, int(f.get(f"qty_{it['id']}", it["quantity"])))
             except (ValueError, AttributeError):
                 abort(400)
