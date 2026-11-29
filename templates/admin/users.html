@@ -85,7 +85,8 @@
         <td class="right">{{ u.n_work or '—' }}</td>
         <td class="nowrap">{{ u.last_seen[:10]|d if u.last_seen else '—' }}</td>
         <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
-        <td class="right nowrap">{{ manage(u) }}</td>
+        <td class="right nowrap">{% if u.role == 'tech' %}<a class="btn sm" href="{{ url_for('admin_tech_rates', tech_id=u.id) }}">Tarife</a> <a class="btn sm" href="{{ url_for('salary_view', tech_id=u.id) }}">Manopere</a>{% endif %}
+          {{ manage(u) }}</td>
       </tr>
     {% endfor %}
     </tbody>

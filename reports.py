@@ -393,3 +393,150 @@ def build_accounting_pdf(a):
                 story += [KeepTogether([Paragraph(hdr, s_b), Spacer(1, 1.5 * mm), dt]), Spacer(1, 5 * mm)]
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()
+
+
+# --------------------------------------------------------------------------- Salarizare tehnicieni
+def salary_filename(d, ext):
+    import re
+    import unicodedata
+    name = unicodedata.normalize("NFKD", d["tech"]["name"]).encode("ascii", "ignore").decode()
+    name = re.sub(r"[^A-Za-z0-9]+", "_", name).strip("_") or "tehnician"
+    return f"Manopere_{name}_{d['key']}.{ext}"
+
+
+def build_salary_pdf(d):
+    _fonts()
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_RIGHT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    ink, muted, line, accent = colors.HexColor("#15181d"), colors.HexColor("#6b7280"), colors.HexColor("#d9dde3"), colors.HexColor("#0f766e")
+    st = lambda name, **kw: ParagraphStyle(name, fontName=kw.pop("font", "DV"), textColor=kw.pop("color", ink), **kw)
+    s_cell, s_cell_r = st("c", fontSize=8.5, leading=10.5), st("cr", fontSize=8.5, leading=10.5, alignment=TA_RIGHT)
+    s_small, s_small_r = st("s", fontSize=8, leading=10, color=muted), st("sr", fontSize=8.5, leading=11.5, color=muted, alignment=TA_RIGHT)
+    s_th = lambda r=False: st("th", fontSize=8, leading=10, font="DVB", color=muted, alignment=TA_RIGHT if r else 0)
+    s_h, s_h2 = st("h", fontSize=15, leading=19, font="DVB"), st("h2", fontSize=10.5, leading=14, font="DVB")
+    s_b, s_b_r = st("b", fontSize=10, leading=13, font="DVB"), st("br", fontSize=10, leading=13, font="DVB", alignment=TA_RIGHT)
+
+    buf = io.BytesIO()
+    page = landscape(A4)
+    doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
+                            title=f"Manopere {d['tech']['name']} — {d['label']}", author=LAB["name"])
+    W = page[0] - 28 * mm
+
+    def footer(canvas, _doc):
+        canvas.saveState()
+        canvas.setFont("DV", 7.5)
+        canvas.setFillColor(muted)
+        canvas.drawString(14 * mm, 8 * mm, f"{LAB['name']} · raport generat {d['generated']} · 1lab.md")
+        canvas.drawRightString(page[0] - 14 * mm, 8 * mm, f"Pagina {canvas.getPageNumber()}")
+        canvas.restoreState()
+
+    lab_name = LAB["name"].split()
+    head = Table([[[Paragraph(lab_name[0].upper(), st("lg", fontSize=22, leading=24, font="DVB")),
+                    Paragraph(" ".join(lab_name[1:]).upper() or "&nbsp;", st("lg2", fontSize=7.5, leading=9, color=muted))],
+                   Paragraph(f"{LAB['address']}<br/>{LAB['phone']}", s_small_r)]], colWidths=[W * 0.6, W * 0.4])
+    head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                              ("LINEBELOW", (0, 0), (-1, 0), 1.2, accent), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    n_cases = len({r["code"] for r in d["rows"]})
+    info = Table([[[Paragraph(f"Raport manopere — {d['label']}", s_h),
+                    Paragraph(f"Perioada {d['period']} · {len(d['rows'])} manopere · {n_cases} cazuri", s_small)],
+                   [Paragraph("TEHNICIAN", s_small), Paragraph(f"<font name='DVB'>{_esc(d['tech']['name'])}</font>", st("tn", fontSize=11, leading=14))]]],
+                 colWidths=[W * 0.6, W * 0.4])
+    info.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    story = [head, Spacer(1, 8 * mm), info, Spacer(1, 6 * mm)]
+
+    hdr = ["#", "Data", "Cod caz", "Pacient", "Clinică", "Manoperă", "Dinți", "Buc", "Tarif", "Sumă"]
+    rows = [[Paragraph(h, s_th(i >= 7)) for i, h in enumerate(hdr)]]
+    for r in d["rows"]:
+        rows.append([Paragraph(str(r["nr"]), s_cell), Paragraph(r["date"], s_cell), Paragraph(_esc(r["code"]), s_cell),
+                     Paragraph(_esc(r["patient"]), s_cell), Paragraph(_esc(r["client"]), s_cell), Paragraph(_esc(r["work"]), s_cell),
+                     Paragraph(_esc(r["teeth"] or "—"), s_cell), Paragraph(f"{r['qty']:g}", s_cell_r),
+                     Paragraph(money(r["rate"], r["currency"]), s_cell_r), Paragraph(money(r["total"], r["currency"]), s_cell_r)])
+    if not d["rows"]:
+        rows.append([Paragraph("Nicio manoperă înregistrată în această perioadă.", s_small)] + [""] * 9)
+    tot = sorted((c, v) for c, v in d["totals"].items() if v) or [("MDL", 0)]
+    for cur, v in tot:
+        rows.append([Paragraph("Total de plată" + (f" {cur}" if len(tot) > 1 else ""), s_b)] + [""] * 8 + [Paragraph(money(v, cur), s_b_r)])
+    fr = [0.03, 0.08, 0.1, 0.08, 0.13, 0.285, 0.1, 0.045, 0.07, 0.08]
+    t = Table(rows, colWidths=[W * f for f in fr], repeatRows=1)
+    n_tot = len(tot)
+    style = [("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ink),
+             ("LINEBELOW", (0, 1), (-1, -1 - n_tot), 0.4, line), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+             ("LINEABOVE", (0, -n_tot), (-1, -n_tot), 1, ink), ("BACKGROUND", (0, -n_tot), (-1, -1), colors.HexColor("#f2f4f7"))]
+    for i in range(n_tot):
+        style.append(("SPAN", (0, -1 - i), (8, -1 - i)))
+    if not d["rows"]:
+        style.append(("SPAN", (0, 1), (-1, 1)))
+    t.setStyle(TableStyle(style))
+    story += [t, Spacer(1, 7 * mm)]
+
+    if d["summary"]:
+        srows = [[Paragraph(h, s_th(i > 0)) for i, h in enumerate(["Manoperă", "Cantitate", "Tarif", "Total"])]]
+        for s in d["summary"]:
+            srows.append([Paragraph(_esc(s["work"]), s_cell), Paragraph(f"{s['qty']:g}", s_cell_r),
+                          Paragraph(money(s["rate"], s["currency"]), s_cell_r), Paragraph(money(s["total"], s["currency"]), s_cell_r)])
+        stbl = Table(srows, colWidths=[W * 0.62 * f for f in (0.52, 0.14, 0.15, 0.19)])
+        stbl.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, 0), 0.8, ink), ("LINEBELOW", (0, 1), (-1, -1), 0.4, line),
+                                  ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+        stbl.hAlign = "LEFT"
+        story.append(KeepTogether([Paragraph("Rezumat pe manopere", s_h2), Spacer(1, 2 * mm), stbl]))
+    story += [Spacer(1, 14 * mm), Table([[Paragraph("Semnătura tehnicianului: ____________________", s_small),
+                                          Paragraph("Aprobat: ____________________", s_small_r)]], colWidths=[W * 0.5, W * 0.5])]
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buf.getvalue()
+
+
+def build_salary_xlsx(d):
+    from openpyxl import Workbook
+    from openpyxl.styles import Border, Font, PatternFill, Side
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Manopere"
+    bold, thin, grey = Font(bold=True), Side(style="thin", color="D9DDE3"), PatternFill("solid", fgColor="F2F4F7")
+    num = {"EUR": '#,##0.00 "€"', "MDL": '#,##0.00 "MDL"'}
+    ws["A1"] = LAB["name"]
+    ws["A1"].font = Font(bold=True, size=16)
+    ws["A2"] = f"Raport manopere — {d['label']}"
+    ws["A2"].font = Font(bold=True, size=13)
+    ws["A3"] = f"Tehnician: {d['tech']['name']}"
+    ws["A4"] = f"Perioada {d['period']}"
+    hdr = ["Nr.", "Data", "Cod caz", "Pacient", "Clinică", "Manoperă", "Dinți", "Cantitate", "Tarif", "Sumă", "Monedă"]
+    r = 6
+    for i, h in enumerate(hdr, 1):
+        c = ws.cell(r, i, h)
+        c.font, c.fill, c.border = bold, grey, Border(bottom=Side(style="medium"))
+    for row in d["rows"]:
+        r += 1
+        for i, v in enumerate([row["nr"], row["date"], row["code"], row["patient"], row["client"], row["work"], row["teeth"],
+                               row["qty"], row["rate"], row["total"], row["currency"]], 1):
+            ws.cell(r, i, v).border = Border(bottom=thin)
+        ws.cell(r, 9).number_format = ws.cell(r, 10).number_format = num.get(row["currency"], "0.00")
+    for cur, v in sorted(d["totals"].items()) or [("MDL", 0)]:
+        r += 1
+        ws.cell(r, 1, "Total de plată" + (f" {cur}" if len(d["totals"]) > 1 else "")).font = bold
+        c = ws.cell(r, 10, round(v, 2))
+        c.font, c.number_format = bold, num.get(cur, "0.00")
+        for i in range(1, 12):
+            ws.cell(r, i).fill = grey
+    r += 2
+    ws.cell(r, 1, "Rezumat pe manopere").font = Font(bold=True, size=12)
+    r += 1
+    for i, h in ((1, "Manoperă"), (8, "Cantitate"), (9, "Tarif"), (10, "Total")):
+        c = ws.cell(r, i, h)
+        c.font, c.fill = bold, grey
+    for s in d["summary"]:
+        r += 1
+        ws.cell(r, 1, s["work"])
+        ws.cell(r, 8, s["qty"])
+        ws.cell(r, 9, s["rate"]).number_format = num.get(s["currency"], "0.00")
+        ws.cell(r, 10, round(s["total"], 2)).number_format = num.get(s["currency"], "0.00")
+    for col, w in zip("ABCDEFGHIJK", (5, 11, 14, 12, 24, 44, 22, 10, 13, 14, 8)):
+        ws.column_dimensions[col].width = w
+    out = io.BytesIO()
+    wb.save(out)
+    return out.getvalue()

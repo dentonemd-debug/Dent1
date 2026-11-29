@@ -248,6 +248,29 @@
     </div>
     {% endif %}
 
+    {% if is_lab() %}
+    {% from '_ops.html' import ops_picker %}
+    <div class="card" id="manopere">
+      <h2>Manopere tehnicieni</h2>
+      {% if work %}
+      <table class="mini">
+        {% for w in work %}<tr><td>{{ w.op_name }} ×{{ '%g'|format(w.qty) }}<div class="muted small">{{ w.tech_name }} · {{ w.done_on|d }}</div></td>
+          <td class="right nowrap"><b>{{ w.amount|money(w.currency) }}</b></td>
+          <td class="right">{% if g.user.role == 'admin' or (w.tech_id == g.user.id and w.done_on[:7] == today[:7]) %}<form method="post" action="{{ url_for('work_delete', work_id=w.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn link sm" title="Șterge">✕</button></form>{% endif %}</td></tr>{% endfor %}
+      </table>
+      {% else %}<p class="muted small" style="margin-top:0">Nicio manoperă înregistrată încă.</p>{% endif %}
+      <details style="margin-top:10px" {{ 'open' if not work }}>
+        <summary class="btn sm">+ Adaugă manoperă</summary>
+        <form method="post" action="{{ url_for('case_work_add', case_id=c.id) }}" style="margin-top:10px">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if g.user.role == 'admin' %}<div class="field"><label>Tehnician</label><select name="tech_id">{% for t in techs %}<option value="{{ t.id }}" {{ 'selected' if t.id == (c.tech_id or g.user.id) }}>{{ t.name }}</option>{% endfor %}</select></div>{% endif %}
+          {{ ops_picker(ops, g.user.role != 'admin') }}
+          <button class="btn primary sm" style="margin-top:8px">Înregistrează</button>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+
     {% if g.user.role == 'admin' %}
     <div class="card">
       <h2>Preț</h2>

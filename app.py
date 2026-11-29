@@ -175,6 +175,45 @@ MIGRATIONS = {
 }
 
 
+# Manoperele de bază (tarifele reale le pune administratorul; în demo sunt exemple)
+DEFAULT_OPERATIONS = [
+    ("Modelare CAD coroană / element", "dinte", "design", 60),
+    ("Modelare CAD All-on-X (arcadă)", "caz", "design", 600),
+    ("Machetă / wax-up", "dinte", "design", 50),
+    ("Frezare + sinterizare zirconiu", "dinte", "frezare", 30),
+    ("Presare e.max", "dinte", "frezare", 40),
+    ("Stratificare ceramică pe carcasă din zirconiu", "dinte", "finisare", 150),
+    ("Stratificare ceramică pe carcasă metalică", "dinte", "finisare", 130),
+    ("Cut-back + stratificare e.max", "dinte", "finisare", 140),
+    ("Pictare + glazurare zirconiu monolit", "dinte", "finisare", 50),
+    ("Fațetă stratificată", "dinte", "finisare", 170),
+    ("Finisare + lustruire All-on-X", "caz", "finisare", 500),
+    ("Montare dinți proteză", "caz", "finisare", 300),
+    ("Model / soclare", "caz", "primit", 40),
+]
+OP_UNITS = {"dinte": "dinte", "caz": "caz"}
+
+
+def seed_demo_work(db):
+    """Demo: câteva manopere înregistrate pe cazurile existente, ca raportul de salarizare să nu fie gol."""
+    import random
+    rnd = random.Random(7)
+    ops = {o["name"]: o for o in db.execute("SELECT * FROM operations")}
+    plan = [("Modelare CAD coroană / element", "dinte"), ("Stratificare ceramică pe carcasă din zirconiu", "dinte"),
+            ("Pictare + glazurare zirconiu monolit", "dinte"), ("Frezare + sinterizare zirconiu", "dinte"), ("Model / soclare", "caz")]
+    for c in db.execute("SELECT id, tech_id, teeth, created_at FROM cases WHERE tech_id IS NOT NULL"):
+        n = len(teeth_set(normalize_teeth(c["teeth"]))) or 1
+        for name, unit in rnd.sample(plan, 2):
+            o = ops.get(name)
+            if not o:
+                continue
+            qty = n if unit == "dinte" else 1
+            db.execute("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, done_on, created_by)
+                          VALUES (?,?,?,?,?,?,?,?,?,date(?),?)""",
+                       (c["id"], c["tech_id"], o["id"], o["name"], o["unit"], qty, o["price"], qty * o["price"], o["currency"],
+                        c["created_at"], c["tech_id"]))
+
+
 def migrate():
     """Adaugă coloanele noi în bazele de date existente și lista oficială de prețuri. Întoarce True dacă a schimbat ceva."""
     import pricelist
@@ -189,6 +228,13 @@ def migrate():
     if db.execute("UPDATE work_types SET category='Clinici' WHERE category=''").rowcount:
         changed = True
     if pricelist.ensure(db):
+        changed = True
+    if not db.execute("SELECT 1 FROM operations LIMIT 1").fetchone():
+        for i, (name, unit, stage, demo_price) in enumerate(DEFAULT_OPERATIONS):
+            db.execute("INSERT INTO operations (name, unit, stage, price, pos) VALUES (?,?,?,?,?)",
+                       (name, unit, stage, demo_price if DEMO_MODE else 0, i))
+        if DEMO_MODE:
+            seed_demo_work(db)
         changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
     if db.execute("""UPDATE cases SET stage = CASE status WHEN 'productie' THEN 'frezare' WHEN 'corecturi' THEN 'design'
@@ -875,7 +921,8 @@ def case_detail(case_id):
                            techs=techs, stock=stock, models=models, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
-                           ITEM_COLORS=ITEM_COLORS)
+                           ITEM_COLORS=ITEM_COLORS, work=case_work(case_id) if is_lab() else [],
+                           ops=ops_for_case(c, g.user["id"]) if is_lab() else [])
 
 
 def is_dicom_file(f):
@@ -1262,12 +1309,16 @@ def scan_case(code):
         if (c["stage"] or "") != frm:
             flash(f"Lucrarea a fost deja mutată în „{STAGE_LABEL.get(c['stage'], c['stage'])}”. Nu am schimbat nimic.", "error")
         else:
+            recorded = record_work(c, g.user["id"], request.form) if request.form.getlist("op") else []
             move_case(c, STAGE_STATUS[to], to)
             if not c["tech_id"] and g.user["role"] == "tech":
                 ex("UPDATE cases SET tech_id=? WHERE id=?", (g.user["id"], c["id"]))
             moved = frm
+            if recorded:
+                flash("Înregistrat pentru tine: " + ", ".join(recorded), "ok")
         c = find_case_by_code(code)
-    return render_template("scan.html", c=c, nxt=next_stage(c), moved=moved)
+    mine = [w for w in case_work(c["id"]) if w["tech_id"] == g.user["id"]]
+    return render_template("scan.html", c=c, nxt=next_stage(c), moved=moved, ops=ops_for_case(c, g.user["id"]), mine=mine)
 
 
 @app.route("/scaneaza")
@@ -1279,6 +1330,232 @@ def scanner():
             code = code.rsplit("/q/", 1)[1]
         return redirect(url_for("scan_case", code=code.strip().upper()))
     return render_template("scanner.html")
+
+
+# --------------------------------------------------------------------------
+# Manopere și salarizarea tehnicienilor
+# --------------------------------------------------------------------------
+def tech_rate(tech_id, op):
+    r = q("SELECT price FROM tech_rates WHERE tech_id=? AND operation_id=?", (tech_id, op["id"]), one=True)
+    return r["price"] if r else op["price"]
+
+
+def case_teeth_count(c):
+    return len(teeth_set(normalize_teeth(c["teeth"]))) or c["quantity"] or 1
+
+
+def ops_for_case(c, tech_id):
+    """Manoperele active, cele ale etapei curente primele, cu tariful tehnicianului și cantitatea propusă."""
+    n = case_teeth_count(c)
+    ops = []
+    for o in q("SELECT * FROM operations WHERE active=1 ORDER BY pos, id"):
+        ops.append(dict(o, rate=tech_rate(tech_id, o), qty=n if o["unit"] == "dinte" else 1,
+                        here=o["stage"] == (c["stage"] or "")))
+    ops.sort(key=lambda o: not o["here"])
+    return ops
+
+
+def record_work(c, tech_id, form):
+    """Înregistrează manoperele bifate (op=<id>, qty_<id>). Întoarce lista de rânduri salvate."""
+    saved = []
+    for oid in form.getlist("op"):
+        o = q("SELECT * FROM operations WHERE id=?", (oid,), one=True)
+        if not o:
+            continue
+        try:
+            qty = float((form.get(f"qty_{o['id']}") or "1").replace(",", "."))
+        except ValueError:
+            qty = 1
+        qty = max(0.5, min(qty, 64))
+        rate = tech_rate(tech_id, o)
+        ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by)
+              VALUES (?,?,?,?,?,?,?,?,?,?)""",
+           (c["id"], tech_id, o["id"], o["name"], o["unit"], qty, rate, round(qty * rate, 2), o["currency"], g.user["id"]))
+        saved.append(f"{o['name']} ×{qty:g}")
+    if saved:
+        who = q("SELECT name FROM users WHERE id=?", (tech_id,), one=True)["name"]
+        log_event(c["id"], f"Manopere {who}: " + ", ".join(saved))
+    return saved
+
+
+def case_work(case_id):
+    return q("""SELECT w.*, u.name AS tech_name FROM tech_work w JOIN users u ON u.id=w.tech_id
+                WHERE w.case_id=? ORDER BY w.id""", (case_id,))
+
+
+@app.route("/cazuri/<int:case_id>/manopere", methods=["POST"])
+@roles_required("tech", "admin")
+def case_work_add(case_id):
+    c = get_case_or_404(case_id)
+    tech_id = g.user["id"]
+    if g.user["role"] == "admin" and request.form.get("tech_id"):
+        t = q("SELECT id FROM users WHERE id=? AND role IN ('tech','admin')", (request.form.get("tech_id"),), one=True)
+        tech_id = t["id"] if t else tech_id
+    saved = record_work(c, tech_id, request.form)
+    flash("Manoperă înregistrată: " + ", ".join(saved) if saved else "Bifează cel puțin o manoperă.", "ok" if saved else "error")
+    back = request.form.get("back")
+    return redirect(back if back and back.startswith("/") else url_for("case_detail", case_id=case_id) + "#manopere")
+
+
+@app.route("/manopere/<int:work_id>/sterge", methods=["POST"])
+@roles_required("tech", "admin")
+def work_delete(work_id):
+    w = q("SELECT * FROM tech_work WHERE id=?", (work_id,), one=True)
+    if not w:
+        abort(404)
+    if g.user["role"] != "admin" and (w["tech_id"] != g.user["id"] or w["done_on"][:7] != date.today().isoformat()[:7]):
+        abort(403)  # tehnicianul își poate șterge doar propriile manopere din luna curentă
+    ex("DELETE FROM tech_work WHERE id=?", (work_id,))
+    log_event(w["case_id"], f"Manoperă ștearsă: {w['op_name']} ×{w['qty']:g}")
+    flash("Manopera a fost ștearsă.", "ok")
+    back = request.form.get("back")
+    return redirect(back if back and back.startswith("/") else url_for("case_detail", case_id=w["case_id"]) + "#manopere")
+
+
+def salary_data(tech_id, period):
+    import reports
+    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True)
+    if not tech:
+        abort(404)
+    rows = q("""SELECT w.*, c.code, c.patient_code, c.teeth, COALESCE(NULLIF(d.clinic,''), d.name) AS client
+                FROM tech_work w JOIN cases c ON c.id=w.case_id JOIN users d ON d.id=c.doctor_id
+                WHERE w.tech_id=? AND w.done_on BETWEEN ? AND ? ORDER BY w.done_on, w.id""",
+             (tech_id, period["start"], period["end"]))
+    out, totals, summ = [], {}, {}
+    for i, r in enumerate(rows, 1):
+        out.append(dict(nr=i, id=r["id"], date=fmt_d(r["done_on"]), code=r["code"], case_id=r["case_id"], patient=r["patient_code"],
+                        client=r["client"], work=r["op_name"], teeth=normalize_teeth(r["teeth"]) if r["unit"] == "dinte" else "",
+                        qty=r["qty"], unit=r["unit"], rate=r["rate"], total=r["amount"], currency=r["currency"]))
+        totals[r["currency"]] = totals.get(r["currency"], 0) + r["amount"]
+        k = (r["op_name"], r["rate"], r["currency"])
+        s = summ.setdefault(k, dict(work=r["op_name"], rate=r["rate"], currency=r["currency"], qty=0, total=0))
+        s["qty"] += r["qty"]
+        s["total"] += r["amount"]
+    return dict(tech=tech, rows=out, totals=totals, summary=sorted(summ.values(), key=lambda s: -s["total"]),
+                period=period["text"], label=period["label"], key=period["key"], month_label=period["label"],
+                generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+
+
+@app.route("/admin/salarizare")
+@roles_required("admin")
+def admin_salaries():
+    p = report_period()
+    techs = q("""SELECT u.id, u.name, u.role, u.active, COUNT(w.id) AS n, COUNT(DISTINCT w.case_id) AS n_cases,
+                        COALESCE(SUM(w.amount),0) AS total
+                 FROM users u LEFT JOIN tech_work w ON w.tech_id=u.id AND w.done_on BETWEEN ? AND ?
+                 WHERE u.role IN ('tech','admin') GROUP BY u.id
+                 HAVING u.active=1 OR n>0 ORDER BY u.role='admin', u.name""", (p["start"], p["end"]))
+    return render_template("admin/salaries.html", p=p, techs=techs, presets=report_presets(),
+                           grand=sum(t["total"] for t in techs))
+
+
+@app.route("/salarizare/<int:tech_id>")
+@roles_required("tech", "admin")
+def salary_view(tech_id):
+    if g.user["role"] != "admin" and tech_id != g.user["id"]:
+        abort(404)
+    p = report_period() if (request.args.get("de") or request.args.get("luna") or g.user["role"] == "admin") else _this_month()
+    return render_template("salary_view.html", d=salary_data(tech_id, p), p=p, presets=report_presets())
+
+
+def _this_month():
+    t = date.today()
+    a, b = _month_bounds(t.year, t.month)
+    import reports
+    return dict(start=a.isoformat(), end=b.isoformat(), label=reports.month_label(a.strftime("%Y-%m")), key=a.strftime("%Y-%m"),
+                full_month=True, text=f"{a:%d.%m.%Y} – {b:%d.%m.%Y}")
+
+
+@app.route("/manoperele-mele")
+@roles_required("tech", "admin")
+def my_work():
+    return redirect(url_for("salary_view", tech_id=g.user["id"]) if g.user["role"] == "tech" else url_for("admin_salaries"))
+
+
+@app.route("/salarizare/<int:tech_id>.<fmt>")
+@roles_required("tech", "admin")
+def salary_file(tech_id, fmt):
+    import reports
+    if fmt not in ("pdf", "xlsx") or (g.user["role"] != "admin" and tech_id != g.user["id"]):
+        abort(404)
+    p = report_period() if (request.args.get("de") or request.args.get("luna")) else _this_month()
+    d = salary_data(tech_id, p)
+    body = reports.build_salary_pdf(d) if fmt == "pdf" else reports.build_salary_xlsx(d)
+    mime = "application/pdf" if fmt == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    return send_file(io.BytesIO(body), mimetype=mime, as_attachment=True, download_name=reports.salary_filename(d, fmt))
+
+
+@app.route("/admin/salarizare.zip")
+@roles_required("admin")
+def admin_salaries_zip():
+    import reports
+    import zipfile
+    p = report_period()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for t in q("""SELECT DISTINCT tech_id FROM tech_work WHERE done_on BETWEEN ? AND ?""", (p["start"], p["end"])):
+            d = salary_data(t["tech_id"], p)
+            z.writestr(reports.salary_filename(d, "pdf"), reports.build_salary_pdf(d))
+            z.writestr(reports.salary_filename(d, "xlsx"), reports.build_salary_xlsx(d))
+    return send_file(io.BytesIO(buf.getvalue()), mimetype="application/zip", as_attachment=True,
+                     download_name=f"Salarizare_{p['key']}.zip")
+
+
+@app.route("/admin/manopere", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_operations():
+    if request.method == "POST":
+        f = request.form
+        action = f.get("action")
+        try:
+            price = float((f.get("price") or "0").replace(",", "."))
+        except ValueError:
+            price = 0
+        unit = f.get("unit") if f.get("unit") in OP_UNITS else "dinte"
+        stage = f.get("stage") if f.get("stage") in STAGE_KEYS else ""
+        if action == "add" and f.get("name", "").strip():
+            pos = (q("SELECT MAX(pos) m FROM operations", one=True)["m"] or 0) + 1
+            ex("INSERT INTO operations (name, unit, price, stage, pos) VALUES (?,?,?,?,?)",
+               (f["name"].strip()[:120], unit, max(price, 0), stage, pos))
+            flash("Manopera a fost adăugată.", "ok")
+        elif action == "edit":
+            ex("UPDATE operations SET name=?, unit=?, price=?, stage=? WHERE id=?",
+               (f.get("name", "").strip()[:120] or "Manoperă", unit, max(price, 0), stage, f.get("id")))
+            flash("Manopera a fost salvată.", "ok")
+        elif action == "toggle":
+            ex("UPDATE operations SET active=1-active WHERE id=?", (f.get("id"),))
+        return redirect(url_for("admin_operations"))
+    ops = q("""SELECT o.*, (SELECT COUNT(*) FROM tech_rates r WHERE r.operation_id=o.id) AS n_custom
+               FROM operations o ORDER BY o.active DESC, o.pos, o.id""")
+    techs = q("""SELECT u.id, u.name, (SELECT COUNT(*) FROM tech_rates r WHERE r.tech_id=u.id) AS n_custom
+                 FROM users u WHERE u.role='tech' AND u.active=1 ORDER BY u.name""")
+    return render_template("admin/operations.html", ops=ops, techs=techs, units=OP_UNITS)
+
+
+@app.route("/admin/manopere/tehnician/<int:tech_id>", methods=["GET", "POST"])
+@roles_required("admin")
+def admin_tech_rates(tech_id):
+    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True)
+    if not tech:
+        abort(404)
+    ops = q("SELECT * FROM operations WHERE active=1 ORDER BY pos, id")
+    if request.method == "POST":
+        n = 0
+        for o in ops:
+            raw = (request.form.get(f"p_{o['id']}") or "").strip().replace(",", ".")
+            if raw == "":
+                ex("DELETE FROM tech_rates WHERE tech_id=? AND operation_id=?", (tech_id, o["id"]))
+                continue
+            try:
+                v = max(float(raw), 0)
+            except ValueError:
+                continue
+            ex("INSERT OR REPLACE INTO tech_rates (tech_id, operation_id, price) VALUES (?,?,?)", (tech_id, o["id"], v))
+            n += 1
+        flash(f"Tarifele lui {tech['name']} au fost salvate" + (f" ({n} diferite de bază)." if n else " (toate ca la bază)."), "ok")
+        return redirect(url_for("admin_tech_rates", tech_id=tech_id))
+    custom = {r["operation_id"]: r["price"] for r in q("SELECT * FROM tech_rates WHERE tech_id=?", (tech_id,))}
+    return render_template("admin/tech_rates.html", tech=tech, ops=ops, custom=custom)
 
 
 # --------------------------------------------------------------------------

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Tarife · {{ tech.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><p class="muted small" style="margin:0"><a href="{{ url_for('admin_operations') }}">← Manopere și tarife</a></p>
+  <h1>Tarife · {{ tech.name }}</h1>
+  <p class="muted" style="margin:0">Lasă gol ca să primească tariful de bază. Completează doar unde are alt tarif.</p></div></div>
+<form method="post" class="card table-card" style="max-width:820px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <table>
+    <thead><tr><th>Manoperă</th><th class="right">Tarif de bază</th><th style="width:170px">Tarif {{ tech.name.split()[0] }}</th></tr></thead>
+    <tbody>
+    {% for o in ops %}
+      <tr><td>{{ o.name }} <span class="muted small">/ {{ o.unit }}</span></td>
+        <td class="right muted nowrap">{{ o.price|money(o.currency) }}</td>
+        <td><input name="p_{{ o.id }}" value="{{ '%g'|format(custom[o.id]) if o.id in custom else '' }}" placeholder="{{ '%g'|format(o.price) }}" inputmode="decimal" style="{{ 'border-color:var(--ink);font-weight:600' if o.id in custom }}"></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div style="padding:14px"><button class="btn primary">Salvează tarifele</button></div>
+</form>
+{% endblock %}

@@ -11,8 +11,10 @@
       <input type="month" value="{{ p.start[:7] if p.full_month else '' }}" data-month></div>
     <div class="field" style="flex:0 0 165px;margin:0"><label>De la</label><input type="date" name="de" value="{{ p.start }}" required></div>
     <div class="field" style="flex:0 0 165px;margin:0"><label>Până la</label><input type="date" name="pana" value="{{ p.end }}" required></div>
+{% if rate is not none %}
     <div class="field" style="flex:0 0 160px;margin:0"><label>Curs 1 € în MDL</label>
       <input name="curs" value="{{ rate }}" inputmode="decimal" placeholder="opțional, ex. 20.09"></div>
+    {% endif %}
     {% if show_balance_toggle %}
     <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;font-weight:500;margin:0 0 10px">
       <input type="checkbox" name="fara_sold" value="1" style="width:auto" {{ 'checked' if not d.show_balance }}> Fără plăți și sold</label>

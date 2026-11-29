@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}Manopere și tarife{% endblock %}
+{% block content %}
+<div class="head"><div><p class="muted small" style="margin:0"><a href="{{ url_for('admin_salaries') }}">← Salarizare</a></p>
+  <h1>Manopere și tarife</h1>
+  <p class="muted" style="margin:0">Cât primește tehnicianul pentru fiecare manoperă. Tariful de bază e pentru toți; unui tehnician îi poți pune alt tarif.</p></div></div>
+
+<div class="ops-grid">
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Manoperă</th><th>Etapa</th><th>Unitate</th><th class="right">Tarif de bază</th><th></th></tr></thead>
+    <tbody>
+    {% for o in ops %}
+      <tr style="{{ 'opacity:.45' if not o.active }}">
+        <td><b>{{ o.name }}</b>{% if o.n_custom %}<div class="muted small">{{ o.n_custom }} tehnician(i) cu tarif propriu</div>{% endif %}</td>
+        <td>{{ STAGE_LABEL.get(o.stage, '—') if o.stage else '—' }}</td>
+        <td>/ {{ o.unit }}</td>
+        <td class="right nowrap"><b>{{ o.price|money(o.currency) }}</b></td>
+        <td class="right nowrap">
+          <details style="display:inline-block;text-align:left">
+            <summary class="btn sm">Editează</summary>
+            <div class="card pop">
+              <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="{{ o.id }}">
+                <div class="field"><label>Denumire</label><input name="name" value="{{ o.name }}"></div>
+                <div class="row">
+                  <div class="field"><label>Tarif ({{ o.currency }})</label><input name="price" value="{{ '%g'|format(o.price) }}" inputmode="decimal"></div>
+                  <div class="field"><label>Pe</label><select name="unit">{% for k, l in units.items() %}<option value="{{ k }}" {{ 'selected' if k == o.unit }}>{{ l }}</option>{% endfor %}</select></div></div>
+                <div class="field"><label>Etapa (o arată prima la scanare)</label><select name="stage"><option value="">—</option>{% for k, l, st in STAGES %}<option value="{{ k }}" {{ 'selected' if k == o.stage }}>{{ l }}</option>{% endfor %}</select></div>
+                <button class="btn sm primary">Salvează</button>
+              </form>
+              <form method="post" style="margin-top:10px"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="{{ o.id }}">
+                <button class="btn sm {{ 'danger' if o.active }}">{{ 'Dezactivează' if o.active else 'Reactivează' }}</button></form>
+            </div>
+          </details>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div>
+  <div class="card">
+    <h2>Manoperă nouă</h2>
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
+      <div class="field"><label>Denumire</label><input name="name" required placeholder="ex. Stratificare ceramică pe zirconiu"></div>
+      <div class="row">
+        <div class="field"><label>Tarif (MDL)</label><input name="price" inputmode="decimal" placeholder="0"></div>
+        <div class="field"><label>Pe</label><select name="unit">{% for k, l in units.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div></div>
+      <div class="field"><label>Etapa</label><select name="stage"><option value="">—</option>{% for k, l, st in STAGES %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+      <button class="btn primary">Adaugă</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Tarife pe tehnician</h2>
+    {% for t in techs %}
+      <div class="row" style="align-items:center;margin-bottom:6px"><span style="flex:1"><b>{{ t.name }}</b>{% if t.n_custom %} <span class="muted small">· {{ t.n_custom }} tarife proprii</span>{% else %} <span class="muted small">· tarife de bază</span>{% endif %}</span>
+        <a class="btn sm shrink" href="{{ url_for('admin_tech_rates', tech_id=t.id) }}">Tarife{% if t.n_custom %} ★{% endif %}</a></div>
+    {% else %}<p class="muted small">Niciun tehnician activ.</p>{% endfor %}
+  </div>
+</div>
+</div>
+{% endblock %}

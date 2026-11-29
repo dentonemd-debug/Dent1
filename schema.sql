@@ -222,3 +222,40 @@ CREATE TABLE IF NOT EXISTS case_items (
   currency TEXT NOT NULL DEFAULT 'MDL'
 );
 CREATE INDEX IF NOT EXISTS idx_items_case ON case_items(case_id);
+
+-- Manopere (operațiuni făcute de tehnicieni) și tarifele lor, pentru salarizare
+CREATE TABLE IF NOT EXISTS operations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'dinte',       -- dinte | caz
+  price REAL NOT NULL DEFAULT 0,            -- tariful de bază pe unitate
+  currency TEXT NOT NULL DEFAULT 'MDL',
+  stage TEXT NOT NULL DEFAULT '',           -- etapa în care se face de obicei (o arată prima la scanare)
+  active INTEGER NOT NULL DEFAULT 1,
+  pos INTEGER NOT NULL DEFAULT 0
+);
+-- Tarif diferit pentru un anumit tehnician
+CREATE TABLE IF NOT EXISTS tech_rates (
+  tech_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  operation_id INTEGER NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
+  price REAL NOT NULL,
+  PRIMARY KEY (tech_id, operation_id)
+);
+-- Ce a făcut fiecare tehnician pe fiecare caz (tariful e înghețat la momentul înregistrării)
+CREATE TABLE IF NOT EXISTS tech_work (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  tech_id INTEGER NOT NULL REFERENCES users(id),
+  operation_id INTEGER REFERENCES operations(id),
+  op_name TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'dinte',
+  qty REAL NOT NULL DEFAULT 1,
+  rate REAL NOT NULL DEFAULT 0,
+  amount REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT 'MDL',
+  done_on TEXT NOT NULL DEFAULT (date('now')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_tw_tech ON tech_work(tech_id, done_on);
+CREATE INDEX IF NOT EXISTS idx_tw_case ON tech_work(case_id);

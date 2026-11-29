@@ -1,0 +1,21 @@
+{# Alegerea manoperelor făcute de tehnician. ops: din ops_for_case (cele ale etapei curente primele) #}
+{% macro ops_picker(ops, show_rate=true) %}
+{% set here = ops|selectattr('here')|list %}{% set rest = ops|rejectattr('here')|list %}
+<div class="opk-list">
+  {% for o in here %}{{ _op(o, show_rate) }}{% endfor %}
+</div>
+{% if rest %}
+<details class="opk-more" {{ 'open' if not here }}>
+  <summary>{{ 'Alte manopere' if here else 'Alege manopera' }} ({{ rest|length }})</summary>
+  <div class="opk-list">{% for o in rest %}{{ _op(o, show_rate) }}{% endfor %}</div>
+</details>
+{% endif %}
+{% endmacro %}
+{% macro _op(o, show_rate) %}
+<label class="opk">
+  <span class="opk-row"><input type="checkbox" name="op" value="{{ o.id }}"><span class="opk-name">{{ o.name }}</span>
+    {% if show_rate %}<span class="opk-rate">{{ o.rate|money(o.currency) }}/{{ o.unit }}</span>{% endif %}</span>
+  <span class="opk-q"><span class="muted">{{ 'Dinți' if o.unit == 'dinte' else 'Cantitate' }}</span>
+    <input name="qty_{{ o.id }}" type="number" min="0.5" step="0.5" value="{{ o.qty }}" inputmode="decimal"></span>
+</label>
+{% endmacro %}

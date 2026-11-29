@@ -6,6 +6,7 @@
 <title>{{ c.code }} · 1LAB</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
+{% from '_ops.html' import ops_picker %}
 <body class="scan-body">
 <div class="scan">
   <div class="scan-top">
@@ -47,6 +48,12 @@
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="from" value="{{ c.stage or '' }}">
+      {% if ops %}
+      <div class="scan-ops">
+        <div class="scan-ops-h">Ce ai lucrat la acest caz? <span class="muted">· pentru comision, opțional</span></div>
+        {{ ops_picker(ops) }}
+      </div>
+      {% endif %}
       <button class="scan-go" name="to" value="{{ nxt }}">Trece la: {{ STAGE_LABEL[nxt] }}</button>
     </form>
   {% else %}
@@ -63,6 +70,13 @@
       </div>
     </form>
   </details>
+  {% if mine %}
+  <div class="scan-mine">
+    <div class="scan-ops-h">Manoperele tale pe acest caz</div>
+    {% for w in mine %}<div class="mine-row"><span>{{ w.op_name }} ×{{ '%g'|format(w.qty) }}</span><b>{{ w.amount|money(w.currency) }}</b>
+      <form method="post" action="{{ url_for('work_delete', work_id=w.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.path }}"><button class="btn link sm" title="Șterge">✕</button></form></div>{% endfor %}
+  </div>
+  {% endif %}
   <p style="text-align:center;margin-top:18px"><a href="{{ url_for('case_detail', case_id=c.id) }}">Deschide fișa completă →</a></p>
 </div>
 </body>

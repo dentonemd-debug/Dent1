@@ -24,6 +24,7 @@
         <a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">Producție</a>
         <a href="{{ url_for('scanner') }}">Scanează QR</a>
         <a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>
+        {% if g.user.role == 'tech' %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
       {% endif %}
       {% if g.user.role == 'admin' %}
         <div class="sep">Administrare</div>
@@ -31,6 +32,7 @@
         <a href="{{ url_for('admin_finance') }}" class="{{ 'on' if ep == 'admin_finance' }}">Finanțe</a>
         <a href="{{ url_for('admin_reports') }}" class="{{ 'on' if ep in ('admin_reports','admin_report_view','admin_report_edit') }}">Rapoarte</a>
         <a href="{{ url_for('admin_accounting') }}" class="{{ 'on' if ep == 'admin_accounting' }}">Contabilitate</a>
+        <a href="{{ url_for('admin_salaries') }}" class="{{ 'on' if ep in ('admin_salaries','salary_view','admin_operations','admin_tech_rates') }}">Salarizare</a>
         <a href="{{ url_for('admin_prices') }}" class="{{ 'on' if ep == 'admin_prices' }}">Listă de prețuri</a>
         <a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep == 'admin_users' }}">Utilizatori</a>
         <a href="{{ url_for('admin_notifications') }}" class="{{ 'on' if ep == 'admin_notifications' }}">Notificări</a>
