@@ -36,6 +36,23 @@
     </div>
     {% endif %}
 
+    {% if c.status not in ('anulat',) %}
+    <div class="card" id="adauga">
+      <h2>{{ 'Adaugă la caz' if g.user.role == 'doctor' else 'Adaugă informații' }}</h2>
+      <p class="muted small" style="margin:-6px 0 12px">Probe, poze, o scanare nouă sau ajustări: totul rămâne în acest caz, nu se deschide unul nou.</p>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('case_update', case_id=c.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="chips" style="margin-bottom:10px">{% for w in CASE_UPDATES %}<label><input type="radio" name="what" value="{{ w }}" {{ 'checked' if loop.first }}><span>{{ w }}</span></label>{% endfor %}</div>
+        <div class="row" style="align-items:stretch">
+          <div class="field" style="flex:2"><textarea name="body" placeholder="Ce s-a constatat la probă, ce trebuie modificat…" style="min-height:74px"></textarea></div>
+          <div class="field"><label class="drop" data-drop style="padding:12px;height:100%;margin:0"><input type="file" name="files" multiple>
+            <b>Poze / STL / fișiere</b><br><span class="small">trage aici sau apasă</span><div class="files"></div></label></div>
+        </div>
+        <button class="btn primary">Adaugă la caz</button>
+      </form>
+    </div>
+    {% endif %}
+
     <div class="card" id="vizualizare">
       {% set tab0 = 'dicom' if dicoms and not models else 'models' %}
       <div class="row" style="align-items:center;margin-bottom:12px">
@@ -174,7 +191,7 @@
         <dt>Implanturi</dt><dd>{{ imp.system or 'sistem nespecificat' }}{% if imp.count %} · {{ imp.count }} buc.{% endif %}</dd>
         {% if imp.connection %}<dt>Conexiune</dt><dd>{{ imp.connection }}</dd>{% endif %}
         {% if imp.retention %}<dt>Fixare</dt><dd>{{ imp.retention }}</dd>{% endif %}
-        {% if imp.step %}<dt>Etapa clinică</dt><dd>{{ imp.step }}</dd>{% endif %}
+
       </dl>
       {% endif %}
       {% if c.notes %}<p style="white-space:pre-wrap;margin-bottom:0;padding-top:12px;border-top:1px solid var(--line)"><span class="muted small">Observații</span><br>{{ c.notes }}</p>{% endif %}

@@ -93,7 +93,9 @@ IMPLANT_SYSTEMS = ["Straumann", "Nobel Biocare", "Osstem", "Megagen", "Dentium",
                    "MIS", "BioHorizons", "Zimmer Biomet", "Implantium", "Bredent", "Dentsply Astra"]
 IMPLANT_CONNECTIONS = ["Multi-unit", "Ti-base", "Direct pe implant", "Abutment personalizat"]
 IMPLANT_RETENTION = ["Înșurubat", "Cimentat"]
-CLINICAL_STEPS = ["Prima comandă", "Probă (try-in)", "Provizoriu", "Final"]
+# Ce poate adăuga clinica pe parcurs, în același caz (probe, amprente noi, poze)
+CASE_UPDATES = ["Probă machetă / wax-up", "Probă carcasă / schelet", "Probă dinți (try-in)", "Scanare / amprentă nouă",
+                "Poze clinice", "Ajustări cerute", "Altele"]
 
 FILE_KINDS = [
     ("scan", "Scanare intraorală"),
@@ -784,6 +786,11 @@ def case_new():
         if not patient:
             flash("Codul pacientului este obligatoriu.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
+        if not f.get("confirm_new"):
+            dup = q("""SELECT id, code FROM cases WHERE doctor_id=? AND lower(patient_code)=lower(?)
+                       AND status NOT IN ('livrat','anulat') ORDER BY id DESC""", (doctor_id, patient), one=True)
+            if dup:
+                return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices, dup=dup)
         items, err = parse_items(f.get("items", ""), doctor_id)
         if err:
             flash(err, "error")
@@ -791,7 +798,7 @@ def case_new():
         code = next_case_code()
         implant = ""
         if f.get("on_implant"):
-            info = {k: f.get("imp_" + k, "").strip()[:120] for k in ("connection", "retention", "step", "count")}
+            info = {k: f.get("imp_" + k, "").strip()[:120] for k in ("connection", "retention", "count")}
             info["system"] = (f.get("imp_system_other", "") if f.get("imp_system") == "__other" else f.get("imp_system", "")).strip()[:120]
             implant = json.dumps(info, ensure_ascii=False)
         all_teeth = normalize_teeth(", ".join(t for it in items for t in it["teeth"]))
@@ -828,7 +835,7 @@ def case_new():
 @app.context_processor
 def inject_order_form():
     return dict(splint_groups=splint_groups, ITEM_COLORS=ITEM_COLORS, VITA_SHADES=VITA_SHADES, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, IMPLANT_CONNECTIONS=IMPLANT_CONNECTIONS,
-                IMPLANT_RETENTION=IMPLANT_RETENTION, CLINICAL_STEPS=CLINICAL_STEPS, teeth_set=teeth_set,
+                IMPLANT_RETENTION=IMPLANT_RETENTION, CASE_UPDATES=CASE_UPDATES, teeth_set=teeth_set,
                 implant_info=lambda c: json.loads(c["implant"]) if c["implant"] else None)
 
 
@@ -869,7 +876,24 @@ def is_dicom_file(f):
     return ext in DICOM_EXT or (f["kind"] == "cbct" and ext in (".zip", "", ".ima"))
 
 
+def kind_from_name(name):
+    ext = os.path.splitext(name)[1].lower()
+    if ext in MODEL_EXT:
+        return "scan"
+    if ext in IMAGE_EXT or ext in (".heic", ".heif"):
+        return "foto"
+    if ext in DICOM_EXT or ext == ".zip":
+        return "cbct"
+    return "document"
+
+
 def save_uploads(case_id, uploads, kind):
+    if kind == "auto":
+        n = 0
+        for up in uploads:
+            if up and up.filename:
+                n += save_uploads(case_id, [up], kind_from_name(up.filename))
+        return n
     if kind not in FILE_KIND_LABEL:
         kind = "document"
     if kind == "design" and not is_lab():
@@ -999,6 +1023,31 @@ def case_comment(case_id):
             notify_doctor(c, "comentariu", body[:600])
         else:
             notify_lab(c, f"Mesaj nou de la {c['doctor_name']} · {c['code']}", [case_line(c), "", body[:600]])
+    return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
+
+
+@app.route("/cazuri/<int:case_id>/actualizare", methods=["POST"])
+@login_required
+def case_update(case_id):
+    """Clinica adaugă pe parcurs informații în același caz: probe, poze, scanări noi."""
+    c = get_case_or_404(case_id)
+    what = request.form.get("what", "")
+    what = what if what in CASE_UPDATES else "Altele"
+    body = request.form.get("body", "").strip()[:4000]
+    n = save_uploads(case_id, request.files.getlist("files"), "auto")
+    if not body and not n:
+        flash("Scrie un mesaj sau atașează fișiere.", "error")
+        return redirect(url_for("case_detail", case_id=case_id) + "#adauga")
+    text = what + (f" — {body}" if body else "") + (f"  [+{n} fișier{'e' if n != 1 else ''}]" if n else "")
+    ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (case_id, g.user["id"], text))
+    ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
+    log_event(case_id, f"Actualizare: {what}" + (f" ({n} fișiere)" if n else ""))
+    if is_lab():
+        notify_doctor(c, "comentariu", text[:600])
+    else:
+        notify_lab(c, f"{c['doctor_name']} a adăugat la {c['code']}: {what}", [case_line(c), ""] + ([body[:600]] if body else [])
+                   + ([f"{n} fișier(e) noi atașate"] if n else []))
+    flash("Am adăugat la caz. Laboratorul a fost anunțat." if not is_lab() else "Am adăugat la caz.", "ok")
     return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
 
 

@@ -3,6 +3,14 @@
 {% block title %}Lucrare nouă{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Lucrare nouă</h1><p class="muted" style="margin:0">Completează pașii de mai jos. Laboratorul primește lucrarea imediat.</p></div></div>
+{% if dup %}
+<div class="callout" style="margin-bottom:16px">
+  <h2>Pacientul {{ form.get('patient_code') }} are deja o lucrare în curs: {{ dup.code }}</h2>
+  <p style="margin-top:0">Dacă e aceeași lucrare (probă, poze noi, scanare nouă), adaug-o în cazul existent, ca să nu se dubleze.</p>
+  <a class="btn primary" href="{{ url_for('case_detail', case_id=dup.id) }}#adauga">Deschide {{ dup.code }} și adaugă acolo</a>
+  <span class="muted small" style="margin-left:8px">sau, dacă e o lucrare nouă, mai jos: „Trimite totuși ca lucrare nouă”.</span>
+</div>
+{% endif %}
 <form method="post" enctype="multipart/form-data" class="case-grid" data-order data-colors='{{ ITEM_COLORS|tojson }}'>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="stack">
@@ -82,7 +90,6 @@
         <div class="row">
           <div class="field"><label>Conexiune</label><select name="imp_connection"><option value="">—</option>{% for s in IMPLANT_CONNECTIONS %}<option {{ 'selected' if form.get('imp_connection') == s }}>{{ s }}</option>{% endfor %}</select></div>
           <div class="field"><label>Fixare</label><select name="imp_retention"><option value="">—</option>{% for s in IMPLANT_RETENTION %}<option {{ 'selected' if form.get('imp_retention') == s }}>{{ s }}</option>{% endfor %}</select></div>
-          <div class="field"><label>Etapa</label><select name="imp_step"><option value="">—</option>{% for s in CLINICAL_STEPS %}<option {{ 'selected' if form.get('imp_step') == s }}>{{ s }}</option>{% endfor %}</select></div>
         </div>
       </div>
     </div>
@@ -106,7 +113,8 @@
       </label>
       <p class="muted small" style="margin-bottom:0">Poți adăuga și alte fișiere după ce trimiți lucrarea.</p>
     </div>
-    <button class="btn primary" style="width:100%;padding:13px">Trimite lucrarea în laborator</button>
+    {% if dup %}<input type="hidden" name="confirm_new" value="1">{% endif %}
+    <button class="btn primary" style="width:100%;padding:13px">{{ 'Trimite totuși ca lucrare nouă' if dup else 'Trimite lucrarea în laborator' }}</button>
   </div>
 </form>
 {% endblock %}
