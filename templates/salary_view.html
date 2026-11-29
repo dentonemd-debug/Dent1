@@ -4,9 +4,15 @@
 <div class="head"><div>
   {% if g.user.role == 'admin' %}<p class="muted small" style="margin:0"><a href="{{ url_for('admin_salaries', de=p.start, pana=p.end) }}">← Salarizare</a></p>{% endif %}
   <h1>{{ 'Manoperele mele' if d.tech.id == g.user.id and g.user.role != 'admin' else d.tech.name }}</h1>
-  <p class="muted" style="margin:0">{{ d.label }} · {{ d.period }} · {{ d.rows|length }} manopere</p></div>
-  <div class="row shrink"><a class="btn" href="{{ url_for('salary_file', tech_id=d.tech.id, fmt='pdf', de=p.start, pana=p.end) }}">⬇ PDF</a>
+  <p class="muted" style="margin:0">{{ d.label }}{% if p.full_month %} · {{ d.period }}{% endif %} · {{ d.rows|length }} rânduri</p></div>
+  <div class="row shrink">{% if g.user.role == 'admin' %}<a class="btn" href="{{ url_for('salary_edit_view', tech_id=d.tech.id, de=p.start, pana=p.end) }}">✎ Editează raportul</a>{% endif %}<a class="btn" href="{{ url_for('salary_file', tech_id=d.tech.id, fmt='pdf', de=p.start, pana=p.end) }}">⬇ PDF</a>
     <a class="btn" href="{{ url_for('salary_file', tech_id=d.tech.id, fmt='xlsx', de=p.start, pana=p.end) }}">⬇ Excel</a></div></div>
+{% if d.edited %}
+<div class="flash" style="background:#eef4ff;color:#3538cd;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <span><b>Raport editat manual</b> ({{ d.edited_at[:16] }}). PDF-ul și Excel-ul folosesc varianta editată.{% if d.new_since_edit %} <b>{{ d.new_since_edit }} manopere noi</b> au fost înregistrate după editare și apar la final, marcate „nou”.{% endif %}</span>
+  {% if g.user.role == 'admin' %}<form method="post" action="{{ url_for('salary_edit_view', tech_id=d.tech.id, de=p.start, pana=p.end) }}" style="margin-left:auto" data-confirm="Renunți la modificări și revii la manoperele înregistrate?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset"><button class="btn sm">Resetează</button></form>{% endif %}
+</div>
+{% endif %}
 {% with endpoint='salary_view', ep_args={'tech_id': d.tech.id}, rate=None, show_balance_toggle=false %}{% include 'admin/_period.html' %}{% endwith %}
 
 <div class="grid g3" style="margin-bottom:16px">
@@ -21,10 +27,10 @@
     <tbody>
     {% for r in d.rows %}
       <tr><td class="muted">{{ r.nr }}</td><td class="nowrap">{{ r.date }}</td>
-        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=r.case_id) }}"><b>{{ r.code }}</b></a></td>
+        <td class="nowrap">{% if r.case_id %}<a href="{{ url_for('case_detail', case_id=r.case_id) }}"><b>{{ r.code }}</b></a>{% else %}{{ r.code or '—' }}{% endif %}{% if r.new %} <span class="badge">nou</span>{% endif %}</td>
         <td>{{ r.patient }}<div class="muted small">{{ r.client }}</div></td><td>{{ r.work }}</td>
         <td class="small">{{ r.teeth or '—' }}</td><td class="right">{{ '%g'|format(r.qty) }}</td>
-        <td class="right nowrap">{{ r.rate|money(r.currency) }}</td><td class="right nowrap"><b>{{ r.total|money(r.currency) }}</b></td></tr>
+        <td class="right nowrap">{{ r.rate|money(r.currency) }}</td><td class="right nowrap"><b style="{{ 'color:var(--danger)' if r.total < 0 }}">{{ r.total|money(r.currency) }}</b></td></tr>
     {% else %}
       <tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nicio manoperă în această perioadă.</td></tr>
     {% endfor %}
@@ -32,6 +38,8 @@
     </tbody>
   </table>
 </div>
+
+{% if d.note %}<div class="card" style="margin-top:16px;max-width:720px"><h2>Notă</h2><p style="margin:0;white-space:pre-line">{{ d.note }}</p></div>{% endif %}
 
 {% if d.summary %}
 <div class="card table-card" style="max-width:720px;margin-top:16px">

@@ -484,6 +484,9 @@ def build_salary_pdf(d):
                                   ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
         stbl.hAlign = "LEFT"
         story.append(KeepTogether([Paragraph("Rezumat pe manopere", s_h2), Spacer(1, 2 * mm), stbl]))
+    if d.get("note"):
+        story += [Spacer(1, 5 * mm), KeepTogether([Paragraph("Notă", s_h2), Spacer(1, 1.5 * mm),
+                  Paragraph(_esc(d["note"]).replace("\n", "<br/>"), st("note", fontSize=9.5, leading=13))])]
     story += [Spacer(1, 14 * mm), Table([[Paragraph("Semnătura tehnicianului: ____________________", s_small),
                                           Paragraph("Aprobat: ____________________", s_small_r)]], colWidths=[W * 0.5, W * 0.5])]
     doc.build(story, onFirstPage=footer, onLaterPages=footer)
@@ -535,6 +538,10 @@ def build_salary_xlsx(d):
         ws.cell(r, 8, s["qty"])
         ws.cell(r, 9, s["rate"]).number_format = num.get(s["currency"], "0.00")
         ws.cell(r, 10, round(s["total"], 2)).number_format = num.get(s["currency"], "0.00")
+    if d.get("note"):
+        r += 2
+        ws.cell(r, 1, "Notă").font = bold
+        ws.cell(r + 1, 1, d["note"])
     for col, w in zip("ABCDEFGHIJK", (5, 11, 14, 12, 24, 44, 22, 10, 13, 14, 8)):
         ws.column_dimensions[col].width = w
     out = io.BytesIO()

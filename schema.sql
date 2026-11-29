@@ -259,3 +259,14 @@ CREATE TABLE IF NOT EXISTS tech_work (
 );
 CREATE INDEX IF NOT EXISTS idx_tw_tech ON tech_work(tech_id, done_on);
 CREATE INDEX IF NOT EXISTS idx_tw_case ON tech_work(case_id);
+
+-- Raport de salarizare editat manual (bonusuri, rețineri, rânduri ascunse), pe tehnician și perioadă
+CREATE TABLE IF NOT EXISTS salary_edits (
+  tech_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period_start TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  data TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (tech_id, period_start, period_end)
+);

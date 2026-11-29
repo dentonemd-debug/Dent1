@@ -1412,28 +1412,108 @@ def work_delete(work_id):
     return redirect(back if back and back.startswith("/") else url_for("case_detail", case_id=w["case_id"]) + "#manopere")
 
 
-def salary_data(tech_id, period):
-    import reports
-    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True)
-    if not tech:
-        abort(404)
+def salary_base_rows(tech_id, period):
     rows = q("""SELECT w.*, c.code, c.patient_code, c.teeth, COALESCE(NULLIF(d.clinic,''), d.name) AS client
                 FROM tech_work w JOIN cases c ON c.id=w.case_id JOIN users d ON d.id=c.doctor_id
                 WHERE w.tech_id=? AND w.done_on BETWEEN ? AND ? ORDER BY w.done_on, w.id""",
              (tech_id, period["start"], period["end"]))
+    return [dict(work_id=r["id"], case_id=r["case_id"], date=fmt_d(r["done_on"]), code=r["code"], patient=r["patient_code"],
+                 client=r["client"], work=r["op_name"], teeth=normalize_teeth(r["teeth"]) if r["unit"] == "dinte" else "",
+                 qty=r["qty"], rate=r["rate"], currency=r["currency"], hidden=False) for r in rows]
+
+
+def salary_edit(tech_id, period):
+    import json
+    r = q("SELECT * FROM salary_edits WHERE tech_id=? AND period_start=? AND period_end=?",
+          (tech_id, period["start"], period["end"]), one=True)
+    if not r:
+        return None
+    e = json.loads(r["data"])
+    e["updated_at"] = r["updated_at"]
+    return e
+
+
+def salary_data(tech_id, period, use_edit=True):
+    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','admin')", (tech_id,), one=True)
+    if not tech:
+        abort(404)
+    base = salary_base_rows(tech_id, period)
+    edit = salary_edit(tech_id, period) if use_edit else None
+    new_rows = []
+    if edit:
+        known = set(edit.get("work_ids") or [])
+        new_rows = [r for r in base if r["work_id"] not in known]  # manopere înregistrate după editare
+        rows = edit["rows"] + [dict(r, new=True) for r in new_rows]
+    else:
+        rows = base
     out, totals, summ = [], {}, {}
-    for i, r in enumerate(rows, 1):
-        out.append(dict(nr=i, id=r["id"], date=fmt_d(r["done_on"]), code=r["code"], case_id=r["case_id"], patient=r["patient_code"],
-                        client=r["client"], work=r["op_name"], teeth=normalize_teeth(r["teeth"]) if r["unit"] == "dinte" else "",
-                        qty=r["qty"], unit=r["unit"], rate=r["rate"], total=r["amount"], currency=r["currency"]))
-        totals[r["currency"]] = totals.get(r["currency"], 0) + r["amount"]
-        k = (r["op_name"], r["rate"], r["currency"])
-        s = summ.setdefault(k, dict(work=r["op_name"], rate=r["rate"], currency=r["currency"], qty=0, total=0))
-        s["qty"] += r["qty"]
-        s["total"] += r["amount"]
-    return dict(tech=tech, rows=out, totals=totals, summary=sorted(summ.values(), key=lambda s: -s["total"]),
+    for r in rows:
+        if r.get("hidden"):
+            continue
+        total = round(r["qty"] * r["rate"], 2)
+        out.append(dict(r, nr=len(out) + 1, total=total))
+        totals[r["currency"]] = round(totals.get(r["currency"], 0) + total, 2)
+        k = (r["work"], r["rate"], r["currency"])
+        sm = summ.setdefault(k, dict(work=r["work"], rate=r["rate"], currency=r["currency"], qty=0, total=0))
+        sm["qty"] += r["qty"]
+        sm["total"] += total
+    return dict(tech=tech, rows=out, totals=totals, summary=sorted(summ.values(), key=lambda x: -x["total"]),
                 period=period["text"], label=period["label"], key=period["key"], month_label=period["label"],
-                generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+                note=(edit or {}).get("note", ""), edited=bool(edit), edited_at=(edit or {}).get("updated_at"),
+                new_since_edit=len(new_rows), generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+
+
+@app.route("/salarizare/<int:tech_id>/editeaza", methods=["GET", "POST"])
+@roles_required("admin")
+def salary_edit_view(tech_id):
+    import json
+    p = report_period()
+    d = salary_data(tech_id, p)
+    args = {"de": p["start"], "pana": p["end"]}
+    key = (tech_id, p["start"], p["end"])
+    if request.method == "POST":
+        f = request.form
+        if f.get("action") == "reset":
+            ex("DELETE FROM salary_edits WHERE tech_id=? AND period_start=? AND period_end=?", key)
+            flash("Raportul a revenit la manoperele înregistrate.", "ok")
+            return redirect(url_for("salary_view", tech_id=tech_id, **args))
+        rows = []
+        try:
+            n = min(int(f.get("n") or 0), 3000)
+        except ValueError:
+            abort(400)
+        for i in range(n):
+            g_ = lambda k: (f.get(f"r{i}_{k}") or "").strip()
+            if g_("deleted") == "1" or (not g_("work") and not g_("rate")):
+                continue
+            try:
+                qty = float(g_("qty").replace(",", ".") or 1)
+                rate = float(g_("rate").replace(",", ".").replace(" ", "") or 0)
+            except ValueError:
+                flash(f"Rândul „{g_('work') or i + 1}”: cantitatea și tariful trebuie să fie numere.", "error")
+                return redirect(url_for("salary_edit_view", tech_id=tech_id, **args))
+            wid, cid = g_("work_id"), g_("case_id")
+            rows.append(dict(work_id=int(wid) if wid.isdigit() else None, case_id=int(cid) if cid.isdigit() else None,
+                             date=g_("date")[:20], code=g_("code")[:40], patient=g_("patient")[:80], client=g_("client")[:120],
+                             work=g_("work")[:200] or "—", teeth=g_("teeth")[:120], qty=qty, rate=round(rate, 2),
+                             currency=g_("currency") if g_("currency") in CURRENCIES else "MDL", hidden=g_("hidden") == "1"))
+        data = dict(rows=rows, note=f.get("note", "").strip()[:2000],
+                    work_ids=[r["work_id"] for r in salary_base_rows(tech_id, p)])
+        get_db().execute("""INSERT INTO salary_edits (tech_id, period_start, period_end, data, updated_by) VALUES (?,?,?,?,?)
+                            ON CONFLICT(tech_id, period_start, period_end) DO UPDATE SET data=excluded.data,
+                            updated_by=excluded.updated_by, updated_at=datetime('now')""",
+                         (*key, json.dumps(data, ensure_ascii=False), g.user["id"]))
+        get_db().commit()
+        flash("Raportul a fost salvat. PDF-ul și Excel-ul folosesc acum varianta editată.", "ok")
+        return redirect(url_for("salary_view", tech_id=tech_id, **args))
+    edit = salary_edit(tech_id, p)
+    if edit:
+        known = set(edit.get("work_ids") or [])
+        rows = edit["rows"] + [r for r in salary_base_rows(tech_id, p) if r["work_id"] not in known]
+    else:
+        rows = salary_base_rows(tech_id, p)
+    return render_template("salary_edit.html", d=d, p=p, rows=rows, note=(edit or {}).get("note", ""),
+                           edited=bool(edit), args=args)
 
 
 @app.route("/admin/salarizare")
@@ -1445,6 +1525,10 @@ def admin_salaries():
                  FROM users u LEFT JOIN tech_work w ON w.tech_id=u.id AND w.done_on BETWEEN ? AND ?
                  WHERE u.role IN ('tech','admin') GROUP BY u.id
                  HAVING u.active=1 OR n>0 ORDER BY u.role='admin', u.name""", (p["start"], p["end"]))
+    techs = [dict(t) for t in techs]
+    for t in techs:  # totalul din raport, inclusiv modificările manuale (bonusuri, rețineri)
+        d = salary_data(t["id"], p)
+        t["total"], t["edited"] = sum(d["totals"].values()), d["edited"]
     return render_template("admin/salaries.html", p=p, techs=techs, presets=report_presets(),
                            grand=sum(t["total"] for t in techs))
 
