@@ -310,3 +310,16 @@ tr.prio{background:#fff8f7}
 .urg-dd summary::-webkit-details-marker{display:none}
 .urg-dd[open] form{position:absolute;right:0;top:calc(100% + 6px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;gap:6px;width:320px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
 .btn.danger-solid{background:var(--danger,#d92d20);border-color:var(--danger,#d92d20);color:#fff;white-space:nowrap}
+
+/* File (tabs) */
+.utabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:4px 0 14px}
+.utabs a{padding:9px 14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;text-decoration:none;margin-bottom:-1px}
+.utabs a.on{color:var(--ink);border-color:var(--ink)}
+.utabs a i{font-style:normal;background:#eef0f3;border-radius:10px;padding:1px 8px;margin-left:6px;font-size:12px;color:#475467}
+.new-acc{margin-bottom:16px}
+.new-acc summary{cursor:pointer;list-style:none}
+.new-acc summary::-webkit-details-marker{display:none}
+.new-acc:not([open]){display:none}
+.role.r-admin,.role.r-tech{padding:2px 8px;border-radius:10px}
+.role.r-admin{background:#f4ebff;color:#6941c6}
+.role.r-tech{background:#ecfdf3;color:#067647}

@@ -1,43 +1,13 @@
 {% extends 'base.html' %}
 {% block title %}Utilizatori{% endblock %}
-{% block content %}
-<div class="head"><div><h1>Utilizatori</h1><p class="muted" style="margin:0">Doctorii nu se pot înregistra singuri. Laboratorul le creează contul.</p></div></div>
-
-<div class="card" style="margin-bottom:16px">
-  <h2>Cont nou</h2>
-  <form method="post" class="row">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="field"><label>Nume</label><input name="name" required placeholder="Dr. Nume Prenume" value="{{ prefill.get('name','') }}"></div>
-    <div class="field"><label>Email</label><input type="email" name="email" required value="{{ prefill.get('email','') }}"></div>
-    <div class="field" style="flex:0 0 150px"><label>Rol</label><select name="role">{% for k, l in ROLES.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
-    <div class="field"><label>Clinică</label><input name="clinic" value="{{ prefill.get('clinic','') }}"></div>
-    <div class="field" style="flex:0 0 140px"><label>Telefon</label><input name="phone" value="{{ prefill.get('phone','') }}"></div>
-    <div class="field"><label>Parolă inițială</label><input name="password" minlength="8" required></div>
-    <div class="field shrink"><button class="btn primary">Creează</button></div>
-  </form>
-</div>
-
-<div class="card table-card">
-  <table>
-    <thead><tr><th>Nume</th><th>Email</th><th>Rol</th><th>Clinică / telefon</th><th class="right">Cazuri</th><th>Status</th><th></th></tr></thead>
-    <tbody>
-    {% for u in users %}
-      <tr style="{{ 'opacity:.5' if not u.active }}">
-        <td><b>{{ u.name }}</b></td>
-        <td>{{ u.email }}</td>
-        <td><span class="role">{{ ROLES[u.role] }}</span></td>
-        <td>{{ u.clinic or '—' }}<div class="muted small">{{ u.phone }}</div></td>
-        <td class="right">{{ u.n_cases if u.role == 'doctor' else '' }}</td>
-        <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
-        <td class="right nowrap">
-          {% if u.role == 'doctor' %}<a class="btn sm" href="{{ url_for('admin_client_prices', user_id=u.id) }}">Prețuri{% if u.n_prices or u.discount %} ★{% endif %}</a>{% endif %}
+{% macro manage(u) %}
           <details style="display:inline-block;text-align:left">
             <summary class="btn sm">Gestionează</summary>
             <div class="card" style="position:absolute;right:40px;z-index:5;width:340px;max-height:80vh;overflow:auto;margin-top:6px;box-shadow:0 10px 30px rgba(0,0,0,.12)">
               <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit">
                 <div class="field"><label>Nume</label><input name="name" value="{{ u.name }}"></div>
-                <div class="field"><label>Clinică</label><input name="clinic" value="{{ u.clinic }}"></div>
+                {% if u.role == "doctor" %}<div class="field"><label>Clinică</label><input name="clinic" value="{{ u.clinic }}"></div>{% else %}<input type="hidden" name="clinic" value="{{ u.clinic }}">{% endif %}
                 <div class="field"><label>Telefon</label><input name="phone" value="{{ u.phone }}"></div>
                 {% if u.role == 'doctor' %}
                 <p class="muted small" style="margin:4px 0 8px"><b>Date pentru factură</b> (le vede doar contabilitatea)</p>
@@ -57,10 +27,69 @@
               </form>
             </div>
           </details>
-        </td>
+{% endmacro %}
+{% block content %}
+<div class="head"><div><h1>Utilizatori</h1><p class="muted" style="margin:0">{% if tab == 'clienti' %}Doctorii nu se pot înregistra singuri. Laboratorul le creează contul.{% else %}Conturile celor care lucrează în laborator.{% endif %}</p></div>
+  <div class="shrink"><a class="btn primary" href="#cont-nou" onclick="document.getElementById('cont-nou').open=true">{{ '+ Client nou' if tab == 'clienti' else '+ Angajat nou' }}</a></div></div>
+
+<nav class="utabs">
+  <a href="{{ url_for('admin_users', tab='clienti') }}" class="{{ 'on' if tab == 'clienti' }}">Clienți <i>{{ clients|selectattr('active')|list|length }}</i></a>
+  <a href="{{ url_for('admin_users', tab='echipa') }}" class="{{ 'on' if tab == 'echipa' }}">Echipa laboratorului <i>{{ team|selectattr('active')|list|length }}</i></a>
+</nav>
+
+<details class="card new-acc" id="cont-nou" {{ 'open' if prefill.get('email') or prefill.get('name') }}>
+  <summary><h2 style="display:inline">{{ 'Client nou (doctor)' if tab == 'clienti' else 'Angajat nou' }}</h2></summary>
+  <form method="post" class="row" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="kind" value="{{ tab }}">
+    <div class="field"><label>Nume</label><input name="name" required placeholder="{{ 'Dr. Nume Prenume' if tab == 'clienti' else 'Nume Prenume' }}" value="{{ prefill.get('name','') }}"></div>
+    <div class="field"><label>Email</label><input type="email" name="email" required value="{{ prefill.get('email','') }}"></div>
+    {% if tab == 'clienti' %}
+    <div class="field"><label>Clinică</label><input name="clinic" value="{{ prefill.get('clinic','') }}"></div>
+    {% else %}
+    <div class="field" style="flex:0 0 160px"><label>Rol</label><select name="role">{% for k, l in team_roles.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+    {% endif %}
+    <div class="field" style="flex:0 0 140px"><label>Telefon</label><input name="phone" value="{{ prefill.get('phone','') }}"></div>
+    <div class="field"><label>Parolă inițială</label><input name="password" minlength="8" required></div>
+    <div class="field shrink"><button class="btn primary">Creează</button></div>
+  </form>
+</details>
+
+<div class="card table-card">
+  <table>
+  {% if tab == 'clienti' %}
+    <thead><tr><th>Doctor</th><th>Clinică / telefon</th><th class="right">Active</th><th class="right">Total</th><th>Ultimul caz</th><th>Prețuri</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for u in clients %}
+      <tr style="{{ 'opacity:.5' if not u.active }}">
+        <td><b>{{ u.name }}</b><div class="muted small">{{ u.email }}</div></td>
+        <td>{{ u.clinic or '—' }}<div class="muted small">{{ u.phone }}</div></td>
+        <td class="right">{{ u.n_active or '—' }}</td>
+        <td class="right">{{ u.n_cases }}</td>
+        <td class="nowrap">{{ u.last_case[:10]|d if u.last_case else '—' }}</td>
+        <td class="nowrap">{% if u.discount %}−{{ u.discount|round(1)|string|replace('.0','') }}%{% endif %}{% if u.n_prices %}{{ ' · ' if u.discount }}{{ u.n_prices }} speciale{% endif %}{% if not u.discount and not u.n_prices %}<span class="muted">lista standard</span>{% endif %}</td>
+        <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
+        <td class="right nowrap"><a class="btn sm" href="{{ url_for('admin_client_prices', user_id=u.id) }}">Prețuri{% if u.n_prices or u.discount %} ★{% endif %}</a>
+          {{ manage(u) }}</td>
+      </tr>
+    {% else %}<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">Niciun client încă.</td></tr>{% endfor %}
+    </tbody>
+  {% else %}
+    <thead><tr><th>Nume</th><th>Rol</th><th>Telefon</th><th class="right">Cazuri în lucru</th><th>Ultima activitate</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for u in team %}
+      <tr style="{{ 'opacity:.5' if not u.active }}">
+        <td><b>{{ u.name }}</b><div class="muted small">{{ u.email }}</div></td>
+        <td><span class="role r-{{ u.role }}">{{ ROLES[u.role] }}</span></td>
+        <td>{{ u.phone or '—' }}</td>
+        <td class="right">{{ u.n_work or '—' }}</td>
+        <td class="nowrap">{{ u.last_seen[:10]|d if u.last_seen else '—' }}</td>
+        <td>{{ 'Activ' if u.active else 'Dezactivat' }}</td>
+        <td class="right nowrap">{{ manage(u) }}</td>
       </tr>
     {% endfor %}
     </tbody>
+  {% endif %}
   </table>
 </div>
 {% endblock %}

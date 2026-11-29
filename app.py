@@ -1405,25 +1405,37 @@ def admin_dashboard():
 @app.route("/admin/utilizatori", methods=["GET", "POST"])
 @roles_required("admin")
 def admin_users():
+    """Două file: clienții (doctorii) și echipa laboratorului (tehnicieni, administratori)."""
     if request.method == "POST":
         f = request.form
+        team = f.get("kind") == "echipa"
         email = f.get("email", "").strip().lower()
-        role = f.get("role", "doctor")
+        role = f.get("role", "tech") if team else "doctor"
         pw = f.get("password", "")
-        if not email or not f.get("name", "").strip() or role not in ROLES or len(pw) < 8:
-            flash("Completează numele, emailul, rolul și o parolă de minim 8 caractere.", "error")
+        tab = "echipa" if team else "clienti"
+        if not email or not f.get("name", "").strip() or role not in ROLES or (team and role == "doctor") or len(pw) < 8:
+            flash("Completează numele, emailul" + (", rolul" if team else "") + " și o parolă de minim 8 caractere.", "error")
         elif q("SELECT 1 FROM users WHERE email=?", (email,), one=True):
             flash("Există deja un cont cu acest email.", "error")
         else:
             ex("INSERT INTO users (email, name, role, clinic, phone, password_hash) VALUES (?,?,?,?,?,?)",
-               (email, f["name"].strip(), role, f.get("clinic", "").strip(), f.get("phone", "").strip(),
+               (email, f["name"].strip(), role, "" if team else f.get("clinic", "").strip(), f.get("phone", "").strip(),
                 generate_password_hash(pw)))
             flash(f"Cont creat pentru {email}. Trimite-i parola pe un canal sigur.", "ok")
-        return redirect(url_for("admin_users"))
-    users = q("""SELECT u.*, (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases,
-                        (SELECT COUNT(*) FROM client_prices p WHERE p.doctor_id=u.id) AS n_prices
-                 FROM users u ORDER BY u.role, u.name""")
-    return render_template("admin/users.html", users=users, prefill=request.args)
+        return redirect(url_for("admin_users", tab=tab))
+    tab = "echipa" if request.args.get("tab") == "echipa" else "clienti"
+    clients = q("""SELECT u.*,
+                          (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id AND c.status NOT IN ('livrat','anulat')) AS n_active,
+                          (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases,
+                          (SELECT MAX(created_at) FROM cases c WHERE c.doctor_id=u.id) AS last_case,
+                          (SELECT COUNT(*) FROM client_prices p WHERE p.doctor_id=u.id) AS n_prices
+                   FROM users u WHERE u.role='doctor' ORDER BY u.active DESC, COALESCE(NULLIF(u.clinic,''), u.name), u.name""")
+    team = q("""SELECT u.*,
+                       (SELECT COUNT(*) FROM cases c WHERE c.tech_id=u.id AND c.status NOT IN ('gata','livrat','anulat')) AS n_work,
+                       (SELECT MAX(e.created_at) FROM events e WHERE e.user_id=u.id) AS last_seen
+                FROM users u WHERE u.role<>'doctor' ORDER BY u.active DESC, u.role, u.name""")
+    return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args,
+                           team_roles={k: v for k, v in ROLES.items() if k != "doctor"})
 
 
 @app.route("/admin/utilizatori/<int:user_id>", methods=["POST"])
@@ -1453,7 +1465,7 @@ def admin_user_update(user_id):
             f.get("phone", "").strip(), f.get("legal_name", "").strip(), f.get("idno", "").strip(),
             f.get("legal_address", "").strip(), user_id))
         flash("Datele au fost salvate.", "ok")
-    return redirect(url_for("admin_users"))
+    return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
 
 
 def _num_or_none(v):
