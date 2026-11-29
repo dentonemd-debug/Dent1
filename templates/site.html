@@ -1,0 +1,63 @@
+{% extends 'public/_base.html' %}
+{% block css %}
+.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center;padding:64px 0 36px}
+h1{font-size:62px;line-height:1.02;letter-spacing:-.045em;margin:0 0 20px;font-weight:750}
+.lead{font-size:18px;color:#4b525c;max-width:520px;margin:0}
+.cards{display:flex;flex-direction:column;gap:14px}
+.cd{background:#fff;border:1px solid #e6e3dc;border-radius:18px;padding:24px;display:flex;align-items:center;gap:16px;transition:transform .12s,box-shadow .12s}
+.cd:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(17,20,24,.08)}
+.cd .ic{width:48px;height:48px;border-radius:13px;display:grid;place-items:center;font-size:21px;font-weight:800;flex:none}
+.cd b{font-size:18px;display:block;letter-spacing:-.01em}.cd span{color:#6b717a;font-size:14px}.cd .ar{margin-left:auto;font-size:24px;color:#9aa1ab}
+.cd.main{background:#111418;color:#fff;border-color:#111418}.cd.main span{color:#a6adb6}.cd.main .ic{background:#f26b1d;color:#fff}.cd.main .ar{color:#fff}
+.cd.sec .ic{background:#fdeee4;color:#f26b1d}
+.note{font-size:13px;color:#7b828c;margin:4px 4px 0}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #dedad2;padding-top:26px;gap:24px;margin-top:20px}
+.strip b{font-size:15.5px;display:block;margin-bottom:4px}.strip span{font-size:14px;color:#6b717a}
+.sec-h{font-size:32px;letter-spacing:-.035em;margin:70px 0 22px;font-weight:720}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.step{background:#fff;border:1px solid #e6e3dc;border-radius:16px;padding:20px}
+.step .n{width:30px;height:30px;border-radius:50%;background:#111418;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;margin-bottom:14px}
+.step b{display:block;font-size:16px;margin-bottom:4px}.step span{font-size:14px;color:#6b717a}
+.cta{margin-top:56px;background:#111418;color:#fff;border-radius:22px;padding:34px 38px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.cta h3{margin:0;font-size:26px;letter-spacing:-.03em;flex:1;min-width:260px}.cta p{margin:6px 0 0;color:#a6adb6;font-size:15px;font-weight:400}
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr;gap:28px;padding:30px 0 20px}
+  h1{font-size:42px}.lead{font-size:16.5px}
+  .strip,.steps{grid-template-columns:1fr 1fr}
+}
+@media (max-width:520px){h1{font-size:36px}.strip,.steps{grid-template-columns:1fr}.cd{padding:18px}.sec-h{font-size:26px;margin-top:50px}}
+{% endblock %}
+{% block body %}
+<section class="hero">
+  <div>
+    <h1>Laborator dentar<br>digital, pentru<br>cazuri <span class="o">complexe</span>.</h1>
+    <p class="lead">CAD/CAM, zirconiu, e.max și reabilitări All-on-X. Clinicile partenere trimit cazurile online și urmăresc fiecare etapă până la livrare.</p>
+  </div>
+  <div class="cards">
+    <a class="cd main" href="{{ url_for('login') }}"><div class="ic">→</div><div><b>Intră în cont</b><span>Trimiteți și urmăriți cazurile · clinici partenere și echipa</span></div><div class="ar">›</div></a>
+    <a class="cd sec" href="{{ url_for('partner_apply') }}"><div class="ic">+</div><div><b>Devino partener</b><span>Cerere de cont pentru clinica dumneavoastră</span></div><div class="ar">›</div></a>
+    <p class="note">Cazurile se trimit doar din contul clinicii. Nu aveți cont? Aplicați ca partener și vă contactăm.</p>
+  </div>
+</section>
+
+<section class="strip" id="servicii">
+  <div><b>CAD/CAM</b><span>Design digital, frezare și printare 3D</span></div>
+  <div><b>All-on-X</b><span>Bare frezate, zirconiu, PMMA provizoriu</span></div>
+  <div><b>Estetică</b><span>e.max, stratificare ceramică, fațete</span></div>
+  <div><b>Implantologie</b><span>Bonturi și coroane pe implant, toate sistemele</span></div>
+</section>
+
+<h2 class="sec-h" id="cum-lucram">Cum lucrăm cu clinicile partenere</h2>
+<section class="steps">
+  <div class="step"><div class="n">1</div><b>Trimiteți cazul online</b><span>Fișa digitală, scanări STL, poze și CBCT, direct din cont.</span></div>
+  <div class="step"><div class="n">2</div><b>Aprobați designul</b><span>Vedeți modelul 3D în browser și cereți corecturi dacă e nevoie.</span></div>
+  <div class="step"><div class="n">3</div><b>Urmăriți producția</b><span>Statusul fiecărei lucrări, în timp real, și notificări pe Telegram sau email.</span></div>
+  <div class="step"><div class="n">4</div><b>Livrare și raport lunar</b><span>Lucrarea ajunge la clinică, iar situația lunară o descărcați din cont.</span></div>
+</section>
+
+<section class="cta">
+  <h3>Lucrați cu noi?<p>Clinicile noi primesc cont după o scurtă discuție cu laboratorul.</p></h3>
+  <a class="btn org" href="{{ url_for('partner_apply') }}">Devino partener</a>
+  <a class="btn" style="border-color:#3a4048;color:#fff" href="{{ url_for('login') }}">Intră în cont</a>
+</section>
+{% endblock %}

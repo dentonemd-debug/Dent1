@@ -694,10 +694,41 @@ def login():
     return render_template("login.html")
 
 
+@app.route("/parteneriat", methods=["GET", "POST"])
+def partner_apply():
+    """Cererea unei clinici noi de a deveni parteneră. Contul îl creează laboratorul."""
+    import reports
+    sent = False
+    form = request.form if request.method == "POST" else {}
+    if request.method == "POST":
+        f = request.form
+        if f.get("website"):  # câmp ascuns pentru roboți
+            return redirect(url_for("partner_apply", ok=1))
+        clinic, contact = f.get("clinic", "").strip()[:160], f.get("contact", "").strip()[:120]
+        phone, email = f.get("phone", "").strip()[:40], f.get("email", "").strip().lower()[:160]
+        if not clinic or not contact or not (phone or email):
+            flash("Completați denumirea clinicii, persoana de contact și un telefon sau email.", "error")
+        else:
+            recent = q("SELECT COUNT(*) n FROM partner_requests WHERE created_at > datetime('now','-1 hour')", one=True)["n"]
+            if recent < 20:
+                ex("""INSERT INTO partner_requests (clinic, contact, phone, email, city, message) VALUES (?,?,?,?,?,?)""",
+                   (clinic, contact, phone, email, f.get("city", "").strip()[:80], f.get("message", "").strip()[:2000]))
+                link = public_url(url_for("admin_users", tab="cereri"))
+                for u in q("SELECT * FROM users WHERE active=1 AND role IN ('admin','reception')"):
+                    if "users" in user_perms(u):
+                        send_to_user(u, None, f"Cerere de parteneriat: {clinic}",
+                                     [f"Contact: {contact}", " · ".join(x for x in (phone, email) if x),
+                                      f.get("city", "").strip(), f.get("message", "").strip()[:400]], link, "Vezi cererea")
+            return redirect(url_for("partner_apply", ok=1))
+    if request.args.get("ok"):
+        sent = True
+    return render_template("partner.html", LAB=reports.LAB, sent=sent, form=form)
+
+
 @app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
-    return redirect(url_for("login"))
+    return redirect(url_for("index"))
 
 
 @app.route("/cont", methods=["GET", "POST"])
@@ -721,8 +752,10 @@ def account():
 # Cazuri
 # --------------------------------------------------------------------------
 @app.route("/")
-@login_required
 def index():
+    if g.user is None:
+        import reports
+        return render_template("site.html", LAB=reports.LAB)
     if can("dashboard"):
         return redirect(url_for("admin_dashboard"))
     if can("production") and g.user["role"] == "tech":
@@ -1917,9 +1950,14 @@ def admin_users():
             ex("INSERT INTO users (email, name, role, clinic, phone, password_hash) VALUES (?,?,?,?,?,?)",
                (email, f["name"].strip(), role, "" if team else f.get("clinic", "").strip(), f.get("phone", "").strip(),
                 generate_password_hash(pw)))
+            if f.get("req", "").isdigit():
+                uid = q("SELECT id FROM users WHERE email=?", (email,), one=True)["id"]
+                ex("UPDATE partner_requests SET status='acceptat', user_id=?, handled_by=? WHERE id=?", (uid, g.user["id"], int(f["req"])))
             flash(f"Cont creat pentru {email}. Trimite-i parola pe un canal sigur.", "ok")
         return redirect(url_for("admin_users", tab=tab))
-    tab = "echipa" if request.args.get("tab") == "echipa" else "clienti"
+    tab = request.args.get("tab") if request.args.get("tab") in ("echipa", "cereri") else "clienti"
+    requests_ = q("""SELECT r.*, u.name AS handler FROM partner_requests r LEFT JOIN users u ON u.id=r.handled_by
+                     ORDER BY r.status='nou' DESC, r.id DESC LIMIT 200""")
     clients = q("""SELECT u.*,
                           (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id AND c.status NOT IN ('livrat','anulat')) AS n_active,
                           (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases,
@@ -1930,7 +1968,7 @@ def admin_users():
                        (SELECT COUNT(*) FROM cases c WHERE c.tech_id=u.id AND c.status NOT IN ('gata','livrat','anulat')) AS n_work,
                        (SELECT MAX(e.created_at) FROM events e WHERE e.user_id=u.id) AS last_seen
                 FROM users u WHERE u.role<>'doctor' ORDER BY u.active DESC, u.role, u.name""")
-    return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args,
+    return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args, requests=requests_,
                            team_roles={k: v for k, v in ROLES.items() if k in STAFF_ROLES and (k != "admin" or is_owner())},
                            PERMISSIONS=PERMISSIONS, user_perms=user_perms, is_owner=is_owner, ROLE_DEFAULT_PERMS=ROLE_DEFAULT_PERMS)
 
@@ -1983,6 +2021,17 @@ def admin_user_update(user_id):
         ex("UPDATE users SET role=?, perms=? WHERE id=?", (role, perms, user_id))
         flash(f"Drepturile pentru {user['name']} au fost salvate.", "ok")
     return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
+
+
+@app.route("/admin/cereri/<int:req_id>", methods=["POST"])
+@perm_required("users")
+def partner_request_update(req_id):
+    st = request.form.get("status")
+    if st not in ("nou", "respins", "acceptat"):
+        abort(400)
+    ex("UPDATE partner_requests SET status=?, handled_by=? WHERE id=?", (st, g.user["id"], req_id))
+    flash("Cererea a fost actualizată.", "ok")
+    return redirect(url_for("admin_users", tab="cereri"))
 
 
 def _num_or_none(v):

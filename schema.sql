@@ -270,3 +270,18 @@ CREATE TABLE IF NOT EXISTS salary_edits (
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (tech_id, period_start, period_end)
 );
+
+-- Cereri de parteneriat trimise din site (clinici noi care vor cont)
+CREATE TABLE IF NOT EXISTS partner_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  clinic TEXT NOT NULL,
+  contact TEXT NOT NULL,
+  phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'nou',      -- nou | acceptat | respins
+  user_id INTEGER REFERENCES users(id),
+  handled_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

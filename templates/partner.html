@@ -1,0 +1,53 @@
+{% extends 'public/_base.html' %}
+{% block title %}Devino partener · 1LAB{% endblock %}
+{% block css %}
+.pg{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;padding:50px 0 10px;align-items:start}
+h1{font-size:46px;line-height:1.05;letter-spacing:-.04em;margin:0 0 16px;font-weight:750}
+.lead{font-size:17px;color:#4b525c;margin:0 0 22px}
+.li{display:flex;gap:12px;margin-bottom:14px;font-size:15px}.li i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#fdeee4;color:#f26b1d;display:grid;place-items:center;font-weight:800;flex:none;font-size:13px}
+.box{background:#fff;border:1px solid #e6e3dc;border-radius:20px;padding:30px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;font-size:13.5px;font-weight:600;margin:0 0 6px}
+input,textarea{width:100%;border:1px solid #d5d9df;border-radius:11px;padding:12px 14px;font:inherit;font-size:15px;background:#fff;margin-bottom:14px}
+input:focus,textarea:focus{outline:2px solid #111418;outline-offset:-1px;border-color:#111418}
+textarea{min-height:96px;resize:vertical}
+.err{background:#fdecea;color:#b42318;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+.ok{text-align:center;padding:40px 20px}.ok .ic{width:58px;height:58px;border-radius:50%;background:#e6f4f2;color:#0f766e;display:grid;place-items:center;font-size:28px;margin:0 auto 16px}
+.hp{position:absolute;left:-9999px}
+@media (max-width:860px){.pg{grid-template-columns:1fr;gap:26px;padding:24px 0}h1{font-size:34px}.row{grid-template-columns:1fr}.box{padding:22px}}
+{% endblock %}
+{% block body %}
+<div class="pg">
+  <div>
+    <h1>Devino <span class="o">partener</span>.</h1>
+    <p class="lead">Lăsați-ne datele clinicii. Vă sunăm, discutăm cum lucrați, apoi vă creăm contul în platformă.</p>
+    <div class="li"><i>1</i><span>Trimiteți cazurile online, cu scanări, poze și CBCT</span></div>
+    <div class="li"><i>2</i><span>Aprobați designul 3D din telefon sau calculator</span></div>
+    <div class="li"><i>3</i><span>Vedeți etapa fiecărei lucrări și primiți notificări</span></div>
+    <div class="li"><i>4</i><span>Prețuri și situația lunară, mereu la zi în cont</span></div>
+    <p class="lead" style="margin-top:22px;font-size:15px">Preferați telefonul? <a href="tel:{{ LAB.phone|replace(' ', '') }}" style="font-weight:650">{{ LAB.phone }}</a></p>
+  </div>
+  <div class="box">
+    {% if sent %}
+      <div class="ok"><div class="ic">✓</div><h2 style="margin:0 0 8px;letter-spacing:-.02em">Mulțumim! Am primit cererea.</h2>
+        <p style="color:#5b626b;margin:0 0 20px">Vă contactăm în cel mai scurt timp, de obicei în aceeași zi lucrătoare.</p>
+        <a class="btn gh" href="{{ url_for('index') }}">Înapoi la pagina principală</a></div>
+    {% else %}
+      {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="err">{{ msg }}</div>{% endfor %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <label>Denumirea clinicii *</label><input name="clinic" required value="{{ form.get('clinic','') }}" placeholder="ex. Clinica Dentară Smile">
+        <div class="row"><div><label>Persoana de contact *</label><input name="contact" required value="{{ form.get('contact','') }}" placeholder="Dr. Nume Prenume"></div>
+          <div><label>Localitatea</label><input name="city" value="{{ form.get('city','') }}" placeholder="Chișinău"></div></div>
+        <div class="row"><div><label>Telefon</label><input name="phone" type="tel" value="{{ form.get('phone','') }}" placeholder="+373 …"></div>
+          <div><label>Email</label><input name="email" type="email" value="{{ form.get('email','') }}" placeholder="clinica@…"></div></div>
+        <label>Ce lucrări faceți de obicei? <span style="color:#8a929e;font-weight:400">(opțional)</span></label>
+        <textarea name="message" placeholder="ex. coroane zirconiu, All-on-4, lucrăm cu scanner Medit…">{{ form.get('message','') }}</textarea>
+        <button class="btn org" style="width:100%;padding:14px">Trimite cererea</button>
+        <p style="font-size:12.5px;color:#8a929e;margin:12px 0 0">Telefonul sau emailul e suficient. Folosim datele doar ca să vă contactăm.</p>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

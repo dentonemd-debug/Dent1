@@ -48,19 +48,23 @@
 {% endif %}
 {% endmacro %}
 {% block content %}
-<div class="head"><div><h1>Utilizatori</h1><p class="muted" style="margin:0">{% if tab == 'clienti' %}Doctorii nu se pot înregistra singuri. Laboratorul le creează contul.{% else %}Conturile celor care lucrează în laborator.{% endif %}</p></div>
-  <div class="shrink"><a class="btn primary" href="#cont-nou" onclick="document.getElementById('cont-nou').open=true">{{ '+ Client nou' if tab == 'clienti' else '+ Angajat nou' }}</a></div></div>
+<div class="head"><div><h1>Utilizatori</h1><p class="muted" style="margin:0">{% if tab == 'clienti' %}Doctorii nu se pot înregistra singuri. Laboratorul le creează contul.{% elif tab == 'cereri' %}Clinici care au aplicat din site. „Creează cont” completează formularul cu datele lor.{% else %}Conturile celor care lucrează în laborator.{% endif %}</p></div>
+  {% if tab != 'cereri' %}<div class="shrink"><a class="btn primary" href="#cont-nou" onclick="document.getElementById('cont-nou').open=true">{{ '+ Client nou' if tab == 'clienti' else '+ Angajat nou' }}</a></div>{% endif %}</div>
 
 <nav class="utabs">
   <a href="{{ url_for('admin_users', tab='clienti') }}" class="{{ 'on' if tab == 'clienti' }}">Clienți <i>{{ clients|selectattr('active')|list|length }}</i></a>
   <a href="{{ url_for('admin_users', tab='echipa') }}" class="{{ 'on' if tab == 'echipa' }}">Echipa laboratorului <i>{{ team|selectattr('active')|list|length }}</i></a>
+  {% set new_req = requests|selectattr('status', 'equalto', 'nou')|list|length %}
+  <a href="{{ url_for('admin_users', tab='cereri') }}" class="{{ 'on' if tab == 'cereri' }}">Cereri parteneriat {% if new_req %}<i style="background:#f26b1d;color:#fff">{{ new_req }}</i>{% endif %}</a>
 </nav>
 
+{% if tab != 'cereri' %}
 <details class="card new-acc" id="cont-nou" {{ 'open' if prefill.get('email') or prefill.get('name') }}>
   <summary><h2 style="display:inline">{{ 'Client nou (doctor)' if tab == 'clienti' else 'Angajat nou' }}</h2></summary>
   <form method="post" class="row" style="margin-top:12px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="kind" value="{{ tab }}">
+    {% if prefill.get('req') %}<input type="hidden" name="req" value="{{ prefill.get('req') }}">{% endif %}
     <div class="field"><label>Nume</label><input name="name" required placeholder="{{ 'Dr. Nume Prenume' if tab == 'clienti' else 'Nume Prenume' }}" value="{{ prefill.get('name','') }}"></div>
     <div class="field"><label>Email</label><input type="email" name="email" required value="{{ prefill.get('email','') }}"></div>
     {% if tab == 'clienti' %}
@@ -73,7 +77,37 @@
     <div class="field shrink"><button class="btn primary">Creează</button></div>
   </form>
 </details>
+{% endif %}
 
+{% if tab == 'cereri' %}
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Clinică</th><th>Contact</th><th>Mesaj</th><th>Primită</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in requests %}
+      <tr style="{{ 'opacity:.55' if r.status != 'nou' }}">
+        <td><b>{{ r.clinic }}</b><div class="muted small">{{ r.city }}</div></td>
+        <td>{{ r.contact }}<div class="small">{% if r.phone %}<a href="tel:{{ r.phone|replace(' ','') }}">{{ r.phone }}</a>{% endif %}{% if r.phone and r.email %} · {% endif %}{% if r.email %}<a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %}</div></td>
+        <td class="small" style="max-width:300px">{{ r.message or '—' }}</td>
+        <td class="nowrap small">{{ r.created_at|dt }}</td>
+        <td>{% if r.status == 'nou' %}<span class="badge" style="background:#fdeee4;color:#b54708">Nouă</span>{% elif r.status == 'acceptat' %}<span class="badge st-gata">Cont creat</span>{% else %}<span class="badge">Respinsă</span>{% endif %}
+          {% if r.handler %}<div class="muted small">{{ r.handler }}</div>{% endif %}</td>
+        <td class="right nowrap">
+          {% if r.status == 'nou' %}
+          <a class="btn sm primary" href="{{ url_for('admin_users', tab='clienti', name=r.contact, clinic=r.clinic, email=r.email, phone=r.phone, req=r.id) }}#cont-nou">Creează cont</a>
+          <form method="post" action="{{ url_for('partner_request_update', req_id=r.id) }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm" name="status" value="respins">Respinge</button></form>
+          {% else %}
+          <form method="post" action="{{ url_for('partner_request_update', req_id=r.id) }}" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm link" name="status" value="nou">Redeschide</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted" style="text-align:center;padding:30px">Nicio cerere încă. Formularul public e la <a href="{{ url_for('partner_apply') }}" target="_blank">/parteneriat</a>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
 <div class="card table-card">
   <table>
   {% if tab == 'clienti' %}
@@ -112,4 +146,5 @@
   {% endif %}
   </table>
 </div>
+{% endif %}
 {% endblock %}
