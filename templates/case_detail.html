@@ -7,15 +7,26 @@
   {% if ext in ('dcm', 'dicom') or (f.kind == 'cbct' and ext in ('zip', '', 'ima')) %}{% set _ = dicoms.append(f) %}{% endif %}
 {% endfor %}
 {% set late = c.due_date and c.due_date < today and c.status not in ('gata','livrat','anulat') %}
+{% if c.urgent and c.status not in ('gata','livrat','anulat') %}
+<div class="urgent-banner"><b>● Caz urgent</b>{% if c.urgent_note %} — {{ c.urgent_note }}{% endif %}{% if c.due_date %} · termen {{ c.due_date|d }}{% endif %}
+  <form method="post" action="{{ url_for('case_urgent', case_id=c.id) }}" style="margin-left:auto"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="urgent" value="0"><button class="btn link sm">scoate urgența</button></form></div>
+{% endif %}
 <div class="head">
   <div>
     <p class="muted small" style="margin:0"><a href="{{ url_for('cases') }}">← Cazuri</a></p>
     <h1>{{ c.code }} <span class="badge st-{{ c.status }}" style="vertical-align:middle">{{ STATUS_LABEL[c.status] }}</span>
-      {% if is_lab() and c.status == 'productie' and c.stage %}<span class="badge" style="vertical-align:middle">{{ STAGE_LABEL[c.stage] }}</span>{% endif %}</h1>
+      {% if is_lab() and c.status == 'productie' and c.stage %}<span class="badge" style="vertical-align:middle">{{ STAGE_LABEL[c.stage] }}</span>{% endif %}
+      {% if c.urgent %}<span class="badge urgent-b" style="vertical-align:middle">URGENT</span>{% endif %}</h1>
     <p class="muted" style="margin:0">Pacient {{ c.patient_code }} · {{ c.work_name or 'Lucrare nespecificată' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}
       {% if c.due_date %} · termen <span class="{{ 'overdue' if late }}">{{ c.due_date|d }}</span>{% endif %}</p>
   </div>
   <div class="row" style="flex:0 0 auto">
+    {% if not c.urgent and c.status not in ('gata','livrat','anulat') %}
+    <details class="urg-dd"><summary class="btn">● Marchează urgent</summary>
+      <form method="post" action="{{ url_for('case_urgent', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="urgent" value="1">
+        <input name="urgent_note" maxlength="200" placeholder="Motiv (opțional)">
+        <button class="btn danger-solid">Marchează urgent</button></form></details>
+    {% endif %}
     {% if is_lab() %}<a class="btn" href="{{ url_for('case_label', case_id=c.id) }}" target="_blank">Etichetă QR</a>{% endif %}
     {% if files %}<a class="btn" href="{{ url_for('case_zip', case_id=c.id) }}">⬇ Descarcă tot (.zip)</a>{% endif %}
   </div>

@@ -296,6 +296,11 @@ if (order) {
   other.addEventListener('input', renderShades);
   renderShades();
 
+  // Urgență: cere termen și arată câmpul de motiv
+  const urg = order.querySelector('[data-urgent]'), urgBox = order.querySelector('[data-urgent-box]'), due = order.querySelector('[data-due]');
+  const urgSync = () => { urgBox.hidden = !urg.checked; due.required = urg.checked; };
+  order.querySelectorAll('[name=urgent]').forEach(r => r.addEventListener('change', urgSync)); urgSync();
+
   const impT = order.querySelector('[data-implant-toggle]'), imp = order.querySelector('[data-implant]');
   const impSync = () => { imp.hidden = !impT.checked; };
   impT.addEventListener('change', impSync); impSync();

@@ -26,7 +26,15 @@
       <div class="row">
         <div class="field"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
           <div class="muted small">Fără numele complet al pacientului.</div></div>
-        <div class="field"><label>Termen dorit</label><input type="date" name="due_date" min="{{ today }}" value="{{ form.get('due_date','') }}"></div>
+        <div class="field"><label>Termen dorit</label><input type="date" name="due_date" min="{{ today }}" value="{{ form.get('due_date','') }}" data-due></div>
+      </div>
+      <div class="seg-radio prio" style="margin-top:4px">
+        <label><input type="radio" name="urgent" value="0" {{ 'checked' if form.get('urgent') != '1' }}><span>Normal</span></label>
+        <label class="urg"><input type="radio" name="urgent" value="1" {{ 'checked' if form.get('urgent') == '1' }} data-urgent><span>● Urgent</span></label>
+      </div>
+      <div data-urgent-box hidden style="margin-top:10px">
+        <input name="urgent_note" value="{{ form.get('urgent_note','') }}" maxlength="200" placeholder="Motiv (opțional), ex. pacientul pleacă vineri">
+        <div class="muted small" style="margin-top:4px">Cazul urgent apare primul la laborator, marcat cu roșu. Alege și termenul.</div>
       </div>
     </div>
 

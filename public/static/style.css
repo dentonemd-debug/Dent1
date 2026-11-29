@@ -295,3 +295,18 @@ summary{list-style:none}summary::-webkit-details-marker{display:none}
 .odo .cbar.part{border-style:solid;border-color:var(--ink);color:var(--ink)}
 .odo .r-up .cx::after{top:7px}
 .odo .r-down .cx::after{top:auto;bottom:7px}
+
+/* Urgență */
+.seg-radio.prio .urg input:checked+span{background:var(--danger,#d92d20);border-color:var(--danger,#d92d20);color:#fff}
+.seg-radio.prio .urg span{color:var(--danger,#d92d20);font-weight:600}
+.badge.urgent-b{background:var(--danger,#d92d20);color:#fff;font-weight:700;letter-spacing:.02em;margin-left:6px}
+.job.prio{border-left:4px solid var(--danger,#d92d20);background:#fff5f4}
+tr.prio td:first-child{box-shadow:inset 4px 0 0 var(--danger,#d92d20)}
+tr.prio{background:#fff8f7}
+.urgent-banner{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fef3f2;border:1px solid #fecdca;color:#b42318;border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.urgent-banner .btn.link{color:#b42318}
+.urg-dd{position:relative}
+.urg-dd summary{list-style:none;color:var(--danger,#d92d20)}
+.urg-dd summary::-webkit-details-marker{display:none}
+.urg-dd[open] form{position:absolute;right:0;top:calc(100% + 6px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;gap:6px;width:320px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.btn.danger-solid{background:var(--danger,#d92d20);border-color:var(--danger,#d92d20);color:#fff;white-space:nowrap}

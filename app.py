@@ -168,7 +168,8 @@ MIGRATIONS = {
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
               ("work_summary", "TEXT NOT NULL DEFAULT ''"),
-              ("connectors", "TEXT NOT NULL DEFAULT ''")],  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+              ("connectors", "TEXT NOT NULL DEFAULT ''"),
+              ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''")],  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -618,7 +619,7 @@ def cases():
     if search:
         sql += " AND (c.code LIKE ? OR c.patient_code LIKE ? OR d.name LIKE ? OR d.clinic LIKE ?)"
         args += [f"%{search}%"] * 4
-    sql += " ORDER BY CASE WHEN c.status IN ('livrat','anulat') THEN 1 ELSE 0 END, c.due_date IS NULL, c.due_date, c.id DESC"
+    sql += " ORDER BY CASE WHEN c.status IN ('livrat','anulat') THEN 1 ELSE 0 END, CASE WHEN c.status IN ('gata','livrat','anulat') THEN 0 ELSE c.urgent END DESC, c.due_date IS NULL, c.due_date, c.id DESC"
     rows = q(sql, args)
 
     count_sql = "SELECT status, COUNT(*) n FROM cases"
@@ -791,6 +792,10 @@ def case_new():
                        AND status NOT IN ('livrat','anulat') ORDER BY id DESC""", (doctor_id, patient), one=True)
             if dup:
                 return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices, dup=dup)
+        urgent = 1 if f.get("urgent") == "1" else 0
+        if urgent and not f.get("due_date"):
+            flash("Pentru un caz urgent alege și termenul dorit.", "error")
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
         items, err = parse_items(f.get("items", ""), doctor_id)
         if err:
             flash(err, "error")
@@ -808,12 +813,13 @@ def case_new():
         shade = shade_summary(general, f.get("tooth_shades", ""), marked)
         first = items[0]
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
-                        due_date, notes, price_total, variant, currency, stage, implant, work_summary, connectors)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?)""",
+                        due_date, notes, price_total, variant, currency, stage, implant, work_summary, connectors,
+                        urgent, urgent_note)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?)""",
                      (code, doctor_id, patient, first["wt"]["id"], all_teeth, shade,
                       sum(it["qty"] for it in items), f.get("due_date") or None, f.get("notes", "").strip(),
                       round(sum(it["price"] for it in items), 2), first["variant"], first["wt"]["currency"], implant,
-                      items_summary(items), connectors))
+                      items_summary(items), connectors, urgent, f.get("urgent_note", "").strip()[:200] if urgent else ""))
         for pos, it in enumerate(items):
             ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                   VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
@@ -824,9 +830,10 @@ def case_new():
             log_event(case_id, f"Încărcate {saved} fișiere")
         if g.user["role"] == "doctor":
             c = get_case_or_404(case_id)
-            notify_lab(c, f"Lucrare nouă: {code}", [case_line(c), f"Doctor: {c['doctor_name']}"
+            notify_lab(c, ("🔴 URGENT · " if urgent else "") + f"Lucrare nouă: {code}", [case_line(c), f"Doctor: {c['doctor_name']}"
                        + (f" · {c['clinic']}" if c["clinic"] else ""),
-                       f"Termen: {fmt_d(c['due_date'])}" if c["due_date"] else "Fără termen"])
+                       f"Termen: {fmt_d(c['due_date'])}" if c["due_date"] else "Fără termen"]
+                       + ([f"Motiv urgență: {c['urgent_note']}"] if urgent and c["urgent_note"] else []))
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
     return render_template("case_new.html", work_types=work_types, doctors=doctors, form={}, prices=prices)
@@ -1002,7 +1009,7 @@ def case_sheet_text(c):
         f"Dinți: {c['teeth'] or '-'}",
         f"Culoare: {c['shade'] or '-'}",
         f"Coroane unite: {', '.join(splint_groups(c['connectors'])) or '-'}",
-        f"Termen: {c['due_date'] or '-'}",
+        f"Termen: {c['due_date'] or '-'}" + (" · URGENT" + (f" ({c['urgent_note']})" if c["urgent_note"] else "") if c["urgent"] else ""),
         f"Status: {STATUS_LABEL.get(c['status'], c['status'])}",
         "",
         "Observații:",
@@ -1024,6 +1031,26 @@ def case_comment(case_id):
         else:
             notify_lab(c, f"Mesaj nou de la {c['doctor_name']} · {c['code']}", [case_line(c), "", body[:600]])
     return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
+
+
+@app.route("/cazuri/<int:case_id>/urgent", methods=["POST"])
+@login_required
+def case_urgent(case_id):
+    """Doctorul (sau laboratorul) marchează / scoate urgența. Se aplică imediat."""
+    c = get_case_or_404(case_id)
+    on = 1 if request.form.get("urgent") == "1" else 0
+    note = request.form.get("urgent_note", "").strip()[:200] if on else ""
+    if on == c["urgent"] and note == c["urgent_note"]:
+        return redirect(url_for("case_detail", case_id=case_id))
+    ex("UPDATE cases SET urgent=?, urgent_note=?, updated_at=datetime('now') WHERE id=?", (on, note, case_id))
+    log_event(case_id, ("Marcat URGENT" + (f": {note}" if note else "")) if on else "Urgența a fost scoasă")
+    c = get_case_or_404(case_id)
+    if not is_lab():
+        notify_lab(c, (f"🔴 URGENT · {c['code']}" if on else f"Nu mai e urgent · {c['code']}"),
+                   [case_line(c), f"Termen: {fmt_d(c['due_date'])}" if c["due_date"] else "Fără termen"]
+                   + ([f"Motiv: {note}"] if note else []))
+    flash("Cazul e marcat urgent." if on else "Urgența a fost scoasă.", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
 
 
 @app.route("/cazuri/<int:case_id>/actualizare", methods=["POST"])
@@ -1182,7 +1209,7 @@ def production():
     if mine:
         sql += " AND c.tech_id=?"
         args.append(g.user["id"])
-    rows = q(sql + " ORDER BY c.due_date IS NULL, c.due_date, c.id", args)
+    rows = q(sql + " ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id", args)
     cols = {k: [] for k in STAGE_KEYS if k != "livrat"}
     for r in rows:
         cols.get(r["stage"] if r["stage"] in cols else "nou").append(r)
