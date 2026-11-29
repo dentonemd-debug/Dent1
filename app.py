@@ -671,6 +671,25 @@ def parse_connectors(raw, teeth):
     return ", ".join(sorted(set(out), key=lambda k: (ARCH_ROWS[0] + ARCH_ROWS[1]).index(k.split("-")[0])))
 
 
+def shade_summary(general, raw, marked):
+    """Culoarea generală + culorile pe dinți → „A2 · A3: 31, 32, 41, 42”."""
+    try:
+        per = json.loads(raw or "{}")
+    except ValueError:
+        per = {}
+    order = ARCH_ROWS[0] + ARCH_ROWS[1]
+    per = {t: str(v).strip()[:30] for t, v in per.items() if t in marked and str(v).strip() and str(v).strip() != general}
+    if not per:
+        return general
+    by = {}
+    for t in sorted(per, key=order.index):
+        by.setdefault(per[t], []).append(t)
+    rest = [t for t in order if t in marked and t not in per]
+    parts = ([f"{general}" + (": " + ", ".join(rest) if by else "")] if general and rest else [])
+    parts += [f"{sh}: {', '.join(ts)}" for sh, ts in by.items()]
+    return " · ".join(parts)[:400]
+
+
 def splint_groups(raw):
     """„14-15, 15-16, 42-43” → ["14–16", "42–43"] (blocuri de coroane unite)."""
     conns = {p.strip() for p in (raw or "").split(",") if p.strip()}
@@ -776,13 +795,15 @@ def case_new():
             info["system"] = (f.get("imp_system_other", "") if f.get("imp_system") == "__other" else f.get("imp_system", "")).strip()[:120]
             implant = json.dumps(info, ensure_ascii=False)
         all_teeth = normalize_teeth(", ".join(t for it in items for t in it["teeth"]))
-        connectors = parse_connectors(f.get("connectors", ""), {t for it in items for t in it["teeth"]})
+        marked = {t for it in items for t in it["teeth"]}
+        connectors = parse_connectors(f.get("connectors", ""), marked)
+        general = (f.get("shade_custom", "") if f.get("shade") == "__other" else f.get("shade", "")).strip()[:40]
+        shade = shade_summary(general, f.get("tooth_shades", ""), marked)
         first = items[0]
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
                         due_date, notes, price_total, variant, currency, stage, implant, work_summary, connectors)
                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?)""",
-                     (code, doctor_id, patient, first["wt"]["id"], all_teeth,
-                      (f.get("shade_custom", "") if f.get("shade") == "__other" else f.get("shade", "")).strip()[:40],
+                     (code, doctor_id, patient, first["wt"]["id"], all_teeth, shade,
                       sum(it["qty"] for it in items), f.get("due_date") or None, f.get("notes", "").strip(),
                       round(sum(it["price"] for it in items), 2), first["variant"], first["wt"]["currency"], implant,
                       items_summary(items), connectors))

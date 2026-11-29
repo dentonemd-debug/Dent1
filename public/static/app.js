@@ -112,6 +112,7 @@ if (order) {
       list.appendChild(el);
     });
     paint(); save();
+    if (window.renderShades) window.renderShades();
   };
   const markActive = () => [...list.children].forEach((el, i) => el.classList.toggle('on', i === active));
   const connIn = order.querySelector('[data-conns]'), cxs = [...order.querySelectorAll('[data-cx]')];
@@ -179,6 +180,61 @@ if (order) {
   const other = order.querySelector('[data-shade-custom]');
   const shadeSync = () => { other.hidden = !order.querySelector('[data-shade-other]').checked; };
   order.querySelectorAll('[name=shade]').forEach(r => r.addEventListener('change', shadeSync)); shadeSync();
+
+  // Culoare pe fiecare dinte
+  const mix = order.querySelector('[data-shade-mix]'), panel = order.querySelector('[data-shade-panel]');
+  const tsIn = order.querySelector('[data-tooth-shades]'), tsBox = order.querySelector('[data-shade-teeth]');
+  let tshades = {}; try { tshades = JSON.parse(tsIn.value || '{}'); } catch (e) { tshades = {}; }
+  const general = () => {
+    const r = order.querySelector('[name=shade]:checked');
+    if (!r || !r.value) return '';
+    return r.value === '__other' ? other.value.trim() : r.value;
+  };
+  const bCustom = order.querySelector('[data-brush-custom]');
+  const curShade = () => {
+    if (bCustom.value.trim()) return bCustom.value.trim();
+    const r = order.querySelector('[data-brush]:checked'); return r ? r.value : '';
+  };
+  order.querySelectorAll('[data-brush]').forEach(r => r.addEventListener('change', () => { bCustom.value = ''; }));
+  const allMarked = () => ORDER.filter(marked);
+  const shadeSave = () => {
+    const keep = {}; if (mix.checked) allMarked().forEach(t => { if (tshades[t]) keep[t] = tshades[t]; });
+    tsIn.value = Object.keys(keep).length ? JSON.stringify(keep) : '';
+  };
+  window.renderShades = () => {
+    panel.hidden = !mix.checked;
+    tsBox.innerHTML = '';
+    const ts = allMarked();
+    if (!ts.length) tsBox.innerHTML = '<span class="muted small">Marchează întâi dinții la pasul 2.</span>';
+    let lastRow = null;
+    ts.forEach(t => {
+      const row = '12'.includes(t[0]) ? 'up' : 'down';
+      if (lastRow && row !== lastRow) tsBox.appendChild(Object.assign(document.createElement('div'), { className: 'shade-break' }));
+      lastRow = row;
+      const b = document.createElement('button'); b.type = 'button';
+      const own = tshades[t];
+      b.className = 'shade-t' + (own ? ' own' : '');
+      b.innerHTML = `<b>${t}</b><span>${own || general() || '—'}</span>`;
+      b.addEventListener('click', () => {
+        const sh = curShade(); if (!sh) { alert('Alege întâi o culoare din pensulă.'); return; }
+        tshades[t] = tshades[t] === sh ? undefined : sh; if (!tshades[t]) delete tshades[t];
+        renderShades(); shadeSave();
+      });
+      tsBox.appendChild(b);
+    });
+    shadeSave();
+  };
+  order.querySelectorAll('[data-shade-arch]').forEach(a => a.addEventListener('click', () => {
+    const k = a.dataset.shadeArch;
+    if (k === 'none') tshades = {};
+    else { const sh = curShade(); if (!sh) { alert('Alege întâi o culoare din pensulă.'); return; }
+      allMarked().filter(t => (k === 'up') === '12'.includes(t[0])).forEach(t => { tshades[t] = sh; }); }
+    renderShades();
+  }));
+  mix.addEventListener('change', renderShades);
+  order.querySelectorAll('[name=shade]').forEach(r => r.addEventListener('change', renderShades));
+  other.addEventListener('input', renderShades);
+  renderShades();
 
   const impT = order.querySelector('[data-implant-toggle]'), imp = order.querySelector('[data-implant]');
   const impSync = () => { imp.hidden = !impT.checked; };
