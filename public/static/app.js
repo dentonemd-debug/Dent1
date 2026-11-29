@@ -128,15 +128,44 @@ if (order) {
       const [a, b] = c.dataset.cx.split('-'), ok = marked(a) && marked(b);
       c.classList.toggle('na', !ok); c.classList.toggle('on', ok && conns.has(c.dataset.cx));
     });
+    try { renderBars(); } catch (e) {}
   };
   cxs.forEach(c => c.addEventListener('click', () => {
     if (c.classList.contains('na')) return;
     conns.has(c.dataset.cx) ? conns.delete(c.dataset.cx) : conns.add(c.dataset.cx); paint(); save();
   }));
-  order.querySelectorAll('[data-join]').forEach(bt => bt.addEventListener('click', () => {
-    cxs.forEach(c => { if (!c.classList.contains('na')) bt.dataset.join === 'all' ? conns.add(c.dataset.cx) : conns.delete(c.dataset.cx); });
-    paint(); save();
-  }));
+  // Bare de unire: una pentru fiecare grup de dinți marcați alăturați („Unește 15–25”)
+  const odoEl = order.querySelector('[data-odo]'), rowsEl = odoEl.querySelectorAll('.odo-row');
+  const tracks = ['up', 'down'].map((k, i) => {
+    const tr = document.createElement('div'); tr.className = 'cbar-track ' + k;
+    i === 0 ? odoEl.insertBefore(tr, rowsEl[0]) : odoEl.appendChild(tr); return tr;
+  });
+  rowsEl[0].classList.add('r-up'); rowsEl[1].classList.add('r-down');
+  const ROWS2 = [ORDER.slice(0, 16), ORDER.slice(16)];
+  const btnOf = t => btns[ORDER.indexOf(t)];
+  const renderBars = () => {
+    ROWS2.forEach((r, ri) => {
+      const tr = tracks[ri]; tr.innerHTML = '';
+      const runs = []; let run = [];
+      r.forEach(t => { if (marked(t)) run.push(t); else { if (run.length > 1) runs.push(run); run = []; } });
+      if (run.length > 1) runs.push(run);
+      tr.classList.toggle('empty', !runs.length);
+      runs.forEach(rn => {
+        const keys = rn.slice(1).map((t, i) => rn[i] + '-' + t), n = keys.filter(k => conns.has(k)).length;
+        const st = n === keys.length ? 'on' : n ? 'part' : 'off', lbl = rn[0] + '–' + rn[rn.length - 1];
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cbar ' + st;
+        const a = btnOf(rn[0]), z = btnOf(rn[rn.length - 1]);
+        b.style.left = (a.offsetLeft - tr.offsetLeft) + 'px'; b.style.width = (z.offsetLeft + z.offsetWidth - a.offsetLeft) + 'px';
+        const short = rn.length < 8;
+        b.textContent = st === 'on' ? (short ? '✓ Unite ' + lbl : '✓ Unite ' + lbl + ' · apasă pentru a separa')
+          : st === 'part' ? (short ? 'Parțial unite ' + lbl : 'Parțial unite ' + lbl + ' · apasă pentru a uni tot') : 'Unește ' + lbl;
+        b.title = st === 'on' ? 'Separă coroanele ' + lbl : 'Unește coroanele ' + lbl;
+        b.addEventListener('click', () => { keys.forEach(k => st === 'on' ? conns.delete(k) : conns.add(k)); paint(); save(); });
+        tr.appendChild(b);
+      });
+    });
+  };
+  window.addEventListener('resize', () => renderBars());
   const save = () => {
     hidden.value = JSON.stringify(items.map(it => ({ ...it, teeth: ORDER.filter(t => it.teeth.includes(t)) })));
     connIn.value = [...conns].filter(k => k.split('-').every(marked)).join(', ');

@@ -284,3 +284,14 @@ summary{list-style:none}summary::-webkit-details-marker{display:none}
 .shade-sum{margin-top:10px;color:#475467}
 .shade-sum:empty{display:none}
 .chips input[data-brush-custom]{position:static;opacity:1;pointer-events:auto}
+
+/* Bare de unire a coroanelor */
+.odo[data-odo]{position:relative}
+.cbar-track{position:relative;height:22px;margin:-2px 0}
+.cbar-track.empty{height:4px}
+.odo .cbar{position:absolute;top:2px;height:20px;line-height:17px;border-radius:10px;border:1.5px dashed #98a2b3;background:#fff;color:#475467;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+.odo .cbar:hover{border-color:var(--ink);color:var(--ink)}
+.odo .cbar.on{border:none;background:var(--ink);color:#fff}
+.odo .cbar.part{border-style:solid;border-color:var(--ink);color:var(--ink)}
+.odo .r-up .cx::after{top:7px}
+.odo .r-down .cx::after{top:auto;bottom:7px}

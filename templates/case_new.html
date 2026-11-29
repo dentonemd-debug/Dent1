@@ -38,8 +38,7 @@
       <button type="button" class="btn sm" data-add-item style="margin:4px 0 14px">+ Adaugă altă lucrare</button>
       <input type="hidden" name="connectors" value="{{ form.get('connectors','') }}" data-conns>
       {{ odo(live=true) }}
-      <div class="odo-tools"><span class="muted">Shift + clic: toți dinții dintre două. Punctul dintre dinți: coroane unite / separate. Pentru lucrarea selectată:</span> <button type="button" class="btn link" data-arch="up">toată arcada sus</button> · <button type="button" class="btn link" data-arch="down">toată arcada jos</button> · <button type="button" class="btn link" data-arch="none">șterge dinții</button>
-        <br><span class="muted">Toți dinții marcați:</span> <button type="button" class="btn link" data-join="all">unește (punte / bloc)</button> · <button type="button" class="btn link" data-join="none">separă</button></div>
+      <div class="odo-tools"><span class="muted">Shift + clic: toți dinții dintre două. Bara neagră: unește coroanele; punctul dintre doi dinți: unite / separate doar acolo. Pentru lucrarea selectată:</span> <button type="button" class="btn link" data-arch="up">toată arcada sus</button> · <button type="button" class="btn link" data-arch="down">toată arcada jos</button> · <button type="button" class="btn link" data-arch="none">șterge dinții</button></div>
       <template data-item-tpl>
         <div class="item">
           <span class="item-dot"></span>
