@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:radial-gradient(900px 500px at 50% 60%,#1a1d22,#0b0c0f);width:1280px;height:720px;overflow:hidden;font-family:'Inter Display','Inter',sans-serif;color:#fff}
+canvas{position:absolute;inset:0;width:1280px;height:720px}
+.shade{position:absolute;left:0;right:0;bottom:0;height:260px;background:linear-gradient(transparent,#0b0c0fdd)}
+.lab{position:absolute;left:64px;bottom:58px;opacity:0;transition:none}
+.lab .n{font-family:ui-monospace,monospace;font-size:15px;color:#f26b1d;letter-spacing:.12em}
+.lab .t{font-size:40px;font-weight:700;letter-spacing:-.03em;margin-top:6px}
+.lab .s{font-size:17px;color:#9aa1ab;margin-top:6px}
+.wm{position:absolute;right:56px;top:44px;font-weight:800;font-size:24px;letter-spacing:-.04em}.wm i{font-style:normal;color:#f26b1d}
+.end{position:absolute;inset:0;display:grid;place-items:center;opacity:0;background:#0b0c0f}
+.end div{text-align:center}.end b{font-size:84px;letter-spacing:-.05em;font-weight:800}.end b i{font-style:normal;color:#f26b1d}
+.end span{display:block;font-size:14px;letter-spacing:.4em;color:#9aa1ab;margin-top:8px}
+.bar{position:absolute;left:64px;right:64px;top:48px;height:2px;background:#ffffff14}.bar i{display:block;height:2px;background:#f26b1d;width:0}
+</style></head><body>
+<canvas data-lab3d data-src="arch.bin" data-manual="1"></canvas>
+<div class="shade"></div><div class="bar"><i id="pb"></i></div>
+<div class="wm">1LAB<i>.</i></div>
+<div class="lab" id="l1"><div class="n">01 — SCANARE</div><div class="t">Scanarea intraorală devine model digital</div><div class="s">STL de la clinică, verificat în laborator</div></div>
+<div class="lab" id="l2"><div class="n">02 — DESIGN CAD</div><div class="t">Fiecare coroană, modelată la micron</div><div class="s">Aprobată de doctor în 3D, direct din platformă</div></div>
+<div class="lab" id="l3"><div class="n">03 — ZIRCONIU</div><div class="t">Frezare, sinterizare, finisare manuală</div><div class="s">Precizie digitală, estetică naturală</div></div>
+<div class="end" id="end"><div><b>1LAB<i>.</i></b><span>DENTAL LABORATORY</span></div></div>
+<script src="lab3d.js"></script>
+<script>
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)), ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2, L=(a,b,t)=>a+(b-a)*t;
+const V={hero:{dist:128,elev:0.72,target:[0,-2,-3]},close:{dist:74,elev:0.55,target:[20,-14,0]},top:{dist:150,elev:1.25,target:[-16,2,0]}};
+const mix=(A,B,t)=>({dist:L(A.dist,B.dist,t),elev:L(A.elev,B.elev,t),target:A.target.map((v,i)=>L(v,B.target[i],t)),fov:0.5});
+function fade(id,t,a,b){const e=document.getElementById(id);const o=clamp((t-a)/0.5)*clamp((b-t)/0.5);e.style.opacity=o;e.style.transform=`translateY(${(1-clamp((t-a)/0.6))*14}px)`}
+window.frame=function(t){ // 0..14 s
+  const c=document.querySelector('canvas').lab3d; let s;
+  if(t<5){ s={sweep:L(-42,42,ease(clamp((t-0.6)/4))),wire:1,glow:t<4.7?1:0,rot:L(-0.25,0.05,t/5),view:V.hero}; }
+  else if(t<9){ const k=ease(clamp((t-5)/1.6)); s={sweep:L(42,-42,ease(clamp((t-5)/0.8))),wire:1,glow:0,rot:L(0.05,0.12,(t-5)/4),view:mix(V.hero,V.close,k)};
+     if(t>6.8){ s.sweep=L(-42,2,ease(clamp((t-6.8)/2))); s.glow=t<8.7?1:0; } }
+  else { const k=ease(clamp((t-9)/2)); s={sweep:42,wire:0,glow:0,rot:L(0.12,0.6,(t-9)/5),view:mix(V.close,V.top,k)}; }
+  c.render(s);
+  fade('l1',t,0.4,5.0); fade('l2',t,5.2,8.8); fade('l3',t,9.0,12.6);
+  document.getElementById('end').style.opacity=clamp((t-12.8)/0.6);
+  document.getElementById('pb').style.width=(t/14*100)+'%';
+};
+</script></body></html>

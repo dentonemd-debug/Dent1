@@ -26,16 +26,25 @@ a{color:inherit;text-decoration:none}.o{color:#f26b1d}
   .top nav a.hide-m{display:none}.top nav{gap:14px}
 }
 {% block css %}{% endblock %}
+body.dark{background:#0b0c0f;color:#f2f3f5}
+body.dark .wm small,body.dark .top nav,body.dark .foot{color:#8b929c}
+body.dark .btn.gh{background:transparent;border-color:#2c3138;color:#f2f3f5}
+body.dark .foot{border-color:#23272e}body.dark .foot b{color:#f2f3f5}
+body.dark .box{background:#131519;border-color:#23272e}
+body.dark input,body.dark textarea{background:#0f1114;border-color:#2c3138;color:#f2f3f5}
+body.dark input:focus,body.dark textarea:focus{outline-color:#f26b1d;border-color:#f26b1d}
+body.dark .lead{color:#8b929c}body.dark .li i{background:#2a1a10}
 </style>
 </head>
-<body>
+<body class="{{ 'dark' if dark }}">
 <div class="wrap">
   <header class="top">
-    <a href="{{ url_for('index') }}" class="wm" aria-label="1LAB">1LAB<i>.</i><small>DENTAL LABORATORY</small></a>
+    <a href="{{ url_for('site_dark') if dark else url_for('index') }}" class="wm" aria-label="1LAB">1LAB<i>.</i><small>DENTAL LABORATORY</small></a>
     <nav>
       <a class="hide-m" href="{{ url_for('index') }}#servicii">Servicii</a>
       <a class="hide-m" href="{{ url_for('index') }}#cum-lucram">Cum lucrăm</a>
       <a class="hide-m" href="{{ url_for('index') }}#contact">Contact</a>
+      {% if not dark %}<a class="hide-m" href="{{ url_for('site_dark') }}" title="Varianta întunecată">☾</a>{% endif %}
       <a class="btn gh" href="{{ url_for('login') }}" style="padding:9px 14px">Intră în cont</a>
     </nav>
   </header>
