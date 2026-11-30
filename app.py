@@ -2002,9 +2002,33 @@ def salary_base_rows(tech_id, period):
                 FROM tech_work w JOIN cases c ON c.id=w.case_id JOIN users d ON d.id=c.doctor_id
                 WHERE w.tech_id=? AND w.done_on BETWEEN ? AND ? ORDER BY w.done_on, w.id""",
              (tech_id, period["start"], period["end"]))
-    return [dict(work_id=r["id"], case_id=r["case_id"], date=fmt_d(r["done_on"]), code=r["code"], patient=r["patient_code"],
+    base = [dict(work_id=r["id"], case_id=r["case_id"], date=fmt_d(r["done_on"]), code=r["code"], patient=r["patient_code"],
                  client=r["client"], work=r["op_name"], teeth=normalize_teeth(r["teeth"]) if r["unit"] == "dinte" else "",
                  qty=r["qty"], rate=r["rate"], currency=r["currency"], hidden=False) for r in rows]
+    out = base + salary_step_rows(tech_id, period)
+    out.sort(key=lambda r: (r["date"][6:10], r["date"][3:5], r["date"][:2]))  # dd.mm.yyyy → cronologic
+    return out
+
+
+def salary_step_rows(tech_id, period):
+    """Etapele bifate fără plată separată (tehnician la salariu fix sau etapă fără cost) — apar în raport cu 0,
+    ca să se vadă tot ce a lucrat. work_id negativ = id-ul bifei, ca să nu se amestece cu manoperele."""
+    out = []
+    for d in q("""SELECT d.*, c.code, c.patient_code, c.teeth AS case_teeth, c.quantity AS case_qty,
+                         COALESCE(NULLIF(u.clinic,''), u.name) AS client, i.teeth AS item_teeth, i.quantity AS item_qty,
+                         COALESCE(w1.name, w2.name, 'Lucrare') AS wt_name, s.unit
+                  FROM step_done d JOIN cases c ON c.id=d.case_id JOIN users u ON u.id=c.doctor_id
+                  LEFT JOIN case_items i ON i.id=d.item_id LEFT JOIN work_types w1 ON w1.id=i.work_type_id
+                  LEFT JOIN work_types w2 ON w2.id=c.work_type_id LEFT JOIN work_steps s ON s.id=d.step_id
+                  WHERE d.done_by=? AND d.work_id IS NULL AND date(d.done_at) BETWEEN ? AND ? ORDER BY d.done_at, d.id""",
+               (tech_id, period["start"], period["end"])):
+        teeth = normalize_teeth(d["item_teeth"] if d["item_id"] else d["case_teeth"])
+        per_tooth = (d["unit"] or "dinte") == "dinte"
+        qty = (len(teeth_set(teeth)) or (d["item_qty"] if d["item_id"] else d["case_qty"]) or 1) if per_tooth else 1
+        out.append(dict(work_id=-d["id"], case_id=d["case_id"], date=fmt_d(d["done_at"][:10]), code=d["code"],
+                        patient=d["patient_code"], client=d["client"], work=f"{d['wt_name']}: {d['step_name']}",
+                        teeth=teeth if per_tooth else "", qty=float(qty), rate=0.0, currency="MDL", hidden=False))
+    return out
 
 
 def salary_edit(tech_id, period):
