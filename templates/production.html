@@ -27,7 +27,7 @@
           <div>{{ c.work_name or 'Lucrare' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}</div>
           <div class="muted small">{{ c.patient_code }} · {{ c.clinic or c.doctor_name }}</div>
           <div class="job-foot small">
-            <span class="{{ 'overdue' if late }}{{ ' soon' if near }}">{{ c.due_date|d if c.due_date else 'fără termen' }}</span>
+            <span class="{{ 'overdue' if late }}{{ ' soon' if near }}">{{ c.due_date|d if c.due_date else 'fără termen' }}{% if c.due_date and c.due_time %} {{ c.due_time }}{% endif %}</span>
             <span class="muted">{{ c.tech_name or 'neatribuit' }}</span>
           </div>
         </a>

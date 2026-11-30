@@ -10,6 +10,7 @@ import csv
 import io
 import json
 import os
+import re
 import secrets
 import sqlite3
 import uuid
@@ -204,7 +205,8 @@ MIGRATIONS = {
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
               ("work_summary", "TEXT NOT NULL DEFAULT ''"),
               ("connectors", "TEXT NOT NULL DEFAULT ''"),
-              ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''")],  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+              ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''"),
+              ("due_time", "TEXT NOT NULL DEFAULT ''")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -674,6 +676,22 @@ def fmt_dt(s):
         return s
 
 
+def clean_time(v):
+    """„9:5” / „09:05” → „09:05”; altceva → „”."""
+    v = (v or "").strip()
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", v)
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return ""
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
+def due_text(c):
+    """„Termen: 05.12.2026 · fixare la 14:30” pentru notificări."""
+    if not c["due_date"]:
+        return "Fără termen"
+    return f"Termen: {fmt_d(c['due_date'])}" + (f" · fixare la {c['due_time']}" if c["due_time"] else "")
+
+
 @app.template_filter("d")
 def fmt_d(s):
     if not s:
@@ -998,12 +1016,13 @@ def case_new():
         first = items[0]
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
                         due_date, notes, price_total, variant, currency, stage, implant, work_summary, connectors,
-                        urgent, urgent_note)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?)""",
+                        urgent, urgent_note, due_time)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?,?)""",
                      (code, doctor_id, patient, first["wt"]["id"], all_teeth, shade,
                       sum(it["qty"] for it in items), f.get("due_date") or None, f.get("notes", "").strip(),
                       round(sum(it["price"] for it in items), 2), first["variant"], first["wt"]["currency"], implant,
-                      items_summary(items), connectors, urgent, f.get("urgent_note", "").strip()[:200] if urgent else ""))
+                      items_summary(items), connectors, urgent, f.get("urgent_note", "").strip()[:200] if urgent else "",
+                      clean_time(f.get("due_time")) if f.get("due_date") else ""))
         for pos, it in enumerate(items):
             ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                   VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
@@ -1016,7 +1035,7 @@ def case_new():
             c = get_case_or_404(case_id)
             notify_lab(c, ("🔴 URGENT · " if urgent else "") + f"Lucrare nouă: {code}", [case_line(c), f"Doctor: {c['doctor_name']}"
                        + (f" · {c['clinic']}" if c["clinic"] else ""),
-                       f"Termen: {fmt_d(c['due_date'])}" if c["due_date"] else "Fără termen"]
+                       due_text(c)]
                        + ([f"Motiv urgență: {c['urgent_note']}"] if urgent and c["urgent_note"] else []))
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
@@ -1194,7 +1213,7 @@ def case_sheet_text(c):
         f"Dinți: {c['teeth'] or '-'}",
         f"Culoare: {c['shade'] or '-'}",
         f"Coroane unite: {', '.join(splint_groups(c['connectors'])) or '-'}",
-        f"Termen: {c['due_date'] or '-'}" + (" · URGENT" + (f" ({c['urgent_note']})" if c["urgent_note"] else "") if c["urgent"] else ""),
+        f"Termen: {c['due_date'] or '-'}" + (f" · fixare la {c['due_time']}" if c["due_time"] else "") + (" · URGENT" + (f" ({c['urgent_note']})" if c["urgent_note"] else "") if c["urgent"] else ""),
         f"Status: {STATUS_LABEL.get(c['status'], c['status'])}",
         "",
         "Observații:",
@@ -1218,6 +1237,34 @@ def case_comment(case_id):
     return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
 
 
+@app.route("/cazuri/<int:case_id>/termen", methods=["POST"])
+@login_required
+def case_due(case_id):
+    """Doctorul cazului sau laboratorul schimbă termenul și ora fixării la pacient."""
+    c = get_case_or_404(case_id)
+    if c["status"] in ("livrat", "anulat"):
+        abort(403)
+    d = (request.form.get("due_date") or "").strip()[:10]
+    try:
+        d = date.fromisoformat(d).isoformat() if d else ""
+    except ValueError:
+        flash("Data nu e validă.", "error")
+        return redirect(url_for("case_detail", case_id=case_id))
+    if c["urgent"] and not d:
+        flash("Un caz urgent trebuie să aibă termen.", "error")
+        return redirect(url_for("case_detail", case_id=case_id))
+    t = clean_time(request.form.get("due_time")) if d else ""
+    if (d or None) == c["due_date"] and t == c["due_time"]:
+        return redirect(url_for("case_detail", case_id=case_id))
+    ex("UPDATE cases SET due_date=?, due_time=?, updated_at=datetime('now') WHERE id=?", (d or None, t, case_id))
+    c = get_case_or_404(case_id)
+    log_event(case_id, due_text(c).replace("Termen:", "Termen schimbat:"))
+    if not is_lab():
+        notify_lab(c, f"Termen schimbat · {c['code']}", [case_line(c), due_text(c)])
+    flash("Termenul a fost actualizat.", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
+
+
 @app.route("/cazuri/<int:case_id>/urgent", methods=["POST"])
 @login_required
 def case_urgent(case_id):
@@ -1232,7 +1279,7 @@ def case_urgent(case_id):
     c = get_case_or_404(case_id)
     if not is_lab():
         notify_lab(c, (f"🔴 URGENT · {c['code']}" if on else f"Nu mai e urgent · {c['code']}"),
-                   [case_line(c), f"Termen: {fmt_d(c['due_date'])}" if c["due_date"] else "Fără termen"]
+                   [case_line(c), due_text(c)]
                    + ([f"Motiv: {note}"] if note else []))
     flash("Cazul e marcat urgent." if on else "Urgența a fost scoasă.", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
@@ -2841,7 +2888,7 @@ def admin_clinic_detail(clinic_id):
 def admin_export(what):
     queries = {
         "cazuri": ("""SELECT c.code Cod, c.created_at Creat, d.name Doctor, d.clinic Clinica, c.patient_code Pacient,
-                       w.name Lucrare, c.quantity Cantitate, c.teeth Dinti, c.shade Culoare, c.due_date Termen,
+                       w.name Lucrare, c.quantity Cantitate, c.teeth Dinti, c.shade Culoare, c.due_date Termen, c.due_time "Ora fixarii",
                        c.status Status, t.name Tehnician, c.variant Varianta, c.price_total Pret, c.currency Moneda
                      FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
                      LEFT JOIN work_types w ON w.id=c.work_type_id ORDER BY c.id""", ()),

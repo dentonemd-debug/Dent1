@@ -308,3 +308,10 @@ if (order) {
   const sysSync = () => { sysO.hidden = sys.value !== '__other'; if (!sysO.hidden) sysO.focus(); };
   sys.addEventListener('change', sysSync); sysO.hidden = sys.value !== '__other';
 }
+
+// Câmpurile de dată / oră: calendarul (sau lista de ore) se deschide la click oriunde în câmp, nu doar pe iconiță.
+document.addEventListener('click', e => {
+  const i = e.target.closest && e.target.closest('input[type=date], input[type=time], input[type=datetime-local]');
+  if (!i || i.disabled || i.readOnly || typeof i.showPicker !== 'function') return;
+  try { i.showPicker(); } catch (_) { /* unele browsere permit doar la iconiță */ }
+});

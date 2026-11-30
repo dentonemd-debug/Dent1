@@ -8,7 +8,7 @@
 {% endfor %}
 {% set late = c.due_date and c.due_date < today and c.status not in ('gata','livrat','anulat') %}
 {% if c.urgent and c.status not in ('gata','livrat','anulat') %}
-<div class="urgent-banner"><b>⚡ Caz urgent</b>{% if c.urgent_note %} — {{ c.urgent_note }}{% endif %}{% if c.due_date %} · termen {{ c.due_date|d }}{% endif %}
+<div class="urgent-banner"><b>⚡ Caz urgent</b>{% if c.urgent_note %} — {{ c.urgent_note }}{% endif %}{% if c.due_date %} · termen {{ c.due_date|d }}{% if c.due_time %}, fixare la {{ c.due_time }}{% endif %}{% endif %}
   <form method="post" action="{{ url_for('case_urgent', case_id=c.id) }}" style="margin-left:auto"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="urgent" value="0"><button class="btn link sm">scoate urgența</button></form></div>
 {% endif %}
 <div class="head">
@@ -18,7 +18,7 @@
       {% if is_lab() and c.status == 'productie' and c.stage %}<span class="badge" style="vertical-align:middle">{{ STAGE_LABEL[c.stage] }}</span>{% endif %}
       {% if c.urgent %}<span class="badge urgent-b" style="vertical-align:middle">⚡ URGENT</span>{% endif %}</h1>
     <p class="muted" style="margin:0">Pacient {{ c.patient_code }} · {{ c.work_name or 'Lucrare nespecificată' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}
-      {% if c.due_date %} · termen <span class="{{ 'overdue' if late }}">{{ c.due_date|d }}</span>{% endif %}</p>
+      {% if c.due_date %} · termen <span class="{{ 'overdue' if late }}">{{ c.due_date|d }}{% if c.due_time %} {{ c.due_time }}{% endif %}</span>{% endif %}</p>
   </div>
   <div class="row" style="flex:0 0 auto">
     {% if not c.urgent and c.status not in ('gata','livrat','anulat') %}
@@ -180,7 +180,15 @@
         <dt>Dinți</dt><dd>{{ c.teeth or '—' }}</dd>
         {% endif %}
         <dt>Culoare</dt><dd>{{ c.shade or '—' }}</dd>
-        <dt>Termen</dt><dd class="{{ 'overdue' if late }}">{{ c.due_date|d }}</dd>
+        <dt>Termen</dt><dd><span class="{{ 'overdue' if late }}">{{ c.due_date|d }}</span>{% if c.due_time %} · <b>fixare la {{ c.due_time }}</b>{% endif %}
+          {% if c.status not in ('livrat','anulat') and (is_lab() or g.user.id == c.doctor_id) %}
+          <details class="due-edit" style="margin-top:6px"><summary class="small" style="cursor:pointer;color:var(--muted)">Schimbă termenul / ora</summary>
+            <form method="post" action="{{ url_for('case_due', case_id=c.id) }}" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="date" name="due_date" value="{{ c.due_date or '' }}" style="flex:1;min-width:140px">
+              <input type="time" name="due_time" step="900" value="{{ c.due_time }}" style="flex:none;width:9.2em">
+              <button class="btn sm">Salvează</button>
+            </form></details>{% endif %}</dd>
         <dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>
         <dt>Creat</dt><dd>{{ c.created_at|dt }}</dd>
         {% if c.work_price_cad is not none %}<dt>Variantă</dt><dd>{{ VARIANTS[c.variant] }}</dd>{% endif %}

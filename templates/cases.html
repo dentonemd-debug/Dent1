@@ -57,7 +57,7 @@
         {% if g.user.role != 'doctor' %}<td>{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>{% endif %}
         <td>{{ c.work_name or '—' }}{% if c.quantity > 1 and not c.work_summary %} <span class="muted">×{{ c.quantity }}</span>{% endif %}</td>
         <td>{{ c.teeth or '—' }}</td>
-        <td class="nowrap {{ 'overdue' if late }}">{{ c.due_date|d }}</td>
+        <td class="nowrap {{ 'overdue' if late }}">{{ c.due_date|d }}{% if c.due_date and c.due_time %}<div class="small muted">{{ c.due_time }}</div>{% endif %}</td>
         <td><span class="badge st-{{ c.status }}">{{ STATUS_LABEL[c.status] }}</span></td>
         {% if g.user.role != 'doctor' %}<td>{{ c.tech_name or '—' }}</td>{% endif %}
         <td class="right muted nowrap">{{ c.n_files }} 📎 · {{ c.n_comments }} 💬</td>

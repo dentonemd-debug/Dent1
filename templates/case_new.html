@@ -23,11 +23,14 @@
           {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if form.get('doctor_id')|string == d.id|string }}>{{ d.name }}{% if d.clinic %} · {{ d.clinic }}{% endif %}</option>{% endfor %}
         </select></div>
       {% endif %}
-      <div class="row">
-        <div class="field"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
-          <div class="muted small">Fără numele complet al pacientului.</div></div>
-        <div class="field"><label>Termen dorit</label><input type="date" name="due_date" min="{{ today }}" value="{{ form.get('due_date','') }}" data-due></div>
-      </div>
+      <div class="field" style="max-width:440px"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
+        <div class="muted small">Fără numele complet al pacientului.</div></div>
+      <div class="field" style="max-width:440px"><label>Termen dorit · ora fixării la pacient</label>
+          <div style="display:flex;gap:8px">
+            <input type="date" name="due_date" min="{{ today }}" value="{{ form.get('due_date','') }}" data-due style="flex:1;min-width:0">
+            <input type="time" name="due_time" step="900" value="{{ form.get('due_time','') }}" data-due-time style="flex:none;width:9.2em" aria-label="Ora fixării la pacient">
+          </div>
+          <div class="muted small">Ora la care pacientul vine la fixare (opțional).</div></div>
       <div class="seg-radio prio" style="margin-top:4px">
         <label><input type="radio" name="urgent" value="0" {{ 'checked' if form.get('urgent') != '1' }}><span>Normal</span></label>
         <label class="urg"><input type="radio" name="urgent" value="1" {{ 'checked' if form.get('urgent') == '1' }} data-urgent><span>⚡ Urgent</span></label>
