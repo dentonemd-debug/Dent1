@@ -258,22 +258,11 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
   </div>
 </section>
 
-<!-- CONTACT -->
-<section class="sec" id="contact" style="background:#fff">
-  <div class="wrap ct">
-    <div>
-      <div class="eb">Contact</div>
-      <h2 class="h">Veniți în laborator<br>sau sunați-ne</h2>
-      <div class="ln">
-        <div><span class="px"></span>{{ LAB.address }}</div>
-        <div><span class="px"></span><a href="tel:{{ LAB.phone|replace(' ', '') }}">{{ LAB.phone }}</a></div>
-      </div>
-      <div style="display:flex;gap:12px;margin-top:28px;flex-wrap:wrap">
-        <a class="btn org" href="{{ url_for('partner_apply') }}">Devino partener</a>
-        <a class="btn gh" href="tel:{{ LAB.phone|replace(' ', '') }}">Sună acum</a>
-      </div>
-    </div>
-    <div class="map"><iframe title="Hartă: {{ LAB.address }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q={{ (LAB.address)|urlencode }}&z=16&output=embed"></iframe></div>
+<!-- COLABORARE -->
+<section class="cta" id="contact">
+  <div class="wrap">
+    <h2>Lucrați deja cu un laborator?<br>Încercați un caz cu 1LAB.</h2>
+    <a class="btn" style="background:#fff;color:#800020" href="{{ url_for('partner_apply') }}">Devino clinică parteneră</a>
   </div>
 </section>
 {% endblock %}
