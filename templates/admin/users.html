@@ -55,7 +55,7 @@
   <a href="{{ url_for('admin_users', tab='clienti') }}" class="{{ 'on' if tab == 'clienti' }}">Clienți <i>{{ clients|selectattr('active')|list|length }}</i></a>
   <a href="{{ url_for('admin_users', tab='echipa') }}" class="{{ 'on' if tab == 'echipa' }}">Echipa laboratorului <i>{{ team|selectattr('active')|list|length }}</i></a>
   {% set new_req = requests|selectattr('status', 'equalto', 'nou')|list|length %}
-  <a href="{{ url_for('admin_users', tab='cereri') }}" class="{{ 'on' if tab == 'cereri' }}">Cereri parteneriat {% if new_req %}<i style="background:#f26b1d;color:#fff">{{ new_req }}</i>{% endif %}</a>
+  <a href="{{ url_for('admin_users', tab='cereri') }}" class="{{ 'on' if tab == 'cereri' }}">Cereri parteneriat {% if new_req %}<i style="background:#800020;color:#fff">{{ new_req }}</i>{% endif %}</a>
 </nav>
 
 {% if tab != 'cereri' %}
@@ -90,7 +90,7 @@
         <td>{{ r.contact }}<div class="small">{% if r.phone %}<a href="tel:{{ r.phone|replace(' ','') }}">{{ r.phone }}</a>{% endif %}{% if r.phone and r.email %} · {% endif %}{% if r.email %}<a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %}</div></td>
         <td class="small" style="max-width:300px">{{ r.message or '—' }}</td>
         <td class="nowrap small">{{ r.created_at|dt }}</td>
-        <td>{% if r.status == 'nou' %}<span class="badge" style="background:#fdeee4;color:#b54708">Nouă</span>{% elif r.status == 'acceptat' %}<span class="badge st-gata">Cont creat</span>{% else %}<span class="badge">Respinsă</span>{% endif %}
+        <td>{% if r.status == 'nou' %}<span class="badge" style="background:#f6e9ec;color:#b54708">Nouă</span>{% elif r.status == 'acceptat' %}<span class="badge st-gata">Cont creat</span>{% else %}<span class="badge">Respinsă</span>{% endif %}
           {% if r.handler %}<div class="muted small">{{ r.handler }}</div>{% endif %}</td>
         <td class="right nowrap">
           {% if r.status == 'nou' %}

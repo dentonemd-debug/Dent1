@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}1lab{% endblock %} · 1lab.md</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <div class="shell">
   <aside class="side">
-    <div class="brand"><span class="dot">1L</span><div>1lab.md<small>Untiladent Lab</small></div></div>
+    <a class="brand" href="{{ url_for('index') }}" aria-label="1LAB"><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB Dental Laboratory"></a>
     {% set ep = request.endpoint or '' %}
     <nav class="nav">
       {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}

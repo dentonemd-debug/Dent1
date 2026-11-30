@@ -1,6 +1,6 @@
 :root{
   --bg:#f5f6f8; --panel:#fff; --ink:#15181d; --muted:#6b7280; --line:#e4e7ec;
-  --accent:#0f766e; --accent-ink:#fff; --accent-soft:#e6f4f2;
+  --accent:#800020; --accent-ink:#fff; --accent-soft:#f6e9ec;
   --danger:#b42318; --danger-soft:#fdecea; --warn:#b54708; --warn-soft:#fef4e6;
   --ok:#067647; --ok-soft:#e7f6ee; --info:#175cd3; --info-soft:#eaf1fd;
   --radius:10px; --side:232px;
@@ -17,7 +17,9 @@ h2{font-size:15px;margin:0 0 12px;font-weight:650}
 .shell{display:flex;min-height:100vh}
 .side{width:var(--side);background:#111418;color:#cfd4dc;padding:20px 14px;display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0}
 .brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:18px;padding:4px 8px 22px}
-.brand .dot{width:28px;height:28px;border-radius:8px;background:var(--accent);display:grid;place-items:center;font-size:13px}
+.brand img{height:46px;width:auto;display:block}
+.brand:hover{text-decoration:none}
+.login .brand img{height:56px}
 .brand small{display:block;font-weight:400;font-size:11px;color:#8a929e;margin-top:-2px}
 .nav a{display:flex;align-items:center;gap:10px;color:#cfd4dc;padding:8px 10px;border-radius:8px;margin-bottom:2px}
 .nav a:hover{background:#1d2229;text-decoration:none;color:#fff}
@@ -64,7 +66,7 @@ textarea{min-height:90px;resize:vertical}
 .row>.shrink{flex:0 0 auto}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 15px;border-radius:8px;border:1px solid #d0d5dd;background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
 .btn:hover{background:#f9fafb;text-decoration:none}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary{background:#111418;border-color:#111418;color:#fff}
 .btn.primary:hover{filter:brightness(1.07)}
 .btn.danger{color:var(--danger);border-color:#f3c3be}
 .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
@@ -344,7 +346,7 @@ table.mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:t
 .opk:has(input[type=checkbox]:checked){border-color:var(--ink);background:#f6f7f9}
 .opk:has(input[type=checkbox]:checked) .opk-q{display:flex}
 .opk-more{margin-top:8px}
-.opk-more summary{cursor:pointer;color:var(--accent,#0f766e);font-weight:600;font-size:13.5px;margin-bottom:8px}
+.opk-more summary{cursor:pointer;color:var(--accent,#800020);font-weight:600;font-size:13.5px;margin-bottom:8px}
 .scan-ops,.scan-mine{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:14px 0}
 .scan-ops-h{font-weight:650;margin-bottom:10px}
 .mine-row{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}

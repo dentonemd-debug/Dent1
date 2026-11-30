@@ -6,18 +6,19 @@
 <title>{% block title %}1LAB · Laborator dentar digital, Chișinău{% endblock %}</title>
 <meta name="description" content="Laborator dentar digital din Chișinău: CAD/CAM, zirconiu, e.max, implantologie și reabilitări All-on-X. Clinicile partenere trimit și urmăresc cazurile online.">
 <meta name="theme-color" content="#f6f5f2">
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/favicon.svg') }}">
 <style>
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:#f6f5f2;color:#111418;font-family:"Inter Display","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
-a{color:inherit;text-decoration:none}.o{color:#f26b1d}
+a{color:inherit;text-decoration:none}.o{color:#800020}
 .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
 .top{display:flex;align-items:center;gap:20px;padding:24px 0}
-.wm{font-weight:800;letter-spacing:-.04em;font-size:23px;line-height:1}.wm i{font-style:normal;color:#f26b1d}
+.wm img{height:44px;width:auto;display:block}
 .wm small{display:block;font-size:8.5px;letter-spacing:.32em;font-weight:600;color:#7b828c;margin-top:4px}
 .top nav{margin-left:auto;display:flex;gap:26px;align-items:center;font-size:14.5px;color:#4b525c}
 .top nav a:hover{color:#111418}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:11px;padding:11px 16px;font-weight:650;font-size:14.5px;border:1px solid transparent;cursor:pointer;font-family:inherit}
-.btn.gh{border-color:#d5d9df;background:#fff;color:#111418}.btn.pri{background:#111418;color:#fff}.btn.org{background:#f26b1d;color:#fff}
+.btn.gh{border-color:#d5d9df;background:#fff;color:#111418}.btn.pri{background:#111418;color:#fff}.btn.org{background:#800020;color:#fff}
 .btn:hover{filter:brightness(.96)}
 .foot{border-top:1px solid #dedad2;margin-top:70px;padding:30px 0 40px;font-size:14px;color:#5b626b;display:flex;gap:30px;flex-wrap:wrap}
 .foot b{color:#111418;display:block;margin-bottom:4px}
@@ -31,7 +32,7 @@ a{color:inherit;text-decoration:none}.o{color:#f26b1d}
 <body>
 <div class="wrap">
   <header class="top">
-    <a href="{{ url_for('index') }}" class="wm" aria-label="1LAB">1LAB<i>.</i><small>DENTAL LABORATORY</small></a>
+    <a href="{{ url_for('index') }}" class="wm" aria-label="1LAB Dental Laboratory"><img src="{{ url_for('static', filename='brand/logo-light.svg') }}" alt="1LAB Dental Laboratory"></a>
     <nav>
       <a class="hide-m" href="{{ url_for('index') }}#servicii">Servicii</a>
       <a class="hide-m" href="{{ url_for('index') }}#cum-lucram">Cum lucrăm</a>

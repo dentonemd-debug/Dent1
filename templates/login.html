@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autentificare · 1lab.md</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/favicon.svg') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <div class="login">
   <div class="art">
-    <div class="brand"><span class="dot">1L</span><div>1lab.md<small>Untiladent Lab</small></div></div>
+    <a class="brand" href="{{ url_for('index') }}" aria-label="1LAB"><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB Dental Laboratory"></a>
     <div>
       <h1>Un singur spațiu de lucru pentru clinică și laborator.</h1>
       <p>Trimiteți scanări, poze și CBCT, aprobați designurile în 3D și urmăriți fiecare lucrare de la amprentă până la livrare.</p>

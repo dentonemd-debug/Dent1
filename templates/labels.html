@@ -38,6 +38,7 @@
   .due { font-weight: 700; font-size: {{ (6*u)|round(2) }}mm; letter-spacing: -.03em; line-height: 1; }
   .dtime { font-size: .62em; letter-spacing: -.01em; }
   .meta { display: flex; gap: 1.6mm; align-items: baseline; margin-top: 1.3mm; font-size: {{ (2.1*u)|round(2) }}mm; color: #000; }
+  .brandimg { height: {{ (2.6*u)|round(2) }}mm; width: auto; display: block; }
   .brand { font-weight: 800; letter-spacing: -.03em; color: #000; font-size: {{ (2.5*u)|round(2) }}mm; }
   .qr { width: {{ (22*u)|round(2) }}mm; height: {{ (22*u)|round(2) }}mm; flex: none; }
   .qr svg { width: 100%; height: 100%; display: block; }
@@ -78,7 +79,7 @@
       <div>
         <div class="k">Termen</div>
         <div class="due">{{ c.due_date[8:10] ~ '.' ~ c.due_date[5:7] if c.due_date else '—' }}{% if c.due_date and c.due_time %}<span class="dtime"> {{ c.due_time }}</span>{% endif %}</div>
-        <div class="meta"><span class="brand">1LAB</span><span>primit {{ c.created_at[8:10] ~ '.' ~ c.created_at[5:7] }}</span></div>
+        <div class="meta"><img class="brandimg" src="{{ url_for('static', filename='brand/wordmark-mono.svg') }}" alt="1LAB"><span>primit {{ c.created_at[8:10] ~ '.' ~ c.created_at[5:7] }}</span></div>
       </div>
       <div class="qr">{{ it.qr|safe }}</div>
     </div>
