@@ -268,8 +268,13 @@ def migrate():
         have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
         for col, typ in columns:
             if col not in have:
-                db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
-                changed = True
+                try:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+                    changed = True
+                except sqlite3.OperationalError as e:
+                    # altă instanță a adăugat coloana între timp
+                    if "duplicate column" not in str(e):
+                        raise
     if db.execute("UPDATE work_types SET category='Clinici' WHERE category=''").rowcount:
         changed = True
     if pricelist.ensure(db):
