@@ -548,12 +548,42 @@ def boot_and_sync():
             abort(503)  # nu scriem peste o bază de date pe care n-am putut-o verifica
 
 
+DEMO_EMAILS = ("admin@1lab.md", "admin2@1lab.md", "tehnician@1lab.md", "tehnician2@1lab.md",
+               "receptie@1lab.md", "doctor@1lab.md", "doctor2@1lab.md", "cam@1lab.md", "laborator@1lab.md")
+
+
+def wipe_demo_once(db):
+    """La ieșirea din modul demo, o singură dată: șterge toate datele de test (conturi, cazuri, plăți...).
+    Rămân tabelele; lista de prețuri, manoperele și etapele se recreează imediat din migrări."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='demo_wiped'").fetchone():
+        return False
+    marks = ",".join("?" * len(DEMO_EMAILS))
+    if db.execute(f"SELECT 1 FROM users WHERE email IN ({marks}) LIMIT 1", DEMO_EMAILS).fetchone():
+        if dbmod.IS_PG:
+            names = [r[0] for r in db.execute(
+                """SELECT table_name FROM information_schema.tables
+                   WHERE table_schema = current_schema() AND table_type='BASE TABLE' AND table_name <> 'app_meta'""")]
+            if names:
+                db.executescript("TRUNCATE " + ", ".join(f'"{n}"' for n in names) + " RESTART IDENTITY CASCADE")
+        else:
+            db.execute("PRAGMA foreign_keys = OFF")
+            for (n,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name <> 'app_meta'").fetchall():
+                db.execute(f'DELETE FROM "{n}"')
+            db.execute("PRAGMA foreign_keys = ON")
+        app.logger.warning("Datele demo au fost șterse (ieșire din modul demo).")
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('demo_wiped', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    db.commit()
+    return True
+
+
 def boot_pg():
     """PostgreSQL (Neon): creează tabelele, la nevoie datele demo, apoi migrările. Datele stau în Neon, fișierele în Blob."""
     db = get_db()
     db.lock()
     try:
         init_db()
+        if not DEMO_MODE:
+            wipe_demo_once(db)
         if DEMO_MODE and not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             import demo
             demo.seed(db, init_db, upload_dir)
@@ -970,6 +1000,39 @@ def fmt_d(s):
         return datetime.fromisoformat(s).strftime("%d.%m.%Y")
     except ValueError:
         return s
+
+
+@app.route("/configurare", methods=["GET", "POST"])
+def first_setup():
+    """O singură dată: creează contul administratorului principal pe o platformă nouă (fără date demo).
+    Pagina merge doar cu codul din variabila SETUP_TOKEN și doar cât timp nu există niciun administrator."""
+    import hmac
+    token = os.environ.get("SETUP_TOKEN", "")
+    given = request.values.get("cod", "")
+    if DEMO_MODE or not token or not hmac.compare_digest(given, token):
+        abort(404)
+    if q("SELECT 1 FROM users WHERE role='admin'", one=True):
+        flash("Administratorul principal există deja. Intră în cont.", "ok")
+        return redirect(url_for("login"))
+    error = None
+    if request.method == "POST":
+        f = request.form
+        email = f.get("email", "").strip().lower()
+        name = f.get("name", "").strip()
+        pw = f.get("password", "")
+        if not email or "@" not in email or not name:
+            error = "Completează numele și emailul."
+        elif len(pw) < 10:
+            error = "Parola trebuie să aibă cel puțin 10 caractere."
+        elif pw != f.get("password2", ""):
+            error = "Parolele nu coincid."
+        else:
+            ex("""INSERT INTO users (email, name, role, clinic, password_hash, is_owner, divisions)
+                  VALUES (?, ?, 'admin', 'Untila Dent Lab', ?, 1, 'lab,cam')""",
+               (email, name, generate_password_hash(pw)))
+            flash("Contul de administrator principal a fost creat. Intră cu emailul și parola alese.", "ok")
+            return redirect(url_for("login"))
+    return render_template("setup.html", error=error, cod=given)
 
 
 @app.route("/login", methods=["GET", "POST"])

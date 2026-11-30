@@ -38,7 +38,7 @@ else:
     OperationalError = sqlite3.OperationalError
 
 # Tabelele fără coloana „id” (cheie compusă): la INSERT nu cerem id-ul înapoi
-NO_ID_TABLES = {"client_prices", "settlements", "report_edits", "tech_rates", "salary_edits", "step_rates"}
+NO_ID_TABLES = {"client_prices", "settlements", "report_edits", "tech_rates", "salary_edits", "step_rates", "app_meta"}
 
 NOW_SQL = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"
 TODAY_SQL = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')"

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Configurare · 1lab.md</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/favicon.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="login">
+  <div class="art">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="1LAB"><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB Dental Laboratory"></a>
+    <div>
+      <h1>Bun venit în platforma 1LAB.</h1>
+      <p>Creează contul administratorului principal. Din el adaugi apoi echipa, clinicile, prețurile și etapele de lucru.</p>
+    </div>
+    <p class="small">© Untila Dent Lab</p>
+  </div>
+  <div class="form">
+    <div class="card">
+      <h1>Administrator principal</h1>
+      <p class="muted" style="margin-top:0">Pagina aceasta se folosește o singură dată.</p>
+      {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="cod" value="{{ cod }}">
+        <div class="field"><label>Nume și prenume</label><input name="name" required value="{{ request.form.get('name', '') }}"></div>
+        <div class="field"><label>Email</label><input type="email" name="email" required value="{{ request.form.get('email', '') }}"></div>
+        <div class="field"><label>Parolă (minim 10 caractere)</label><input type="password" name="password" required minlength="10" autocomplete="new-password"></div>
+        <div class="field"><label>Repetă parola</label><input type="password" name="password2" required minlength="10" autocomplete="new-password"></div>
+        <button class="btn primary" style="width:100%">Creează contul</button>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

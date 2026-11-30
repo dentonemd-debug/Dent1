@@ -319,3 +319,9 @@ CREATE TABLE IF NOT EXISTS step_rates (
   price REAL NOT NULL,
   PRIMARY KEY (tech_id, step_id)
 );
+
+-- Setări interne ale platformei (de ex. „datele demo au fost șterse”)
+CREATE TABLE IF NOT EXISTS app_meta (
+  k TEXT PRIMARY KEY,
+  v TEXT NOT NULL DEFAULT ''
+);
