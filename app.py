@@ -779,12 +779,27 @@ def account():
 def index():
     if g.user is None:
         import reports
-        return render_template("site.html", LAB=reports.LAB)
+        return render_template("site.html", LAB=reports.LAB, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, WORKS=site_works())
     if can("dashboard"):
         return redirect(url_for("admin_dashboard"))
     if can("production") and g.user["role"] == "tech":
         return redirect(url_for("production"))
     return redirect(url_for("cases"))
+
+
+def site_works():
+    """Pozele din public/static/work/ apar în galeria site-ului; numele fișierului devine descrierea
+    (ex. „01_All-on-4 zirconiu pe bara.jpg” → „All-on-4 zirconiu pe bara”)."""
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public", "static", "work")
+    if not os.path.isdir(d):
+        return []
+    out = []
+    for f in sorted(os.listdir(d)):
+        stem, ext = os.path.splitext(f)
+        if ext.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            cap = re.sub(r"^\d+[_\- ]*", "", stem).replace("_", " ").strip()
+            out.append({"file": f, "caption": cap})
+    return out
 
 
 @app.route("/cazuri")

@@ -1,63 +1,310 @@
 {% extends 'pub/_base.html' %}
+{% block topcls %}dark{% endblock %}
+{% block bodycls %}home{% endblock %}
+{% block theme %}#0b0b0c{% endblock %}
 {% block css %}
-.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center;padding:64px 0 36px}
-h1{font-size:62px;line-height:1.02;letter-spacing:-.045em;margin:0 0 20px;font-weight:750}
-.lead{font-size:18px;color:#4b525c;max-width:520px;margin:0}
-.cards{display:flex;flex-direction:column;gap:14px}
-.cd{background:#fff;border:1px solid #e6e3dc;border-radius:18px;padding:24px;display:flex;align-items:center;gap:16px;transition:transform .12s,box-shadow .12s}
-.cd:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(17,20,24,.08)}
-.cd .ic{width:48px;height:48px;border-radius:13px;display:grid;place-items:center;font-size:21px;font-weight:800;flex:none}
-.cd b{font-size:18px;display:block;letter-spacing:-.01em}.cd span{color:#6b717a;font-size:14px}.cd .ar{margin-left:auto;font-size:24px;color:#9aa1ab}
-.cd.main{background:#111418;color:#fff;border-color:#111418}.cd.main span{color:#a6adb6}.cd.main .ic{background:#800020;color:#fff}.cd.main .ar{color:#fff}
-.cd.sec .ic{background:#f6e9ec;color:#800020}
-.note{font-size:13px;color:#7b828c;margin:4px 4px 0}
-.strip{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #dedad2;padding-top:26px;gap:24px;margin-top:20px}
-.strip b{font-size:15.5px;display:block;margin-bottom:4px}.strip span{font-size:14px;color:#6b717a}
-.sec-h{font-size:32px;letter-spacing:-.035em;margin:70px 0 22px;font-weight:720}
-.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.step{background:#fff;border:1px solid #e6e3dc;border-radius:16px;padding:20px}
-.step .n{width:30px;height:30px;border-radius:50%;background:#111418;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;margin-bottom:14px}
-.step b{display:block;font-size:16px;margin-bottom:4px}.step span{font-size:14px;color:#6b717a}
-.cta{margin-top:56px;background:#111418;color:#fff;border-radius:22px;padding:34px 38px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
-.cta h3{margin:0;font-size:26px;letter-spacing:-.03em;flex:1;min-width:260px}.cta p{margin:6px 0 0;color:#a6adb6;font-size:15px;font-weight:400}
-@media (max-width:900px){
-  .hero{grid-template-columns:1fr;gap:28px;padding:30px 0 20px}
-  h1{font-size:42px}.lead{font-size:16.5px}
-  .strip,.steps{grid-template-columns:1fr 1fr}
+.eb{font-size:12px;letter-spacing:.22em;text-transform:uppercase;font-weight:600;color:#800020}
+.dk .eb{color:#c23b55;color:#A8213F}
+h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;font-weight:720}
+.sec{padding:96px 0}
+.mut{color:#5b626b}
+.px{display:inline-block;width:9px;height:9px;background:#800020;margin-right:12px;vertical-align:1px;flex:none}
+.dk .px{background:#A8213F}
+.dk{background:#0b0b0c;color:#fff}
+
+/* HERO */
+.hero{background:#0b0b0c;color:#fff;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:0;background-image:radial-gradient(#ffffff12 1.3px,transparent 1.4px);background-size:22px 22px;-webkit-mask-image:linear-gradient(90deg,transparent 35%,#000);mask-image:linear-gradient(90deg,transparent 35%,#000);pointer-events:none}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center;padding-top:56px;padding-bottom:110px;position:relative;z-index:1}
+.hero h1{font-size:78px;line-height:.98;letter-spacing:-.05em;margin:22px 0 24px;font-weight:750}
+.hero h1 em{font-style:normal;color:#A8213F}
+.hero .lead{font-size:19px;color:#b9bcc2;max-width:520px;margin:0}
+.hero .acts{display:flex;gap:12px;margin-top:34px;flex-wrap:wrap}
+.hero .btn{padding:14px 20px;font-size:15px}
+/* hero visual: fișa unui caz */
+.vis{position:relative;height:440px}
+.card{position:absolute;background:#16171a;border:1px solid #26282d;border-radius:18px;padding:22px;box-shadow:0 30px 70px rgba(0,0,0,.45)}
+.card.main{left:0;right:40px;top:10px}
+.card .k{font-size:12px;color:#8a8e96;letter-spacing:.06em}
+.card .t{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:4px 0 14px}
+.tl{display:flex;flex-direction:column;gap:0}
+.tl div{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid #23252a;font-size:14px;color:#8a8e96}
+.tl div i{width:10px;height:10px;border:1.5px solid #3a3d42;flex:none}
+.tl div.ok{color:#d7d9dd}.tl div.ok i{background:#d7d9dd;border-color:#d7d9dd}
+.tl div.now{color:#fff;font-weight:600}.tl div.now i{background:#A8213F;border-color:#A8213F}
+.tl div span{margin-left:auto;font-size:12.5px;color:#6b6f76;font-weight:400}
+.card.due{right:0;bottom:24px;width:220px;background:#800020;border-color:#800020}
+.card.due .k{color:#f0d6dc}.card.due b{display:block;font-size:30px;letter-spacing:-.03em;line-height:1.1;margin-top:6px}
+.card.msg{left:-26px;bottom:0;width:250px;padding:16px}
+.wave{height:24px;margin:10px 0 6px;background:repeating-linear-gradient(90deg,#A8213F 0 2px,transparent 2px 5px);border-radius:3px;opacity:.9}
+
+/* FACTS */
+.facts{background:#fff;border-bottom:1px solid #e6e3dc}
+.facts .wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;padding-top:34px;padding-bottom:34px}
+.facts b{display:block;font-size:24px;letter-spacing:-.03em;font-weight:720}
+.facts span{font-size:14px;color:#5b626b}
+
+/* SERVICII */
+.svc{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:42px}
+.svc>div{background:#fff;border:1px solid #e6e3dc;border-radius:18px;padding:26px;transition:transform .15s,box-shadow .15s}
+.svc>div:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(17,20,24,.08)}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;color:#800020;background:#f6e9ec;padding:4px 9px;border-radius:6px}
+.svc b{display:block;font-size:20px;letter-spacing:-.02em;margin:16px 0 6px}
+.svc p{color:#5b626b;font-size:14.5px;margin:0}
+.variants{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.variants>div{border:1.5px dashed #d6d1c8;border-radius:18px;padding:22px 26px;display:flex;gap:14px;align-items:flex-start}
+.variants b{font-size:16.5px}.variants p{margin:2px 0 0;font-size:14.5px;color:#5b626b}
+
+/* TEHNOLOGIE */
+.tech{display:grid;grid-template-columns:1.1fr .9fr;gap:64px;align-items:center}
+.app{background:#fff;color:#111418;border-radius:16px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5);display:flex;font-size:12.5px}
+.app .sd{background:#16171a;width:150px;padding:18px 14px;color:#8a8e96;line-height:2.4;flex:none}
+.app .sd img{height:22px;margin-bottom:10px}
+.app .sd .on{color:#fff;font-weight:600}
+.app .mn{flex:1;min-width:0}
+.app .hd{padding:16px;display:flex;justify-content:space-between;align-items:center}
+.app .rw{display:grid;grid-template-columns:62px 1.5fr 92px 78px;gap:10px;padding:11px 16px;border-top:1px solid #f0f0f2;align-items:center}
+.app .rw.th{color:#8a8e96;font-size:11px;font-weight:600;border:0}
+.st{font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;text-align:center}
+.tlist{font-size:16px;line-height:1.6;color:#c9ccd1;margin-top:22px}
+.tlist div{display:flex;padding:9px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chips span{font-size:12.5px;border:1px solid #2c2e33;color:#b9bcc2;border-radius:20px;padding:5px 11px}
+
+/* GALERIE */
+.gal{display:grid;grid-template-columns:2fr 1fr 1fr;grid-auto-rows:230px;gap:14px;margin-top:40px}
+.gal figure{margin:0;border-radius:18px;overflow:hidden;position:relative;background:#e7e3dc}
+.gal figure:first-child{grid-row:span 2}
+.gal img{width:100%;height:100%;object-fit:cover;display:block}
+.gal figcaption{position:absolute;left:14px;bottom:14px;background:#0b0b0cb3;color:#fff;font-size:12.5px;padding:5px 10px;border-radius:7px}
+
+/* PAȘI */
+.steps{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid #111418;margin-top:42px}
+.steps div{padding:26px 24px 0 0}
+.steps .n{font-size:56px;font-weight:750;letter-spacing:-.05em;color:#800020;line-height:1}
+.steps b{display:block;font-size:18px;margin:14px 0 4px}
+.steps p{font-size:14.5px;color:#5b626b;margin:0}
+
+/* FAQ */
+.faq{display:grid;grid-template-columns:1fr 1.4fr;gap:64px}
+.faq details{border-top:1px solid #dedad2;padding:20px 0}
+.faq details:last-child{border-bottom:1px solid #dedad2}
+.faq summary{font-size:17px;font-weight:600;cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";color:#800020;font-size:22px;line-height:1;transition:transform .2s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:12px 0 0;color:#5b626b;font-size:15px;max-width:620px}
+
+/* CONTACT */
+.ct{display:grid;grid-template-columns:1fr 1.2fr;gap:44px;align-items:stretch}
+.ct .ln{font-size:16.5px;line-height:1.6;margin-top:22px}
+.ct .ln div{display:flex;align-items:center;padding:7px 0}
+.map{border-radius:18px;overflow:hidden;min-height:340px;background:#e7e3dc;border:1px solid #e0dcd4}
+.map iframe{width:100%;height:100%;min-height:340px;border:0;display:block;filter:grayscale(1) contrast(1.05)}
+
+/* CTA */
+.cta{background:#800020;color:#fff;padding:70px 0}
+.cta .wrap{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.cta h2{margin:0;flex:1;min-width:280px;font-size:40px;letter-spacing:-.04em;line-height:1.08;font-weight:720}
+.cta .btn{padding:14px 20px;font-size:15px}
+
+@media (max-width:980px){
+  .hero .wrap{grid-template-columns:1fr;gap:40px;padding-top:30px;padding-bottom:70px}
+  .hero h1{font-size:56px}
+  .vis{height:400px;max-width:520px}
+  .facts .wrap{grid-template-columns:1fr 1fr}
+  .svc{grid-template-columns:1fr 1fr}
+  .tech{grid-template-columns:1fr;gap:44px}
+  .steps{grid-template-columns:1fr 1fr;row-gap:30px}
+  .faq{grid-template-columns:1fr;gap:20px}
+  .ct{grid-template-columns:1fr}
+  h2.h{font-size:38px}
 }
-@media (max-width:520px){h1{font-size:36px}.strip,.steps{grid-template-columns:1fr}.cd{padding:18px}.sec-h{font-size:26px;margin-top:50px}}
+@media (max-width:600px){
+  .sec{padding:64px 0}
+  .hero h1{font-size:44px}.hero .lead{font-size:17px}
+  .hero .acts .btn{flex:1}
+  .vis{height:420px}.card.main{right:0;padding:18px}.card .t{font-size:19px}.card.due{bottom:0}.svc>div{padding:20px}.svc b{margin-top:12px}
+  .steps{row-gap:0}.steps>div{display:grid;grid-template-columns:64px 1fr;column-gap:8px;padding:20px 0 0}.steps .n{font-size:38px;grid-row:span 2}.steps b{margin:0 0 2px}
+  .variants>div{padding:18px 20px}
+ .card.msg{left:0;width:230px}.card.due{width:180px}.card.due b{font-size:24px}
+  .svc,.variants{grid-template-columns:1fr}
+  .gal{grid-template-columns:1fr 1fr;grid-auto-rows:160px}.gal figure:first-child{grid-column:span 2;grid-row:span 1}
+  .steps{grid-template-columns:1fr}
+  .app .sd{display:none}
+  h2.h{font-size:32px}
+  .cta h2{font-size:30px}
+}
 {% endblock %}
-{% block body %}
+
+{% block full %}
+<!-- HERO -->
 <section class="hero">
-  <div>
-    <h1>Laborator dentar<br>digital, pentru<br>cazuri <span class="o">complexe</span>.</h1>
-    <p class="lead">CAD/CAM, zirconiu, e.max și reabilitări All-on-X. Clinicile partenere trimit cazurile online și urmăresc fiecare etapă până la livrare.</p>
+  <div class="wrap">
+    <div>
+      <div class="eb" style="color:#A8213F">Laborator dentar digital · Chișinău</div>
+      <h1>Precizie digitală.<br>Lucrare <em>reală.</em></h1>
+      <p class="lead">Coroane, punți și reabilitări pe implanturi, de la scanare la livrare. Pentru clinicile care vor predictibilitate în fiecare caz.</p>
+      <div class="acts">
+        <a class="btn org" href="{{ url_for('partner_apply') }}">Devino clinică parteneră</a>
+        <a class="btn ghd" href="{{ url_for('login') }}">Intră în cont →</a>
+      </div>
+    </div>
+    <div class="vis" aria-hidden="true">
+      <div class="card main">
+        <div class="k">CAZ 1L-0142 · DR. POPESCU</div>
+        <div class="t">Punte zirconiu 14–16 · A2</div>
+        <div class="tl">
+          <div class="ok"><i></i>Scanare primită<span>✓</span></div>
+          <div class="ok"><i></i>Design 3D aprobat de medic<span>✓</span></div>
+          <div class="now"><i></i>Frezare<span>în lucru</span></div>
+          <div><i></i>Sinterizare și finisare</div>
+          <div><i></i>Control și livrare</div>
+        </div>
+      </div>
+      <div class="card msg">
+        <div style="font-size:13px;font-weight:600">🎙 Mesaj vocal · tehnician</div>
+        <div class="wave"></div>
+        <div style="font-size:12px;color:#8a8e96">Răspuns la fișa cazului · 0:24</div>
+      </div>
+      <div class="card due">
+        <div class="k">FIXARE LA PACIENT</div>
+        <b>vineri<br>14:00</b>
+      </div>
+    </div>
   </div>
-  <div class="cards">
-    <a class="cd main" href="{{ url_for('login') }}"><div class="ic">→</div><div><b>Intră în cont</b><span>Trimiteți și urmăriți cazurile · clinici partenere și echipa</span></div><div class="ar">›</div></a>
-    <a class="cd sec" href="{{ url_for('partner_apply') }}"><div class="ic">+</div><div><b>Devino partener</b><span>Cerere de cont pentru clinica dumneavoastră</span></div><div class="ar">›</div></a>
-    <p class="note">Cazurile se trimit doar din contul clinicii. Nu aveți cont? Aplicați ca partener și vă contactăm.</p>
+</section>
+
+<!-- FAPTE -->
+<section class="facts">
+  <div class="wrap">
+    <div><b>Flux digital</b><span>de la scanare la frezare, în laborator</span></div>
+    <div><b>Termen + oră</b><span>fixarea la pacient, stabilită de la început</span></div>
+    <div><b>Online, oricând</b><span>fiecare caz urmărit din contul clinicii</span></div>
+    <div><b>Un singur contact</b><span>chat și mesaje vocale direct cu laboratorul</span></div>
   </div>
 </section>
 
-<section class="strip" id="servicii">
-  <div><b>CAD/CAM</b><span>Design digital, frezare și printare 3D</span></div>
-  <div><b>All-on-X</b><span>Bare frezate, zirconiu, PMMA provizoriu</span></div>
-  <div><b>Estetică</b><span>e.max, stratificare ceramică, fațete</span></div>
-  <div><b>Implantologie</b><span>Bonturi și coroane pe implant, toate sistemele</span></div>
+<!-- SERVICII -->
+<section class="sec" id="servicii">
+  <div class="wrap">
+    <div class="eb">Servicii</div>
+    <h2 class="h">Tot ce are nevoie clinica,<br>într-un singur laborator</h2>
+    <div class="svc">
+      <div><span class="tag">CAD/CAM</span><b>Zirconiu monolitic și stratificat</b><p>Coroane și punți frezate din blocuri multistrat, cu individualizare estetică.</p></div>
+      <div><span class="tag">ESTETICĂ</span><b>e.max și fațete</b><p>Disilicat de litiu, stratificare ceramică și fațete pentru zona frontală.</p></div>
+      <div><span class="tag">IMPLANT</span><b>Lucrări pe implanturi</b><p>Bonturi individuale, coroane înșurubate sau cimentate, pe sistemele uzuale.</p></div>
+      <div><span class="tag">ALL-ON-X</span><b>Reabilitări totale</b><p>Bare frezate, zirconiu pe bară și provizorii PMMA imprimate 3D.</p></div>
+      <div><span class="tag">PROTETICĂ</span><b>Proteze</b><p>Proteze mobile și scheletate, precum și reparații.</p></div>
+      <div><span class="tag">GUTIERE</span><b>Gutiere și ghiduri</b><p>Capă de bruxism, de albire și ghiduri chirurgicale imprimate 3D.</p></div>
+    </div>
+    <div class="variants">
+      <div><span class="px" style="margin-top:7px"></span><div><b>Design + producție</b><p>Ne trimiteți scanarea, iar noi facem designul CAD, îl aprobați, apoi producem.</p></div></div>
+      <div><span class="px" style="margin-top:7px"></span><div><b>Doar producție</b><p>Aveți deja designul? Trimiteți STL-ul, iar noi frezăm și finisăm lucrarea.</p></div></div>
+    </div>
+  </div>
 </section>
 
-<h2 class="sec-h" id="cum-lucram">Cum lucrăm cu clinicile partenere</h2>
-<section class="steps">
-  <div class="step"><div class="n">1</div><b>Trimiteți cazul online</b><span>Fișa digitală, scanări STL, poze și CBCT, direct din cont.</span></div>
-  <div class="step"><div class="n">2</div><b>Aprobați designul</b><span>Vedeți modelul 3D în browser și cereți corecturi dacă e nevoie.</span></div>
-  <div class="step"><div class="n">3</div><b>Urmăriți producția</b><span>Statusul fiecărei lucrări, în timp real, și notificări pe Telegram sau email.</span></div>
-  <div class="step"><div class="n">4</div><b>Livrare și raport lunar</b><span>Lucrarea ajunge la clinică, iar situația lunară o descărcați din cont.</span></div>
+<!-- TEHNOLOGIE -->
+<section class="sec dk" id="tehnologie">
+  <div class="wrap tech">
+    <div class="app" aria-hidden="true">
+      <div class="sd"><img src="{{ url_for('static', filename='brand/wordmark-dark.svg') }}" alt=""><br><span class="on">■ Cazuri</span><br>Mesaje<br>Facturi<br>Raport lunar</div>
+      <div class="mn">
+        <div class="hd"><b style="font-size:15px">Cazurile clinicii</b><span class="btn pri" style="padding:6px 11px;font-size:12px">+ Caz nou</span></div>
+        <div class="rw th"><span>COD</span><span>LUCRARE</span><span>ETAPĂ</span><span>FIXARE</span></div>
+        <div class="rw"><b>0142</b><span>Punte zirconiu 14–16</span><span class="st" style="background:#f6e9ec;color:#800020">Frezare</span><span>05.12 · 14:00</span></div>
+        <div class="rw"><b>0141</b><span>Coroane e.max 11, 21</span><span class="st" style="background:#eef1f6;color:#2c4a7a">Design 3D</span><span>03.12 · 10:30</span></div>
+        <div class="rw"><b>0139</b><span>All-on-4 maxilar</span><span class="st" style="background:#fff3c4;color:#6a5300">Aprobare</span><span>09.12 · 12:00</span></div>
+        <div class="rw"><b>0137</b><span>Capă bruxism</span><span class="st" style="background:#e6f4ea;color:#1d6b39">Gata</span><span>01.12 · 16:00</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="eb">Tehnologie</div>
+      <h2 class="h">Flux digital complet,<br>de la scanare la frezare</h2>
+      <div class="tlist">
+        <div><span class="px" style="margin-top:8px"></span>Scanări intraorale în format STL, PLY sau OBJ, plus CBCT (DICOM) și fotografii</div>
+        <div><span class="px" style="margin-top:8px"></span>Design CAD, pe care medicul îl vede și îl aprobă în browser</div>
+        <div><span class="px" style="margin-top:8px"></span>Frezare și imprimare 3D în laborator</div>
+        <div><span class="px" style="margin-top:8px"></span>Fiecare etapă vizibilă în cont, cu notificări</div>
+      </div>
+      <div class="chips">{% for s in IMPLANT_SYSTEMS %}<span>{{ s }}</span>{% endfor %}</div>
+    </div>
+  </div>
 </section>
 
+{% if WORKS %}
+<!-- LUCRĂRI -->
+<section class="sec" id="lucrari">
+  <div class="wrap">
+    <div class="eb">Lucrări</div>
+    <h2 class="h">Din laboratorul nostru</h2>
+    <div class="gal">
+      {% for w in WORKS[:5] %}<figure><img src="{{ url_for('static', filename='work/' + w.file) }}" alt="{{ w.caption }}" loading="lazy">{% if w.caption %}<figcaption>{{ w.caption }}</figcaption>{% endif %}</figure>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- CUM LUCRĂM -->
+<section class="sec" id="cum-lucram" style="background:#fff">
+  <div class="wrap">
+    <div class="eb">Cum lucrăm</div>
+    <h2 class="h">Patru pași, totul online</h2>
+    <div class="steps">
+      <div><div class="n">01</div><b>Trimiteți cazul</b><p>Fișa digitală, scanările, pozele și CBCT, direct din contul clinicii. Puteți lăsa și un mesaj vocal.</p></div>
+      <div><div class="n">02</div><b>Aprobați designul</b><p>Vedeți modelul 3D în browser și cereți corecturi dacă e nevoie.</p></div>
+      <div><div class="n">03</div><b>Urmăriți producția</b><p>Fiecare etapă, cu termenul și ora fixării, plus notificări la fiecare schimbare.</p></div>
+      <div><div class="n">04</div><b>Primiți lucrarea</b><p>Lucrarea ajunge la clinică, iar situația lunară o descărcați din cont.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ÎNTREBĂRI -->
+<section class="sec" id="intrebari">
+  <div class="wrap faq">
+    <div>
+      <div class="eb">Întrebări frecvente</div>
+      <h2 class="h">Ce ne întreabă<br>clinicile</h2>
+      <p class="mut">Nu ați găsit răspunsul? Sunați-ne la <a href="tel:{{ LAB.phone|replace(' ', '') }}" style="color:#111418;font-weight:600">{{ LAB.phone }}</a>.</p>
+    </div>
+    <div>
+      <details><summary>Cum devin clinică parteneră?</summary><p>Completați cererea „Devino partener”. Vă contactăm pentru o scurtă discuție, apoi primiți contul clinicii, unde puteți adăuga și medicii.</p></details>
+      <details><summary>Cum trimit scanările intraorale?</summary><p>Direct în fișa cazului, din cont: fișiere STL, PLY sau OBJ, CBCT în DICOM și fotografii. Nu mai e nevoie de email sau stick.</p></details>
+      <details><summary>Cât durează o lucrare?</summary><p>Depinde de tipul lucrării și de etapele cerute. Termenul și ora fixării la pacient le stabiliți la trimiterea cazului și le vedeți tot timpul în cont.</p></details>
+      <details><summary>Pot aproba designul înainte de producție?</summary><p>Da. Pentru lucrările cu design CAD, vedeți modelul 3D în browser și îl aprobați sau cereți corecturi. Producția începe după aprobare.</p></details>
+      <details><summary>Lucrați cu toate sistemele de implanturi?</summary><p>Lucrăm cu sistemele uzuale ({{ IMPLANT_SYSTEMS[:4]|join(', ') }} și altele). Specificați sistemul și conexiunea în fișa cazului.</p></details>
+      <details><summary>Cum comunic cu tehnicianul?</summary><p>Fiecare caz are propriul chat, cu text și mesaje vocale, iar totul rămâne la fișa pacientului.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- CONTACT -->
+<section class="sec" id="contact" style="background:#fff">
+  <div class="wrap ct">
+    <div>
+      <div class="eb">Contact</div>
+      <h2 class="h">Veniți în laborator<br>sau sunați-ne</h2>
+      <div class="ln">
+        <div><span class="px"></span>{{ LAB.name }}</div>
+        <div><span class="px"></span>{{ LAB.address }}</div>
+        <div><span class="px"></span><a href="tel:{{ LAB.phone|replace(' ', '') }}">{{ LAB.phone }}</a></div>
+      </div>
+      <div style="display:flex;gap:12px;margin-top:28px;flex-wrap:wrap">
+        <a class="btn org" href="{{ url_for('partner_apply') }}">Devino partener</a>
+        <a class="btn gh" href="tel:{{ LAB.phone|replace(' ', '') }}">Sună acum</a>
+      </div>
+    </div>
+    <div class="map"><iframe title="Hartă: {{ LAB.address }}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q={{ (LAB.address)|urlencode }}&z=16&output=embed"></iframe></div>
+  </div>
+</section>
+
+<!-- CTA -->
 <section class="cta">
-  <h3>Lucrați cu noi?<p>Clinicile noi primesc cont după o scurtă discuție cu laboratorul.</p></h3>
-  <a class="btn org" href="{{ url_for('partner_apply') }}">Devino partener</a>
-  <a class="btn" style="border-color:#3a4048;color:#fff" href="{{ url_for('login') }}">Intră în cont</a>
+  <div class="wrap">
+    <h2>Lucrați deja cu un laborator?<br>Încercați un caz cu noi.</h2>
+    <a class="btn" style="background:#fff;color:#800020" href="{{ url_for('partner_apply') }}">Devino partener</a>
+    <a class="btn ghd" style="border-color:#ffffff66" href="{{ url_for('login') }}">Intră în cont</a>
+  </div>
 </section>
 {% endblock %}

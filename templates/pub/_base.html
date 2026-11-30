@@ -4,49 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% block title %}1LAB · Laborator dentar digital, Chișinău{% endblock %}</title>
-<meta name="description" content="Laborator dentar digital din Chișinău: CAD/CAM, zirconiu, e.max, implantologie și reabilitări All-on-X. Clinicile partenere trimit și urmăresc cazurile online.">
-<meta name="theme-color" content="#f6f5f2">
+<meta name="description" content="Laborator dentar digital din Chișinău: CAD/CAM, zirconiu, e.max, lucrări pe implanturi și reabilitări All-on-X. Clinicile partenere trimit și urmăresc cazurile online.">
+<meta name="theme-color" content="{% block theme %}#f6f5f2{% endblock %}">
+<meta property="og:title" content="1LAB · Laborator dentar digital">
+<meta property="og:description" content="Precizie digitală. Lucrare reală. Laborator dentar din Chișinău pentru clinici și medici stomatologi.">
+<meta property="og:image" content="{{ url_for('static', filename='brand/og-image.png', _external=True) }}">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/favicon.svg') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='brand/apple-touch-icon.png') }}">
 <style>
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 body{margin:0;background:#f6f5f2;color:#111418;font-family:"Inter Display","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.5}
 a{color:inherit;text-decoration:none}.o{color:#800020}
 .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.topband.dark{background:#0b0b0c;color:#fff}
 .top{display:flex;align-items:center;gap:20px;padding:24px 0}
 .wm img{height:44px;width:auto;display:block}
-.wm small{display:block;font-size:8.5px;letter-spacing:.32em;font-weight:600;color:#7b828c;margin-top:4px}
 .top nav{margin-left:auto;display:flex;gap:26px;align-items:center;font-size:14.5px;color:#4b525c}
 .top nav a:hover{color:#111418}
+.dark .top nav{color:#c9ccd1}.dark .top nav a:hover{color:#fff}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:11px;padding:11px 16px;font-weight:650;font-size:14.5px;border:1px solid transparent;cursor:pointer;font-family:inherit}
 .btn.gh{border-color:#d5d9df;background:#fff;color:#111418}.btn.pri{background:#111418;color:#fff}.btn.org{background:#800020;color:#fff}
+.btn.ghd{border-color:#3a4048;color:#fff;background:transparent}
+.dark .top .btn.gh{background:transparent;border-color:#3a4048;color:#fff}
 .btn:hover{filter:brightness(.96)}
-.foot{border-top:1px solid #dedad2;margin-top:70px;padding:30px 0 40px;font-size:14px;color:#5b626b;display:flex;gap:30px;flex-wrap:wrap}
-.foot b{color:#111418;display:block;margin-bottom:4px}
+.pfoot{background:#0b0b0c;color:#b9bcc2;padding:64px 0 36px;margin-top:70px;font-size:14px}
+.pfoot .cols{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:40px}
+.pfoot b{color:#fff;display:block;margin-bottom:8px;font-size:14.5px}
+.pfoot .cols a,.pfoot .cols span{display:block;line-height:2}
+.pfoot a:hover{color:#fff}
+.pfoot .bot{border-top:1px solid #24262b;margin-top:46px;padding-top:20px;font-size:12.5px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+body.home .pfoot{margin-top:0}
+@media (max-width:860px){.pfoot .cols{grid-template-columns:1fr 1fr}}
 @media (max-width:760px){
-  .wrap{padding:0 18px}.top{padding:16px 0}
+  .wrap{padding:0 18px}.top{padding:16px 0}.wm img{height:36px}
   .top nav a.hide-m{display:none}.top nav{gap:14px}
 }
+@media (max-width:480px){.pfoot .cols{grid-template-columns:1fr}}
 {% block css %}{% endblock %}
 </style>
 </head>
-<body>
-<div class="wrap">
-  <header class="top">
-    <a href="{{ url_for('index') }}" class="wm" aria-label="1LAB Dental Laboratory"><img src="{{ url_for('static', filename='brand/logo-light.svg') }}" alt="1LAB Dental Laboratory"></a>
-    <nav>
-      <a class="hide-m" href="{{ url_for('index') }}#servicii">Servicii</a>
-      <a class="hide-m" href="{{ url_for('index') }}#cum-lucram">Cum lucrăm</a>
-      <a class="hide-m" href="{{ url_for('index') }}#contact">Contact</a>
-      <a class="btn gh" href="{{ url_for('login') }}" style="padding:9px 14px">Intră în cont</a>
-    </nav>
-  </header>
-  {% block body %}{% endblock %}
-  <footer class="foot" id="contact">
-    <div><b>{{ LAB.name }}</b>{{ LAB.address }}</div>
-    <div><b>Telefon</b><a href="tel:{{ LAB.phone|replace(' ', '') }}">{{ LAB.phone }}</a></div>
-    <div><b>Clinici partenere</b><a href="{{ url_for('login') }}">Intră în cont</a> · <a href="{{ url_for('partner_apply') }}">Devino partener</a></div>
-    <div style="margin-left:auto">© {{ today[:4] }} 1lab.md</div>
-  </footer>
+<body class="{% block bodycls %}{% endblock %}">
+<div class="topband {% block topcls %}{% endblock %}">
+  <div class="wrap">
+    <header class="top">
+      <a href="{{ url_for('index') }}" class="wm" aria-label="1LAB Dental Laboratory"><img src="{{ url_for('static', filename='brand/logo-dark.svg' if self.topcls()|trim == 'dark' else 'brand/logo-light.svg') }}" alt="1LAB Dental Laboratory"></a>
+      <nav>
+        <a class="hide-m" href="{{ url_for('index') }}#servicii">Servicii</a>
+        <a class="hide-m" href="{{ url_for('index') }}#tehnologie">Tehnologie</a>
+        <a class="hide-m" href="{{ url_for('index') }}#cum-lucram">Cum lucrăm</a>
+        <a class="hide-m" href="{{ url_for('index') }}#contact">Contact</a>
+        <a class="btn gh" href="{{ url_for('login') }}" style="padding:9px 14px">Intră în cont</a>
+      </nav>
+    </header>
+  </div>
 </div>
+{% block full %}<div class="wrap">{% block body %}{% endblock %}</div>{% endblock %}
+<footer class="pfoot">
+  <div class="wrap">
+    <div class="cols">
+      <div><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB" style="height:44px"><p style="max-width:300px;margin-top:18px">Laborator dentar digital din Chișinău. Lucrăm cu clinici și medici stomatologi.</p></div>
+      <div><b>Servicii</b><a href="{{ url_for('index') }}#servicii">Zirconiu și e.max</a><a href="{{ url_for('index') }}#servicii">Lucrări pe implanturi</a><a href="{{ url_for('index') }}#servicii">All-on-X</a><a href="{{ url_for('index') }}#servicii">Proteze și gutiere</a></div>
+      <div><b>Clinici</b><a href="{{ url_for('login') }}">Intră în cont</a><a href="{{ url_for('partner_apply') }}">Devino partener</a><a href="{{ url_for('index') }}#cum-lucram">Cum trimit un caz</a><a href="{{ url_for('index') }}#intrebari">Întrebări frecvente</a></div>
+      <div><b>Contact</b><span>{{ LAB.name }}</span><span>{{ LAB.address }}</span><a href="tel:{{ LAB.phone|replace(' ', '') }}">{{ LAB.phone }}</a></div>
+    </div>
+    <div class="bot"><span>© {{ today[:4] }} {{ LAB.name }} · 1lab.md</span><span>Precizie digitală. Lucrare reală.</span></div>
+  </div>
+</footer>
 </body>
 </html>
