@@ -207,6 +207,7 @@ MIGRATIONS = {
               ("connectors", "TEXT NOT NULL DEFAULT ''"),
               ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''"),
               ("due_time", "TEXT NOT NULL DEFAULT ''")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+    "comments": [("audio_file_id", "INTEGER")],  # mesaj vocal (fișier de tip „voce”)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -1031,11 +1032,15 @@ def case_new():
         saved = save_uploads(case_id, request.files.getlist("files"), f.get("kind", "scan"))
         if saved:
             log_event(case_id, f"Încărcate {saved} fișiere")
+        voice_id = save_voice(case_id, request.files.get("voice"))
+        if voice_id:
+            ex("INSERT INTO comments (case_id, user_id, body, audio_file_id) VALUES (?,?,?,?)", (case_id, g.user["id"], "", voice_id))
+            log_event(case_id, "Mesaj vocal atașat la fișă")
         if g.user["role"] == "doctor":
             c = get_case_or_404(case_id)
             notify_lab(c, ("🔴 URGENT · " if urgent else "") + f"Lucrare nouă: {code}", [case_line(c), f"Doctor: {c['doctor_name']}"
                        + (f" · {c['clinic']}" if c["clinic"] else ""),
-                       due_text(c)]
+                       due_text(c)] + (["🎙 Are un mesaj vocal atașat"] if voice_id else [])
                        + ([f"Motiv urgență: {c['urgent_note']}"] if urgent and c["urgent_note"] else []))
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
@@ -1054,9 +1059,10 @@ def inject_order_form():
 def case_detail(case_id):
     c = get_case_or_404(case_id)
     files = q("""SELECT f.*, u.name AS uploader, u.role AS uploader_role FROM files f
-                 JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? ORDER BY f.id DESC""", (case_id,))
-    comments = q("""SELECT m.*, u.name AS author, u.role AS author_role FROM comments m
-                    JOIN users u ON u.id=m.user_id WHERE m.case_id=? ORDER BY m.id""", (case_id,))
+                 JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? AND f.kind!='voce' ORDER BY f.id DESC""", (case_id,))
+    comments = q("""SELECT m.*, u.name AS author, u.role AS author_role, f.id AS audio_id FROM comments m
+                    JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.audio_file_id
+                    WHERE m.case_id=? ORDER BY m.id""", (case_id,))
     events = q("""SELECT e.*, u.name AS author FROM events e LEFT JOIN users u ON u.id=e.user_id
                   WHERE e.case_id=? ORDER BY e.id DESC""", (case_id,))
     techs = q("SELECT id, name FROM users WHERE role IN ('tech','reception','admin') AND active=1 ORDER BY name") if is_lab() else []
@@ -1129,6 +1135,48 @@ def save_uploads(case_id, uploads, kind):
     return n
 
 
+VOICE_EXT = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a",
+             "audio/aac": ".aac", "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav"}
+VOICE_MAX = 25 * 1024 * 1024
+
+
+def save_voice(case_id, up):
+    """Salvează un mesaj vocal înregistrat în browser. Întoarce id-ul fișierului sau None."""
+    if not up or not up.filename:
+        return None
+    mime = (up.mimetype or "").split(";")[0].strip().lower()
+    ext = VOICE_EXT.get(mime) or os.path.splitext(up.filename)[1].lower()
+    if ext not in set(VOICE_EXT.values()):
+        return None
+    folder = upload_dir(case_id)
+    os.makedirs(folder, exist_ok=True)
+    stored = uuid.uuid4().hex + ext
+    path = os.path.join(folder, stored)
+    up.save(path)
+    size = os.path.getsize(path)
+    if size < 200 or size > VOICE_MAX:
+        os.remove(path)
+        return None
+    storage.push_file(case_id, stored, path)
+    stamp = datetime.now().strftime("%d.%m %H:%M")
+    return ex("INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size) VALUES (?,?,?,?,?,?)",
+              (case_id, g.user["id"], "voce", f"Mesaj vocal {stamp}{ext}", stored, size))
+
+
+def post_message(case_id, body, voice_id=None):
+    """Mesaj în discuția cazului (text și/sau vocal) + notificarea celeilalte părți."""
+    ex("INSERT INTO comments (case_id, user_id, body, audio_file_id) VALUES (?,?,?,?)",
+       (case_id, g.user["id"], body[:5000], voice_id))
+    ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
+    c = get_case_or_404(case_id)
+    text = ("🎙 Mesaj vocal" + (f" · {body[:500]}" if body else "")) if voice_id else body[:600]
+    if is_lab():
+        notify_doctor(c, "comentariu", text)
+    else:
+        notify_lab(c, ("🎙 Mesaj vocal" if voice_id else "Mesaj nou") + f" de la {c['doctor_name']} · {c['code']}",
+                   [case_line(c), "", text])
+
+
 @app.route("/cazuri/<int:case_id>/incarca", methods=["POST"])
 @login_required
 def case_upload(case_id):
@@ -1154,7 +1202,10 @@ def file_download(file_id):
     if not storage.ensure_local_file(f["case_id"], f["stored_name"], path):
         abort(404)
     inline = request.args.get("inline") == "1"
-    return send_file(path, as_attachment=not inline, download_name=f["filename"], conditional=True)
+    mime = None
+    if f["kind"] == "voce":  # browserul trebuie să știe că e audio (nu video/webm)
+        mime = {v: k for k, v in VOICE_EXT.items()}.get(os.path.splitext(f["stored_name"])[1].lower())
+    return send_file(path, as_attachment=not inline, download_name=f["filename"], conditional=True, mimetype=mime)
 
 
 @app.route("/fisiere/<int:file_id>/sterge", methods=["POST"])
@@ -1226,14 +1277,13 @@ def case_sheet_text(c):
 def case_comment(case_id):
     get_case_or_404(case_id)
     body = request.form.get("body", "").strip()
-    if body:
-        ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (case_id, g.user["id"], body[:5000]))
-        ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
-        c = get_case_or_404(case_id)
-        if is_lab():
-            notify_doctor(c, "comentariu", body[:600])
-        else:
-            notify_lab(c, f"Mesaj nou de la {c['doctor_name']} · {c['code']}", [case_line(c), "", body[:600]])
+    voice_id = save_voice(case_id, request.files.get("voice"))
+    if request.files.get("voice") and request.files["voice"].filename and not voice_id:
+        flash("Mesajul vocal nu a putut fi salvat (format necunoscut sau prea mare).", "error")
+    if body or voice_id:
+        post_message(case_id, body, voice_id)
+        if voice_id:
+            log_event(case_id, "Mesaj vocal trimis")
     return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
 
 

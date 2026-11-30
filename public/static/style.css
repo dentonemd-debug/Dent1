@@ -368,3 +368,15 @@ table.mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:t
 .todo-tag{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:#b54708}
 .todo-i.st-gata .todo-tag{color:#067647}
 .todo-go{margin-left:auto;font-weight:600;color:var(--accent)}
+/* Mesaje vocale */
+.voice{display:flex;flex-direction:column;gap:8px}
+.voice-rec{display:inline-flex;align-items:center;gap:8px;align-self:flex-start}
+.vdot{width:10px;height:10px;border-radius:50%;background:var(--accent);display:inline-block}
+.vdot.on{animation:vpulse 1s infinite}
+@keyframes vpulse{50%{opacity:.25}}
+.voice-live{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;font-weight:600}
+.voice-done{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.voice-done audio,.msg audio{height:38px;max-width:100%}
+.msg .voice-msg{display:flex;align-items:center;gap:8px;margin-top:4px}
+.msg-actions{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-top:8px}
+.voice [hidden]{display:none!important}

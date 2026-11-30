@@ -315,3 +315,46 @@ document.addEventListener('click', e => {
   if (!i || i.disabled || i.readOnly || typeof i.showPicker !== 'function') return;
   try { i.showPicker(); } catch (_) { /* unele browsere permit doar la iconiță */ }
 });
+
+// Mesaje vocale: înregistrare cu microfonul, ascultare, apoi fișierul pleacă odată cu formularul.
+document.querySelectorAll('[data-voice]').forEach(box => {
+  const $ = s => box.querySelector(s);
+  const start = $('[data-voice-start]'), live = $('[data-voice-live]'), done = $('[data-voice-done]');
+  const stopB = $('[data-voice-stop]'), del = $('[data-voice-del]'), audio = $('[data-voice-audio]');
+  const time = $('[data-voice-time]'), file = $('[data-voice-file]'), err = $('[data-voice-err]');
+  const MAX = 5 * 60;  // maxim 5 minute
+  let rec = null, chunks = [], t0 = 0, tick = null, stream = null;
+  const show = (el, on) => { el.hidden = !on; };
+  const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const fail = m => { err.textContent = m; show(err, true); show(start, true); show(live, false); };
+  if (!navigator.mediaDevices || !window.MediaRecorder) { start.disabled = true; start.title = 'Browserul nu permite înregistrarea'; }
+  start.addEventListener('click', async () => {
+    show(err, false);
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { return fail('Nu am acces la microfon. Permite microfonul pentru 1lab.md din setările browserului.'); }
+    const types = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'];
+    const type = types.find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+    rec = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+    chunks = [];
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      clearInterval(tick); stream.getTracks().forEach(t => t.stop());
+      const mime = (rec.mimeType || 'audio/webm').split(';')[0];
+      const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+      const blob = new Blob(chunks, { type: mime });
+      const f = new File([blob], 'mesaj-vocal.' + ext, { type: mime });
+      const dt = new DataTransfer(); dt.items.add(f); file.files = dt.files;
+      audio.src = URL.createObjectURL(blob);
+      show(live, false); show(done, true);
+      const ta = box.closest('form') && box.closest('form').querySelector('textarea[name=body]');
+      if (ta) ta.required = false;
+    };
+    rec.start(1000); t0 = Date.now();
+    show(start, false); show(live, true); time.textContent = '0:00';
+    tick = setInterval(() => { const s = (Date.now() - t0) / 1000; time.textContent = fmt(s); if (s >= MAX) rec.stop(); }, 250);
+  });
+  stopB.addEventListener('click', () => rec && rec.state !== 'inactive' && rec.stop());
+  del.addEventListener('click', () => {
+    file.value = ''; audio.removeAttribute('src'); show(done, false); show(start, true);
+  });
+});

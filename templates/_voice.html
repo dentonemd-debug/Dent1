@@ -1,0 +1,16 @@
+{# Înregistrare mesaj vocal în browser. Fișierul ajunge în <input name="voice"> și pleacă odată cu formularul. #}
+{% macro voice_recorder(label='Mesaj vocal') %}
+<div class="voice" data-voice>
+  <input type="file" name="voice" accept="audio/*" hidden data-voice-file>
+  <button type="button" class="btn voice-rec" data-voice-start><span class="vdot"></span> {{ label }}</button>
+  <div class="voice-live" data-voice-live hidden>
+    <span class="vdot on"></span><span data-voice-time>0:00</span><span class="muted small">se înregistrează…</span>
+    <button type="button" class="btn sm" data-voice-stop>Oprește</button>
+  </div>
+  <div class="voice-done" data-voice-done hidden>
+    <audio controls preload="metadata" data-voice-audio></audio>
+    <button type="button" class="btn link" data-voice-del>Șterge</button>
+  </div>
+  <div class="muted small" data-voice-err hidden></div>
+</div>
+{% endmacro %}

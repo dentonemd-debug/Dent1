@@ -153,15 +153,20 @@
       {% for m in comments %}
         <div class="msg {{ 'lab' if m.author_role in ('tech','admin') }}">
           <div class="who">{{ m.author }}<span class="role">{{ ROLES[m.author_role] }}</span> <span class="muted small" style="font-weight:400">· {{ m.created_at|dt }}</span></div>
-          <div class="body">{{ m.body }}</div>
+          {% if m.audio_id %}<div class="voice-msg"><span title="Mesaj vocal">🎙</span><audio controls preload="metadata" src="{{ url_for('file_download', file_id=m.audio_id, inline=1) }}"></audio></div>{% endif %}
+          {% if m.body %}<div class="body">{{ m.body }}</div>{% endif %}
         </div>
       {% else %}
         <p class="muted">Niciun mesaj încă.</p>
       {% endfor %}
-      <form method="post" action="{{ url_for('case_comment', case_id=c.id) }}" style="margin-top:12px">
+      {% from '_voice.html' import voice_recorder %}
+      <form method="post" action="{{ url_for('case_comment', case_id=c.id) }}" enctype="multipart/form-data" style="margin-top:12px">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="field"><textarea name="body" placeholder="Scrie un mesaj pentru {{ 'doctor' if is_lab() else 'laborator' }}…" required></textarea></div>
-        <button class="btn primary">Trimite</button>
+        <div class="field"><textarea name="body" placeholder="Scrie un mesaj pentru {{ 'doctor' if is_lab() else 'laborator' }}… sau înregistrează unul vocal" required></textarea></div>
+        <div class="msg-actions">
+          <button class="btn primary">Trimite</button>
+          {{ voice_recorder('Înregistrează mesaj vocal') }}
+        </div>
       </form>
     </div>
   </div>

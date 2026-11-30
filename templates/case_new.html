@@ -112,6 +112,9 @@
     <div class="card step">
       <h2><span class="num">5</span> Observații</h2>
       <textarea name="notes" placeholder="Formă, preferințe estetice, ce să urmărim, urgență…">{{ form.get('notes','') }}</textarea>
+      {% from '_voice.html' import voice_recorder %}
+      <div style="margin-top:10px">{{ voice_recorder('Adaugă mesaj vocal') }}
+        <div class="muted small" style="margin-top:4px">Explicați cazul cu vocea, dacă e mai simplu decât în scris (maxim 5 minute).</div></div>
     </div>
   </div>
 
