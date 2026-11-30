@@ -1479,7 +1479,7 @@ def label_works(c):
 
 
 def labels_page(rows):
-    w = int(request.args.get("w") or os.environ.get("LABEL_W_MM", 70))
+    w = int(request.args.get("w") or os.environ.get("LABEL_W_MM", 80))
     h = int(request.args.get("h") or os.environ.get("LABEL_H_MM", 78))
     labels = [dict(c=r, works=label_works(r), qr=qr_svg(public_url(url_for("scan_case", code=r["code"])))) for r in rows]
     return render_template("labels.html", labels=labels, w=w, h=h, max_rows=5)
