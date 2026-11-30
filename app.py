@@ -2601,7 +2601,7 @@ def admin_notifications():
         return redirect(url_for("admin_notifications"))
     log = q("""SELECT n.*, u.name AS user_name, c.code FROM notif_log n LEFT JOIN users u ON u.id=n.user_id
                LEFT JOIN cases c ON c.id=n.case_id ORDER BY n.id DESC LIMIT 60""")
-    counts = q("""SELECT SUM(tg_chat_id IS NOT NULL) tg, SUM(notify_email) em, COUNT(*) n
+    counts = q("""SELECT COUNT(tg_chat_id) tg, SUM(notify_email) em, COUNT(*) n
                   FROM users WHERE active=1 AND role='doctor'""", one=True)
     return render_template("admin/notifications.html", log=log, counts=counts,
                            email_ready=notify.email_ready(), telegram_ready=notify.telegram_ready(),
