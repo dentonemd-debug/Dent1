@@ -56,7 +56,10 @@ Scanările și CBCT-urile ocupă mult spațiu, iar un VPS are disc mare, preț f
 
 ## Stocare permanentă pe Vercel
 
-Pe Vercel discul serverului se golește la fiecare repornire. Dacă proiectul are conectat un Blob store (variabila `BLOB_READ_WRITE_TOKEN`), aplicația păstrează acolo baza de date și fișierele încărcate (vezi `storage.py`). Starea se verifică la adresa `/healthz`.
+- **Baza de date:** PostgreSQL pe Neon (variabila `DATABASE_URL`, pusă automat de integrarea Neon). La prima pornire aplicația creează singură tabelele. Fără `DATABASE_URL`, aplicația folosește SQLite, ca la rularea pe calculator (vezi `db.py`).
+- **Fișierele cazurilor:** Vercel Blob privat (variabila `BLOB_READ_WRITE_TOKEN`), vezi `storage.py`.
+
+Starea se verifică la adresa `/healthz`.
 Pe un server propriu (VPS) nu e nevoie de Blob: totul stă în `DATA_DIR`.
 
 ## Securitate și date medicale
