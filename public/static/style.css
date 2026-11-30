@@ -409,3 +409,7 @@ table.mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:t
 .step-tools{display:flex;gap:4px;margin:0}
 .step-add{border-top:1px dashed #d5d9df;margin-top:6px;padding-top:12px}
 @media (max-width:640px){.step-edit{flex-wrap:wrap}.step-tools{margin-left:36px}}
+.step-form .step-price{flex:0 0 110px;text-align:right}
+.step-form select{flex:1 1 150px}
+.step-hd{padding-bottom:0;border:0}
+@media (max-width:640px){.step-hd{display:none}}

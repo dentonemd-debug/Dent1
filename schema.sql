@@ -292,7 +292,9 @@ CREATE TABLE IF NOT EXISTS work_steps (
   work_type_id INTEGER NOT NULL REFERENCES work_types(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   pos INTEGER NOT NULL DEFAULT 0,
-  operation_id INTEGER REFERENCES operations(id),   -- manopera înregistrată automat la bifare (opțional)
+  operation_id INTEGER REFERENCES operations(id),   -- (vechi) manopera legată; acum prețul e direct pe etapă
+  price REAL,                                        -- tariful de bază al etapei; gol = fără cost
+  unit TEXT NOT NULL DEFAULT 'dinte',                -- dinte (× nr. de dinți/elemente) | caz (o dată pe lucrare)
   active INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_steps_wt ON work_steps(work_type_id, pos);
@@ -309,3 +311,11 @@ CREATE TABLE IF NOT EXISTS step_done (
   UNIQUE (case_id, item_id, step_id)
 );
 CREATE INDEX IF NOT EXISTS idx_stepdone_case ON step_done(case_id);
+
+-- Tariful unei etape pentru un anumit tehnician (are prioritate față de tariful de bază × coeficient)
+CREATE TABLE IF NOT EXISTS step_rates (
+  tech_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  step_id INTEGER NOT NULL REFERENCES work_steps(id) ON DELETE CASCADE,
+  price REAL NOT NULL,
+  PRIMARY KEY (tech_id, step_id)
+);

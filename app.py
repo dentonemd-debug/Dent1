@@ -197,7 +197,9 @@ MIGRATIONS = {
     "users": [("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
               ("notify_email", "INTEGER NOT NULL DEFAULT 1"), ("notify_telegram", "INTEGER NOT NULL DEFAULT 1"),
-              ("tg_chat_id", "TEXT"), ("tg_token", "TEXT")],
+              ("tg_chat_id", "TEXT"), ("tg_token", "TEXT"),
+              ("step_coef", "REAL NOT NULL DEFAULT 1"),   # coeficientul tehnicianului la tarifele etapelor
+              ("salaried", "INTEGER NOT NULL DEFAULT 0")],  # la salariu fix: etapele bifate nu se plătesc separat
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''")],
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
@@ -207,6 +209,7 @@ MIGRATIONS = {
               ("connectors", "TEXT NOT NULL DEFAULT ''"),
               ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''"),
               ("due_time", "TEXT NOT NULL DEFAULT ''")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+    "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'")],
     "comments": [("audio_file_id", "INTEGER")],  # mesaj vocal (fișier de tip „voce”)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
@@ -230,6 +233,19 @@ DEFAULT_OPERATIONS = [
     ("Model / soclare", "caz", "primit", 40),
 ]
 OP_UNITS = {"dinte": "dinte", "caz": "caz"}
+STEP_UNITS = {"dinte": "pe dinte / element", "caz": "pe lucrare"}
+
+
+def parse_price(raw):
+    """„150”, „150,5” → 150.5; gol sau invalid → None (fără cost)."""
+    raw = (raw or "").strip().replace(",", ".").replace(" ", "")
+    if not raw:
+        return None
+    try:
+        v = float(raw)
+    except ValueError:
+        return None
+    return max(v, 0)
 
 
 # --------------------------------------------------------------------------
@@ -301,10 +317,11 @@ def suggest_flow(name):
 
 
 def insert_flow(db, wt_id, flow_key):
-    ops = {o["name"]: o["id"] for o in db.execute("SELECT id, name FROM operations")}
+    ops = {o["name"]: o for o in db.execute("SELECT id, name, price, unit FROM operations")}
     for i, (name, op) in enumerate(STEP_FLOWS[flow_key]):
-        db.execute("INSERT INTO work_steps (work_type_id, name, pos, operation_id) VALUES (?,?,?,?)",
-                   (wt_id, name, i, ops.get(op) if op else None))
+        o = ops.get(op) if op else None
+        db.execute("INSERT INTO work_steps (work_type_id, name, pos, operation_id, price, unit) VALUES (?,?,?,?,?,?)",
+                   (wt_id, name, i, o["id"] if o else None, (o["price"] or None) if o else None, o["unit"] if o else "dinte"))
 
 
 def seed_steps(db):
@@ -351,6 +368,7 @@ def migrate():
         db.execute("PRAGMA writable_schema=OFF")
         db.commit()
         changed = True
+    steps_had_price = "price" in {r[1] for r in db.execute("PRAGMA table_info(work_steps)")}
     for table, columns in MIGRATIONS.items():
         have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
         for col, typ in columns:
@@ -376,6 +394,12 @@ def migrate():
                        (name, unit, stage, demo_price if DEMO_MODE else 0, i))
         if DEMO_MODE:
             seed_demo_work(db)
+        changed = True
+    if not steps_had_price:
+        # etapele create înainte de tarifele pe etapă preiau tariful manoperei legate
+        db.execute("""UPDATE work_steps SET price=(SELECT o.price FROM operations o WHERE o.id=work_steps.operation_id),
+                      unit=COALESCE((SELECT o.unit FROM operations o WHERE o.id=work_steps.operation_id), 'dinte')
+                      WHERE operation_id IS NOT NULL""")
         changed = True
     if seed_steps(db):
         changed = True
@@ -1838,6 +1862,17 @@ def case_work(case_id):
 # --------------------------------------------------------------------------
 # Etapele lucrărilor dintr-un caz: ce e bifat, ce urmează
 # --------------------------------------------------------------------------
+def step_rate(user, st):
+    """Cât primește tehnicianul pentru o etapă, pe unitate: 0 dacă e la salariu fix;
+    altfel tariful lui personal, dacă există, sau tariful de bază × coeficientul lui."""
+    if user["salaried"]:
+        return 0.0
+    r = q("SELECT price FROM step_rates WHERE tech_id=? AND step_id=?", (user["id"], st["id"]), one=True)
+    if r:
+        return float(r["price"])
+    return round((st["price"] or 0) * (user["step_coef"] if user["step_coef"] is not None else 1), 2)
+
+
 def case_tracks(c, items=None):
     """O „pistă” pentru fiecare lucrare din caz, cu etapele tipului de lucrare și ce s-a bifat.
     Medicul vede doar etapele, fără cine le-a făcut (done_by/tech se completează doar pentru laborator)."""
@@ -1914,23 +1949,22 @@ def case_step(case_id):
         return redirect(dest)
     if existing:
         return redirect(dest)
-    work_id = None
-    op = q("SELECT * FROM operations WHERE id=? AND active=1", (st["operation_id"],), one=True) if st["operation_id"] else None
-    if op and can("work_log", "salaries"):
-        if op["unit"] == "dinte":
+    work_id, rate = None, step_rate(g.user, st)
+    if rate > 0:
+        if st["unit"] == "dinte":
             it = next((i for i in case_items(case_id) if i["id"] == item_id), None)
             raw = it["teeth"] if it else c["teeth"]
             qty = float(len(teeth_set(normalize_teeth(raw))) or (it["quantity"] if it else c["quantity"]) or 1)
         else:
             qty = 1.0
-        rate = tech_rate(g.user["id"], op)
         work_id = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by)
                         VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                     (case_id, g.user["id"], op["id"], op["name"], op["unit"], qty, rate, round(qty * rate, 2), op["currency"], g.user["id"]))
+                     (case_id, g.user["id"], None, f"{track['name']}: {st['name']}", st["unit"], qty, rate,
+                      round(qty * rate, 2), "MDL", g.user["id"]))
     ex("INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id) VALUES (?,?,?,?,?,?)",
        (case_id, item_id, step_id, st["name"], g.user["id"], work_id))
     log_event(case_id, f"Etapă finalizată: {label} — {st['name']}")
-    flash(f"✓ {st['name']}" + (f" · manopera „{op['name']}” înregistrată" if work_id else ""), "ok")
+    flash(f"✓ {st['name']}" + (f" · {fmt_money(round(qty * rate, 2), 'MDL')} înregistrat pentru tine" if work_id else ""), "ok")
     return redirect(dest)
 
 
@@ -2140,9 +2174,11 @@ def admin_salaries_zip():
 @perm_required("price_list", "salaries")
 def admin_steps():
     wts = q("""SELECT w.*, (SELECT COUNT(*) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) AS n_steps,
-                      (SELECT GROUP_CONCAT(name, ' → ') FROM (SELECT name FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1 ORDER BY pos, id)) AS flow
+                      (SELECT GROUP_CONCAT(name, ' → ') FROM (SELECT name || CASE WHEN s.price > 0 THEN ' · ' || printf('%g', s.price) ELSE '' END AS name FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1 ORDER BY pos, id)) AS flow
                FROM work_types w ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""")
-    return render_template("admin/steps.html", wts=wts)
+    techs = q("""SELECT u.*, (SELECT COUNT(*) FROM step_rates r WHERE r.tech_id=u.id) AS n_custom FROM users u
+                 WHERE u.role IN ('tech','reception','admin') AND u.active=1 ORDER BY u.role='tech' DESC, u.name""") if can("salaries") else []
+    return render_template("admin/steps.html", wts=wts, techs=techs)
 
 
 @app.route("/admin/etape/<int:wt_id>", methods=["GET", "POST"])
@@ -2155,17 +2191,16 @@ def admin_steps_edit(wt_id):
         f = request.form
         action = f.get("action")
         steps = q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
-        op_id = f.get("operation_id") or None
-        if op_id and not q("SELECT 1 FROM operations WHERE id=?", (op_id,), one=True):
-            op_id = None
+        price = parse_price(f.get("price"))
+        unit = f.get("unit") if f.get("unit") in OP_UNITS else "dinte"
         if action == "add" and f.get("name", "").strip():
             pos = (steps[-1]["pos"] + 1) if steps else 0
-            ex("INSERT INTO work_steps (work_type_id, name, pos, operation_id) VALUES (?,?,?,?)",
-               (wt_id, f["name"].strip()[:80], pos, op_id))
+            ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,?,?)",
+               (wt_id, f["name"].strip()[:80], pos, price, unit))
             flash("Etapa a fost adăugată.", "ok")
         elif action == "edit":
-            ex("UPDATE work_steps SET name=?, operation_id=? WHERE id=? AND work_type_id=?",
-               (f.get("name", "").strip()[:80] or "Etapă", op_id, f.get("id"), wt_id))
+            ex("UPDATE work_steps SET name=?, price=?, unit=? WHERE id=? AND work_type_id=?",
+               (f.get("name", "").strip()[:80] or "Etapă", price, unit, f.get("id"), wt_id))
             flash("Etapa a fost salvată.", "ok")
         elif action == "delete":
             # păstrăm etapa în istoric (cazurile care au bifat-o), doar nu mai apare
@@ -2185,22 +2220,52 @@ def admin_steps_edit(wt_id):
         elif action in ("copy", "suggest"):
             if action == "copy":
                 src = q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (f.get("from"),))
-                rows = [(x["name"], x["operation_id"]) for x in src]
+                if src:
+                    ex("UPDATE work_steps SET active=0 WHERE work_type_id=?", (wt_id,))
+                    for k, x in enumerate(src):
+                        ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,?,?)",
+                           (wt_id, x["name"], k, x["price"], x["unit"]))
             else:
-                ops = {o["name"]: o["id"] for o in q("SELECT id, name FROM operations")}
-                rows = [(n, ops.get(o) if o else None) for n, o in STEP_FLOWS[suggest_flow(wt["name"])]]
-            if rows:
                 ex("UPDATE work_steps SET active=0 WHERE work_type_id=?", (wt_id,))
-                for k, (n, o) in enumerate(rows):
-                    ex("INSERT INTO work_steps (work_type_id, name, pos, operation_id) VALUES (?,?,?,?)", (wt_id, n, k, o))
-                flash("Etapele au fost înlocuite.", "ok")
+                insert_flow(get_db(), wt_id, suggest_flow(wt["name"]))
+                get_db().commit()
+            flash("Etapele au fost înlocuite.", "ok")
         return redirect(url_for("admin_steps_edit", wt_id=wt_id))
-    steps = q("""SELECT s.*, o.name AS op_name FROM work_steps s LEFT JOIN operations o ON o.id=s.operation_id
-                 WHERE s.work_type_id=? AND s.active=1 ORDER BY s.pos, s.id""", (wt_id,))
-    ops = q("SELECT id, name, unit FROM operations WHERE active=1 ORDER BY pos, id")
+    steps = q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
     others = q("""SELECT w.id, w.name FROM work_types w WHERE w.id!=? AND w.active=1
                   AND EXISTS (SELECT 1 FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) ORDER BY w.name""", (wt_id,))
-    return render_template("admin/steps_edit.html", wt=wt, steps=steps, ops=ops, others=others)
+    return render_template("admin/steps_edit.html", wt=wt, steps=steps, others=others, units=STEP_UNITS)
+
+
+@app.route("/admin/etape/tehnician/<int:tech_id>", methods=["GET", "POST"])
+@perm_required("salaries")
+def admin_step_rates(tech_id):
+    tech = q("SELECT * FROM users WHERE id=? AND role IN ('tech','reception','admin')", (tech_id,), one=True)
+    if not tech:
+        abort(404)
+    steps = q("""SELECT s.*, w.name AS wt_name, w.category FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+                 WHERE s.active=1 AND w.active=1
+                 ORDER BY w.category = 'Colaborare laboratoare', w.category, w.id, s.pos, s.id""")
+    if request.method == "POST":
+        f = request.form
+        try:
+            coef = float((f.get("coef") or "1").replace(",", "."))
+        except ValueError:
+            coef = 1.0
+        coef = max(0.0, min(coef, 10.0))
+        ex("UPDATE users SET step_coef=?, salaried=? WHERE id=?", (coef, 1 if f.get("salaried") else 0, tech_id))
+        n = 0
+        for st in steps:
+            v = parse_price(f.get(f"p_{st['id']}"))
+            if v is None:
+                ex("DELETE FROM step_rates WHERE tech_id=? AND step_id=?", (tech_id, st["id"]))
+            else:
+                ex("INSERT OR REPLACE INTO step_rates (tech_id, step_id, price) VALUES (?,?,?)", (tech_id, st["id"], v))
+                n += 1
+        flash(f"Tarifele lui {tech['name']} au fost salvate." + (f" {n} etape cu tarif personal." if n else ""), "ok")
+        return redirect(url_for("admin_step_rates", tech_id=tech_id))
+    custom = {r["step_id"]: r["price"] for r in q("SELECT * FROM step_rates WHERE tech_id=?", (tech_id,))}
+    return render_template("admin/step_rates.html", tech=tech, steps=steps, custom=custom, units=STEP_UNITS)
 
 
 @app.route("/admin/manopere", methods=["GET", "POST"])

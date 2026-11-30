@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Tarife pe etape · {{ tech.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><p class="muted small" style="margin:0"><a href="{{ url_for('admin_steps') }}">← Etape de lucru</a></p>
+  <h1>{{ tech.name }} · tarife pe etape</h1>
+  <p class="muted" style="margin:0">Cât primește pentru fiecare etapă bifată. Tariful personal are prioritate; dacă e gol, se ia tariful de bază × coeficient. Pune 0 pentru o etapă pe care nu o plătești acestui tehnician.</p></div></div>
+
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<div class="card">
+  <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end">
+    <div class="field" style="margin:0;max-width:180px"><label>Coeficient</label><input name="coef" id="coef" value="{{ '%g'|format(tech.step_coef if tech.step_coef is not none else 1) }}" inputmode="decimal"></div>
+    <label style="display:flex;gap:10px;align-items:center;padding-bottom:12px;width:auto;margin:0;font-size:14.5px"><input type="checkbox" name="salaried" id="salaried" value="1" {{ 'checked' if tech.salaried }} style="width:18px;height:18px;flex:none;margin:0"> <span style="font-weight:400"><b>La salariu fix</b> · etapele bifate nu se plătesc separat</span></label>
+  </div>
+  <p class="muted small" style="margin:10px 0 0">Ex.: coeficient 1,2 → o etapă cu tariful de bază 100 MDL înseamnă 120 MDL pentru {{ tech.name }}.</p>
+</div>
+
+<div class="card table-card" id="rates-card">
+  <table>
+    <thead><tr><th>Etapa</th><th class="right">Bază</th><th class="right">× coef.</th><th class="right" style="width:150px">Tarif personal</th></tr></thead>
+    <tbody>
+    {% set ns = namespace(wt=None) %}
+    {% for s in steps %}
+      {% if s.work_type_id != ns.wt %}{% set ns.wt = s.work_type_id %}<tr><td colspan="4" style="background:#f6f7f9;font-weight:650">{{ s.wt_name }}</td></tr>{% endif %}
+      <tr>
+        <td>{{ s.name }} <span class="muted small">· {{ units[s.unit] }}</span></td>
+        <td class="right nowrap muted">{{ '%g'|format(s.price) if s.price else '—' }}</td>
+        <td class="right nowrap"><b class="calc" data-base="{{ s.price or 0 }}">{{ '%g'|format(((s.price or 0) * (tech.step_coef or 1))|round(2)) if s.price else '—' }}</b></td>
+        <td class="right"><input name="p_{{ s.id }}" value="{{ '%g'|format(custom[s.id]) if s.id in custom else '' }}" placeholder="—" inputmode="decimal" style="width:110px;text-align:right"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<button class="btn primary">Salvează tarifele</button>
+</form>
+<script>
+(function(){
+  var coef=document.getElementById('coef'), sal=document.getElementById('salaried'), card=document.getElementById('rates-card');
+  function upd(){
+    var k=parseFloat((coef.value||'1').replace(',','.'));if(isNaN(k))k=1;
+    document.querySelectorAll('.calc').forEach(function(el){var b=parseFloat(el.dataset.base);el.textContent=b?String(Math.round(b*k*100)/100):'—';});
+    card.style.opacity=sal.checked?.45:1;
+  }
+  coef.addEventListener('input',upd);sal.addEventListener('change',upd);upd();
+})();
+</script>
+{% endblock %}

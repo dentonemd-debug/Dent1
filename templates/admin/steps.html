@@ -3,7 +3,16 @@
 {% block content %}
 <div class="head"><div>
   <h1>Etape de lucru</h1>
-  <p class="muted" style="margin:0">Pentru fiecare tip de lucrare, etapele prin care trece în laborator. Tehnicianul le bifează la scanarea codului QR; medicul vede doar la ce etapă e lucrarea, fără numele tehnicianului.</p></div></div>
+  <p class="muted" style="margin:0">Pentru fiecare tip de lucrare, etapele prin care trece în laborator. Tehnicianul le bifează la scanarea codului QR și primește tariful etapei; medicul vede doar la ce etapă e lucrarea.</p></div></div>
+{% if techs %}
+<div class="card">
+  <h2>Tarife pe tehnician</h2>
+  <p class="muted small" style="margin-top:0">Fiecare tehnician are un coeficient la tarifele de bază și, dacă vrei, tarife personale pe anumite etape. Cei la salariu fix nu primesc bani pe etape.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:8px">
+  {% for t in techs %}<a class="btn" href="{{ url_for('admin_step_rates', tech_id=t.id) }}">{{ t.name }} <span class="muted small" style="font-weight:400">· {{ 'salariu fix' if t.salaried else '× ' ~ ('%g'|format(t.step_coef if t.step_coef is not none else 1)) }}{% if t.n_custom and not t.salaried %} · {{ t.n_custom }} personale{% endif %}</span></a>{% endfor %}
+  </div>
+</div>
+{% endif %}
 <div class="card table-card">
   <table>
     <thead><tr><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
