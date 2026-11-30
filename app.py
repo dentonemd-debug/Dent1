@@ -15,7 +15,7 @@ import secrets
 import sqlite3
 import uuid
 import zipfile
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import wraps
 
 import click
@@ -51,6 +51,17 @@ app.config.update(
 # --------------------------------------------------------------------------
 ROLES = {"doctor": "Doctor", "tech": "Tehnician", "reception": "Recepție", "admin": "Administrator"}
 STAFF_ROLES = ("tech", "reception", "admin")
+
+# Cele două părți ale laboratorului. Clienții aparțin unei părți; echipa poate avea acces la una sau la ambele.
+DIVISIONS = {
+    "lab": dict(key="lab", name="1LAB", sub="lucrări cap-coadă", tag="DENTAL LABORATORY", prefix="1L",
+                cases="Cazuri", my_cases="Cazurile mele", new="+ Lucrare nouă", case="caz",
+                clients="Clinici (CRM)", client="Clinică", prod="Producție"),
+    "cam": dict(key="cam", name="1LAB CAM", sub="frezare · sinterizare", tag="CAM CENTER", prefix="1C",
+                cases="Comenzi", my_cases="Comenzile mele", new="+ Comandă nouă", case="comandă",
+                clients="Clienți CAM", client="Client", prod="Coada de producție"),
+}
+INTERNAL_CLIENT_EMAIL = "intern@1lab.md"  # 1LAB ca client al lui 1LAB CAM (lucrările proprii trimise la frezat)
 
 # Drepturile echipei. Fiecare angajat are drepturile implicite ale rolului; administratorul le poate schimba pe persoană.
 PERMISSIONS = [
@@ -199,18 +210,21 @@ MIGRATIONS = {
               ("notify_email", "INTEGER NOT NULL DEFAULT 1"), ("notify_telegram", "INTEGER NOT NULL DEFAULT 1"),
               ("tg_chat_id", "TEXT"), ("tg_token", "TEXT"),
               ("step_coef", "REAL NOT NULL DEFAULT 1"),   # coeficientul tehnicianului la tarifele etapelor
-              ("salaried", "INTEGER NOT NULL DEFAULT 0")],  # la salariu fix: etapele bifate nu se plătesc separat
+              ("salaried", "INTEGER NOT NULL DEFAULT 0"),
+              ("division", "TEXT NOT NULL DEFAULT 'lab'"),   # clienți: partea căreia îi aparțin (lab | cam)
+              ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
-                   ("category", "TEXT NOT NULL DEFAULT ''")],
+                   ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'")],
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
               ("work_summary", "TEXT NOT NULL DEFAULT ''"),
               ("connectors", "TEXT NOT NULL DEFAULT ''"),
               ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''"),
-              ("due_time", "TEXT NOT NULL DEFAULT ''")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+              ("due_time", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'")],
-    "comments": [("audio_file_id", "INTEGER")],  # mesaj vocal (fișier de tip „voce”)
+    "comments": [("audio_file_id", "INTEGER")],
+    "clinics": [("division", "TEXT NOT NULL DEFAULT 'lab'")],  # CRM: clinici (1LAB) sau laboratoare (1LAB CAM)  # mesaj vocal (fișier de tip „voce”)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
 }
@@ -369,6 +383,7 @@ def migrate():
         db.commit()
         changed = True
     steps_had_price = "price" in {r[1] for r in db.execute("PRAGMA table_info(work_steps)")}
+    had_divisions = "division" in {r[1] for r in db.execute("PRAGMA table_info(cases)")}
     for table, columns in MIGRATIONS.items():
         have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
         for col, typ in columns:
@@ -403,12 +418,77 @@ def migrate():
         changed = True
     if seed_steps(db):
         changed = True
+    if not had_divisions:
+        # Împărțirea în 1LAB (laborator) și 1LAB CAM (frezare/sinterizare pentru laboratoare și tehnicieni)
+        db.execute("UPDATE work_types SET division='cam' WHERE category='Colaborare laboratoare'")
+        db.execute("""UPDATE cases SET division='cam' WHERE work_type_id IN (SELECT id FROM work_types WHERE division='cam')""")
+        db.execute("UPDATE users SET divisions='lab,cam' WHERE role='admin'")
+        db.execute("UPDATE users SET divisions='lab' WHERE role IN ('tech','reception') AND divisions=''")
+        # clienții care au doar comenzi CAM devin clienți 1LAB CAM
+        db.execute("""UPDATE users SET division='cam' WHERE role='doctor'
+                      AND EXISTS (SELECT 1 FROM cases c WHERE c.doctor_id=users.id)
+                      AND NOT EXISTS (SELECT 1 FROM cases c WHERE c.doctor_id=users.id AND c.division='lab')""")
+        changed = True
+    if ensure_internal_client(db):
+        changed = True
+    if DEMO_MODE and seed_demo_cam(db):
+        changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
     if db.execute("""UPDATE cases SET stage = CASE status WHEN 'productie' THEN 'frezare' WHEN 'corecturi' THEN 'design'
                      WHEN 'anulat' THEN 'nou' ELSE status END WHERE stage IS NULL""").rowcount:
         changed = True
     db.commit()
     return changed
+
+
+def ensure_internal_client(db):
+    """1LAB apare în 1LAB CAM ca un client obișnuit („1LAB · laborator intern”)."""
+    if db.execute("SELECT 1 FROM users WHERE email=?", (INTERNAL_CLIENT_EMAIL,)).fetchone():
+        return False
+    db.execute("""INSERT INTO users (email, name, role, clinic, password_hash, division, notify_email, notify_telegram)
+                  VALUES (?, '1LAB', 'doctor', '1LAB · laborator intern', '!', 'cam', 0, 0)""", (INTERNAL_CLIENT_EMAIL,))
+    return True
+
+
+def seed_demo_cam(db):
+    """Demo: un operator CAM, un laborator partener și câteva comenzi la 1LAB CAM."""
+    if db.execute("SELECT 1 FROM users WHERE email='cam@1lab.md'").fetchone():
+        return False
+    from werkzeug.security import generate_password_hash
+    pw = generate_password_hash(os.environ.get("DEMO_PASSWORD", "demo1234"))
+    db.execute("""INSERT INTO users (email, name, role, clinic, password_hash, divisions) VALUES
+                  ('cam@1lab.md', 'Andrei Lungu', 'tech', 'Untiladent Lab', ?, 'cam')""", (pw,))
+    db.execute("""INSERT INTO users (email, name, role, clinic, phone, password_hash, division) VALUES
+                  ('laborator@1lab.md', 'Tehn. Sergiu Ursu', 'doctor', 'DentArt Lab', '069111222', ?, 'cam')""", (pw,))
+    db.execute("UPDATE users SET divisions='lab,cam' WHERE email='receptie@1lab.md'")
+    cam_tech = db.execute("SELECT id FROM users WHERE email='cam@1lab.md'").fetchone()[0]
+    partner = db.execute("SELECT id FROM users WHERE email='laborator@1lab.md'").fetchone()[0]
+    intern = db.execute("SELECT id FROM users WHERE email=?", (INTERNAL_CLIENT_EMAIL,)).fetchone()[0]
+    wt = {r["name"]: r for r in db.execute("SELECT * FROM work_types WHERE division='cam'")}
+    year = date.today().year
+    # lucrările demo cu prețuri CAM puse pe clinici devin comenzile laboratorului partener
+    moved = db.execute("""SELECT c.id FROM cases c JOIN users u ON u.id=c.doctor_id
+                          WHERE c.division='cam' AND u.division='lab' ORDER BY c.id""").fetchall()
+    for k, r in enumerate(moved, 101):
+        db.execute("UPDATE cases SET doctor_id=?, code=? WHERE id=?", (partner, f"1C-{year}-{k:04d}", r["id"]))
+    plan = [(partner, "Zirconiu Multilayer", "14, 15, 16, 24, 25, 26", 6, "frezare", "productie", 2),
+            (partner, "Titan frezat — bară", "", 1, "nou", "nou", 5),
+            (intern, "Zirconiu — capă", "11, 21", 2, "sinterizare", "productie", 1),
+            (partner, "Capă sinterizată metal (prelucrată)", "35, 36, 37", 3, "gata", "gata", -1)]
+    for n, (doc, wname, teeth, qty, stage, status, due) in enumerate(plan, 1):
+        w = wt.get(wname)
+        if not w:
+            continue
+        price = round((w["price"] or 0) * qty, 2)
+        cid = db.execute("""INSERT INTO cases (code, doctor_id, tech_id, patient_code, work_type_id, teeth, quantity, due_date,
+                            status, price_total, variant, currency, stage, division)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,'stl',?,?, 'cam')""",
+                         (f"1C-{year}-{n:04d}", doc, cam_tech if stage != "nou" else None, f"L-{300 + n}", w["id"], teeth, qty,
+                          (date.today() + timedelta(days=due)).isoformat(), status, price, w["currency"], stage)).lastrowid
+        db.execute("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
+                      VALUES (?,0,?,?,?,'stl',?,?)""", (cid, w["id"], teeth, qty, price, w["currency"]))
+        db.execute("INSERT INTO events (case_id, user_id, action) VALUES (?,?,'Comandă creată')", (cid, doc))
+    return True
 
 
 def log_event(case_id, action):
@@ -513,9 +593,43 @@ def roles_required(*roles):
     return deco
 
 
+@app.route("/parte/<div>")
+@login_required
+def switch_div(div):
+    if div not in user_divs():
+        abort(404)
+    session["div"] = div
+    nxt = request.args.get("next") or ""
+    return redirect(nxt if nxt.startswith("/") and not nxt.startswith("/cazuri/") else url_for("cases"))
+
+
 def is_lab():
     """Orice cont din echipa laboratorului (nu doctor)."""
     return g.user is not None and g.user["role"] in STAFF_ROLES
+
+
+def user_divs(u=None):
+    """Părțile la care are acces utilizatorul, în ordine (lab, cam)."""
+    u = u if u is not None else g.get("user")
+    if not u:
+        return ["lab"]
+    if u["role"] == "doctor":
+        return [u["division"] if u["division"] in DIVISIONS else "lab"]
+    if u["role"] == "admin" and u["is_owner"]:
+        return list(DIVISIONS)
+    have = {d.strip() for d in (u["divisions"] or "").split(",")}
+    return [d for d in DIVISIONS if d in have] or ["lab"]
+
+
+def cur_div():
+    """Partea în care lucrează acum utilizatorul (aleasă din butoanele de sub logo)."""
+    allowed = user_divs()
+    d = session.get("div")
+    return d if d in allowed else allowed[0]
+
+
+def DIV():
+    return DIVISIONS[cur_div()]
 
 
 def is_owner(u=None):
@@ -569,6 +683,10 @@ def get_case_or_404(case_id):
         abort(404)
     if g.user["role"] == "doctor" and c["doctor_id"] != g.user["id"]:
         abort(404)  # doctorii nu văd cazurile altor doctori
+    if is_lab():
+        if c["division"] not in user_divs():
+            abort(404)  # angajatul nu are acces la partea respectivă
+        session["div"] = c["division"]  # deschizi o comandă CAM → meniul trece pe 1LAB CAM
     return c
 
 
@@ -686,6 +804,7 @@ def inject_globals():
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
                 FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, is_owner=is_owner, today=date.today().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
+                DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
 
 
@@ -929,9 +1048,12 @@ def cases():
     if g.user["role"] == "doctor":
         sql += " AND c.doctor_id=?"
         args.append(g.user["id"])
-    elif mine and g.user["role"] == "tech":
-        sql += " AND c.tech_id=?"
-        args.append(g.user["id"])
+    else:
+        sql += " AND c.division=?"
+        args.append(cur_div())
+        if mine and g.user["role"] == "tech":
+            sql += " AND c.tech_id=?"
+            args.append(g.user["id"])
     if status == "active":
         sql += " AND c.status NOT IN ('livrat','anulat')"
     elif status:
@@ -948,6 +1070,9 @@ def cases():
     if g.user["role"] == "doctor":
         count_sql += " WHERE doctor_id=?"
         count_args.append(g.user["id"])
+    else:
+        count_sql += " WHERE division=?"
+        count_args.append(cur_div())
     counts = {r["status"]: r["n"] for r in q(count_sql + " GROUP BY status", count_args)}
     todo = []
     if g.user["role"] == "doctor" and not status and not search:
@@ -1089,13 +1214,14 @@ def case_items(case_id):
                 LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos, i.id""", (case_id,))
 
 
-def next_case_code():
+def next_case_code(division="lab"):
     year = date.today().year
-    row = q("SELECT COUNT(*) n FROM cases WHERE code LIKE ?", (f"1L-{year}-%",), one=True)
+    px = DIVISIONS.get(division, DIVISIONS["lab"])["prefix"]
+    row = q("SELECT COUNT(*) n FROM cases WHERE code LIKE ?", (f"{px}-{year}-%",), one=True)
     n = row["n"] + 1
-    while q("SELECT 1 FROM cases WHERE code=?", (f"1L-{year}-{n:04d}",), one=True):
+    while q("SELECT 1 FROM cases WHERE code=?", (f"{px}-{year}-{n:04d}",), one=True):
         n += 1
-    return f"1L-{year}-{n:04d}"
+    return f"{px}-{year}-{n:04d}"
 
 
 @app.route("/cazuri/nou", methods=["GET", "POST"])
@@ -1103,15 +1229,16 @@ def next_case_code():
 def case_new():
     if g.user["role"] != "doctor" and not can("case_create"):
         abort(403)
-    work_types = q("""SELECT * FROM work_types WHERE active=1
-                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""")
-    doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 ORDER BY name") if g.user["role"] != "doctor" else []
+    div = user_divs()[0] if g.user["role"] == "doctor" else cur_div()
+    work_types = q("""SELECT * FROM work_types WHERE active=1 AND division=?
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (div,))
+    doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 AND division=? ORDER BY name", (div,)) if g.user["role"] != "doctor" else []
     # Doctorul vede prețurile lui; administratorul vede lista generală (prețul clientului se aplică la salvare)
     prices = client_prices(g.user["id"]) if g.user["role"] == "doctor" else {}
     if request.method == "POST":
         f = request.form
         doctor_id = int(f.get("doctor_id") or 0) if g.user["role"] != "doctor" else g.user["id"]
-        if g.user["role"] != "doctor" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor'", (doctor_id,), one=True):
+        if g.user["role"] != "doctor" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor' AND division=?", (doctor_id, div), one=True):
             flash("Alege doctorul.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
         patient = f.get("patient_code", "").strip()
@@ -1131,7 +1258,7 @@ def case_new():
         if err:
             flash(err, "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
-        code = next_case_code()
+        code = next_case_code(div)
         implant = ""
         if f.get("on_implant"):
             info = {k: f.get("imp_" + k, "").strip()[:120] for k in ("connection", "retention", "count")}
@@ -1145,13 +1272,13 @@ def case_new():
         first = items[0]
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
                         due_date, notes, price_total, variant, currency, stage, implant, work_summary, connectors,
-                        urgent, urgent_note, due_time)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?,?)""",
+                        urgent, urgent_note, due_time, division)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?,?,?)""",
                      (code, doctor_id, patient, first["wt"]["id"], all_teeth, shade,
                       sum(it["qty"] for it in items), f.get("due_date") or None, f.get("notes", "").strip(),
                       round(sum(it["price"] for it in items), 2), first["variant"], first["wt"]["currency"], implant,
                       items_summary(items), connectors, urgent, f.get("urgent_note", "").strip()[:200] if urgent else "",
-                      clean_time(f.get("due_time")) if f.get("due_date") else ""))
+                      clean_time(f.get("due_time")) if f.get("due_date") else "", div))
         for pos, it in enumerate(items):
             ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                   VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
@@ -1173,6 +1300,15 @@ def case_new():
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
     return render_template("case_new.html", work_types=work_types, doctors=doctors, form={}, prices=prices)
+
+
+@app.context_processor
+def inject_div_counts():
+    """Câte comenzi noi (neprimite) are cealaltă parte — apare pe butonul ei din meniu."""
+    if g.get("user") is None or not is_lab() or len(user_divs()) < 2:
+        return dict(div_new={})
+    return dict(div_new={r["division"]: r["n"] for r in q(
+        "SELECT division, COUNT(*) n FROM cases WHERE status='nou' GROUP BY division")})
 
 
 @app.context_processor
@@ -1200,8 +1336,8 @@ def case_detail(case_id):
                   for e in events if not e["action"].startswith(hidden)]
     techs = q("SELECT id, name FROM users WHERE role IN ('tech','reception','admin') AND active=1 ORDER BY name") if is_lab() else []
     stock = q("SELECT * FROM stock_items ORDER BY name") if is_lab() else []
-    work_types = q("""SELECT * FROM work_types WHERE active=1
-                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""") if can("case_prices") else []
+    work_types = q("""SELECT * FROM work_types WHERE active=1 AND division=?
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (c["division"],)) if can("case_prices") else []
     models = [f for f in files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
     images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
     dicoms = [f for f in files if is_dicom_file(f)]
@@ -1620,8 +1756,8 @@ BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS 
 @perm_required("production")
 def production():
     mine = request.args.get("mine", "")
-    sql = BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat')"
-    args = []
+    sql = BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division=?"
+    args = [cur_div()]
     if mine:
         sql += " AND c.tech_id=?"
         args.append(g.user["id"])
@@ -1645,8 +1781,8 @@ def case_label(case_id):
 def labels_bulk():
     ids = [int(x) for x in request.args.get("ids", "").split(",") if x.strip().isdigit()][:100]
     if not ids:
-        ids = [r["id"] for r in q("SELECT id FROM cases WHERE stage IN ('nou','primit') ORDER BY id")]
-    rows = [r for r in (q(BOARD_SQL + " WHERE c.id=?", (i,), one=True) for i in ids) if r]
+        ids = [r["id"] for r in q("SELECT id FROM cases WHERE stage IN ('nou','primit') AND division=? ORDER BY id", (cur_div(),))]
+    rows = [r for r in (q(BOARD_SQL + " WHERE c.id=?", (i,), one=True) for i in ids) if r and r["division"] in user_divs()]
     return labels_page(rows)
 
 
@@ -1794,8 +1930,8 @@ def my_statement_pdf():
 @roles_required("doctor")
 def my_prices():
     prices = client_prices(g.user["id"])
-    works = q("""SELECT * FROM work_types WHERE active=1
-                 ORDER BY category = 'Colaborare laboratoare' DESC, category, id""")
+    works = q("""SELECT * FROM work_types WHERE active=1 AND division=?
+                 ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (user_divs()[0],))
     return render_template("my_prices.html", works=works, prices=prices,
                            discount=g.user["discount"] or 0)
 
@@ -2199,7 +2335,8 @@ def admin_salaries_zip():
 def admin_steps():
     wts = q("""SELECT w.*, (SELECT COUNT(*) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) AS n_steps,
                       (SELECT GROUP_CONCAT(name, ' → ') FROM (SELECT name || CASE WHEN s.price > 0 THEN ' · ' || printf('%g', s.price) ELSE '' END AS name FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1 ORDER BY pos, id)) AS flow
-               FROM work_types w ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""")
+               FROM work_types w WHERE w.division=? ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""",
+            (cur_div(),))
     techs = q("""SELECT u.*, (SELECT COUNT(*) FROM step_rates r WHERE r.tech_id=u.id) AS n_custom FROM users u
                  WHERE u.role IN ('tech','reception','admin') AND u.active=1 ORDER BY u.role='tech' DESC, u.name""") if can("salaries") else []
     return render_template("admin/steps.html", wts=wts, techs=techs)
@@ -2256,8 +2393,8 @@ def admin_steps_edit(wt_id):
             flash("Etapele au fost înlocuite.", "ok")
         return redirect(url_for("admin_steps_edit", wt_id=wt_id))
     steps = q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
-    others = q("""SELECT w.id, w.name FROM work_types w WHERE w.id!=? AND w.active=1
-                  AND EXISTS (SELECT 1 FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) ORDER BY w.name""", (wt_id,))
+    others = q("""SELECT w.id, w.name FROM work_types w WHERE w.id!=? AND w.active=1 AND w.division=?
+                  AND EXISTS (SELECT 1 FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) ORDER BY w.name""", (wt_id, wt["division"]))
     return render_template("admin/steps_edit.html", wt=wt, steps=steps, others=others, units=STEP_UNITS)
 
 
@@ -2443,29 +2580,30 @@ def sums_by_currency(sql, args=()):
 @perm_required("dashboard")
 def admin_dashboard():
     month = date.today().strftime("%Y-%m")
+    dv = cur_div()  # cifrele de producție sunt pe partea aleasă; banii (încasări, cheltuieli) sunt comuni
     stats = {
-        "active": q("SELECT COUNT(*) n FROM cases WHERE status NOT IN ('livrat','anulat')", one=True)["n"],
-        "approval": q("SELECT COUNT(*) n FROM cases WHERE status='aprobare'", one=True)["n"],
+        "active": q("SELECT COUNT(*) n FROM cases WHERE status NOT IN ('livrat','anulat') AND division=?", (dv,), one=True)["n"],
+        "approval": q("SELECT COUNT(*) n FROM cases WHERE status='aprobare' AND division=?", (dv,), one=True)["n"],
         "overdue": q("""SELECT COUNT(*) n FROM cases WHERE due_date < date('now')
-                        AND status NOT IN ('gata','livrat','anulat')""", one=True)["n"],
-        "new_month": q("SELECT COUNT(*) n FROM cases WHERE strftime('%Y-%m', created_at)=?", (month,), one=True)["n"],
+                        AND status NOT IN ('gata','livrat','anulat') AND division=?""", (dv,), one=True)["n"],
+        "new_month": q("SELECT COUNT(*) n FROM cases WHERE strftime('%Y-%m', created_at)=? AND division=?", (month, dv), one=True)["n"],
         "income_month": sums_by_currency("""SELECT currency, SUM(amount) FROM payments
                                             WHERE strftime('%Y-%m', paid_on)=? GROUP BY currency""", (month,)),
         "expenses_month": sums_by_currency("""SELECT currency, SUM(amount) FROM expenses
                                               WHERE strftime('%Y-%m', spent_on)=? GROUP BY currency""", (month,)),
         "billed_month": sums_by_currency(f"""SELECT currency, SUM(price_total) FROM cases WHERE status IN {BILLABLE}
-                                             AND strftime('%Y-%m', updated_at)=? GROUP BY currency""", (month,)),
+                                             AND strftime('%Y-%m', updated_at)=? AND division=? GROUP BY currency""", (month, dv)),
     }
     debt = {}
     for b in doctor_balances():
         debt[b["currency"]] = debt.get(b["currency"], 0) + max(b["billed"] - b["paid"], 0)
     stats["debt"] = {k: v for k, v in debt.items() if v}
     low_stock = q("SELECT * FROM stock_items WHERE qty <= min_qty ORDER BY name")
-    by_status = q("SELECT status, COUNT(*) n FROM cases GROUP BY status")
+    by_status = q("SELECT status, COUNT(*) n FROM cases WHERE division=? GROUP BY status", (dv,))
     by_tech = q("""SELECT COALESCE(t.name,'Neatribuit') name, COUNT(*) n FROM cases c LEFT JOIN users t ON t.id=c.tech_id
-                   WHERE c.status NOT IN ('livrat','anulat') GROUP BY c.tech_id ORDER BY n DESC""")
+                   WHERE c.status NOT IN ('livrat','anulat') AND c.division=? GROUP BY c.tech_id ORDER BY n DESC""", (dv,))
     recent = q("""SELECT e.*, c.code, u.name author FROM events e JOIN cases c ON c.id=e.case_id
-                  LEFT JOIN users u ON u.id=e.user_id ORDER BY e.id DESC LIMIT 12""")
+                  LEFT JOIN users u ON u.id=e.user_id WHERE c.division=? ORDER BY e.id DESC LIMIT 12""", (dv,))
     return render_template("admin/dashboard.html", stats=stats, low_stock=low_stock,
                            by_status={r["status"]: r["n"] for r in by_status}, by_tech=by_tech, recent=recent)
 
@@ -2488,9 +2626,11 @@ def admin_users():
         elif q("SELECT 1 FROM users WHERE email=?", (email,), one=True):
             flash("Există deja un cont cu acest email.", "error")
         else:
-            ex("INSERT INTO users (email, name, role, clinic, phone, password_hash) VALUES (?,?,?,?,?,?)",
+            divs = ",".join(d for d in DIVISIONS if f.get("div_" + d)) or cur_div()
+            ex("""INSERT INTO users (email, name, role, clinic, phone, password_hash, division, divisions)
+                  VALUES (?,?,?,?,?,?,?,?)""",
                (email, f["name"].strip(), role, "" if team else f.get("clinic", "").strip(), f.get("phone", "").strip(),
-                generate_password_hash(pw)))
+                generate_password_hash(pw), cur_div(), divs if team else ""))
             if f.get("req", "").isdigit():
                 uid = q("SELECT id FROM users WHERE email=?", (email,), one=True)["id"]
                 ex("UPDATE partner_requests SET status='acceptat', user_id=?, handled_by=? WHERE id=?", (uid, g.user["id"], int(f["req"])))
@@ -2504,7 +2644,8 @@ def admin_users():
                           (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases,
                           (SELECT MAX(created_at) FROM cases c WHERE c.doctor_id=u.id) AS last_case,
                           (SELECT COUNT(*) FROM client_prices p WHERE p.doctor_id=u.id) AS n_prices
-                   FROM users u WHERE u.role='doctor' ORDER BY u.active DESC, COALESCE(NULLIF(u.clinic,''), u.name), u.name""")
+                   FROM users u WHERE u.role='doctor' AND u.division=?
+                   ORDER BY u.active DESC, COALESCE(NULLIF(u.clinic,''), u.name), u.name""", (cur_div(),))
     team = q("""SELECT u.*,
                        (SELECT COUNT(*) FROM cases c WHERE c.tech_id=u.id AND c.status NOT IN ('gata','livrat','anulat')) AS n_work,
                        (SELECT MAX(e.created_at) FROM events e WHERE e.user_id=u.id) AS last_seen
@@ -2559,7 +2700,8 @@ def admin_user_update(user_id):
                 keep = [k for k in user_perms(user) if k not in mine]
                 chosen = [k for k in chosen if k in mine] + keep
             perms = None if set(chosen) == set(ROLE_DEFAULT_PERMS.get(role, [])) else json.dumps(sorted(set(chosen)))
-        ex("UPDATE users SET role=?, perms=? WHERE id=?", (role, perms, user_id))
+        divs = ",".join(d for d in DIVISIONS if request.form.get("div_" + d)) or "lab"
+        ex("UPDATE users SET role=?, perms=?, divisions=? WHERE id=?", (role, perms, divs, user_id))
         flash(f"Drepturile pentru {user['name']} au fost salvate.", "ok")
     return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
 
@@ -2592,8 +2734,8 @@ def admin_client_prices(user_id):
     doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (user_id,), one=True)
     if not doc:
         abort(404)
-    items = q("""SELECT * FROM work_types ORDER BY category = 'Colaborare laboratoare' DESC, category,
-                 active DESC, id""")
+    items = q("""SELECT * FROM work_types WHERE division=? ORDER BY category = 'Colaborare laboratoare' DESC, category,
+                 active DESC, id""", (doc["division"],))
     if request.method == "POST":
         f = request.form
         try:
@@ -2655,15 +2797,15 @@ def admin_prices():
                 f.get("category", "").strip(), 1 if f.get("active") else 0, wid))
             flash("Prețul a fost actualizat.", "ok")
         else:
-            new_id = ex("INSERT INTO work_types (name, unit, price, price_cad, currency, category) VALUES (?,?,?,?,?,?)",
+            new_id = ex("INSERT INTO work_types (name, unit, price, price_cad, currency, category, division) VALUES (?,?,?,?,?,?,?)",
                         (f["name"].strip(), f.get("unit", "unitate").strip() or "unitate", price, price_cad, currency,
-                         f.get("category", "").strip()))
+                         f.get("category", "").strip(), cur_div()))
             insert_flow(get_db(), new_id, suggest_flow(f["name"]))  # etape propuse; se pot schimba din „Etape de lucru”
             get_db().commit()
             flash("Lucrare adăugată în lista de prețuri, cu etapele de lucru propuse.", "ok")
         return redirect(url_for("admin_prices"))
-    items = q("""SELECT * FROM work_types ORDER BY category = 'Colaborare laboratoare' DESC, category,
-                 active DESC, id""")
+    items = q("""SELECT * FROM work_types WHERE division=? ORDER BY category = 'Colaborare laboratoare' DESC, category,
+                 active DESC, id""", (cur_div(),))
     groups = {}
     for w in items:
         groups.setdefault(w["category"] or "Fără categorie", []).append(w)
@@ -2997,8 +3139,8 @@ def admin_reports():
     rng = (p["start"], p["end"])
     clients = q(f"""SELECT u.id, u.name, u.clinic, COUNT(c.id) AS n, SUM(c.quantity) AS units
                     FROM users u JOIN cases c ON c.doctor_id=u.id
-                    WHERE u.role='doctor' AND c.status IN {BILLABLE} AND {IN_PERIOD}
-                    GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", rng)
+                    WHERE u.role='doctor' AND u.division=? AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                    GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", (cur_div(),) + rng)
     totals, edited = {}, set()
     settled = {}
     for cl in clients:  # totalul din raport (ține cont de editările manuale)
@@ -3013,9 +3155,9 @@ def admin_reports():
     for t in totals.values():
         for cur, v in t.items():
             grand[cur] = grand.get(cur, 0) + v
-    others = q(f"""SELECT id, name, clinic FROM users WHERE role='doctor' AND id NOT IN
+    others = q(f"""SELECT id, name, clinic FROM users WHERE role='doctor' AND division=? AND id NOT IN
                    (SELECT doctor_id FROM cases c WHERE c.status IN {BILLABLE} AND {IN_PERIOD})
-                   ORDER BY COALESCE(NULLIF(clinic,''), name)""", rng)
+                   ORDER BY COALESCE(NULLIF(clinic,''), name)""", (cur_div(),) + rng)
     return render_template("admin/reports.html", p=p, clients=clients, totals=totals, grand=grand, others=others, edited=edited,
                            settled=settled, PAY_LABEL=PAY_LABEL, SETTLE_STATUS=SETTLE_STATUS,
                            args=_report_args(p), presets=report_presets(), rate=request.args.get("curs", ""))
@@ -3244,7 +3386,7 @@ CLINIC_SORTS = {
 @perm_required("crm")
 def admin_clinics():
     a = request.args
-    where, args = ["1=1"], []
+    where, args = ["division=?"], [cur_div()]
     if a.get("q"):
         where.append("(name LIKE ? OR idno LIKE ? OR leaders LIKE ? OR emails LIKE ? OR phones LIKE ? OR address LIKE ?)")
         args += [f"%{a['q'].strip()}%"] * 6
@@ -3258,9 +3400,9 @@ def admin_clinics():
     total = q(f"SELECT COUNT(*) n FROM clinics WHERE {' AND '.join(where)}", args, one=True)["n"]
     rows = q(f"SELECT * FROM clinics WHERE {' AND '.join(where)} ORDER BY {sort} LIMIT ? OFFSET ?",
              args + [per, (page - 1) * per])
-    regions = q("SELECT region, COUNT(*) n FROM clinics WHERE region<>'' GROUP BY region ORDER BY n DESC")
-    sizes = q("SELECT size, COUNT(*) n FROM clinics WHERE size<>'' GROUP BY size ORDER BY n DESC")
-    by_status = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM clinics GROUP BY status")}
+    regions = q("SELECT region, COUNT(*) n FROM clinics WHERE region<>'' AND division=? GROUP BY region ORDER BY n DESC", (cur_div(),))
+    sizes = q("SELECT size, COUNT(*) n FROM clinics WHERE size<>'' AND division=? GROUP BY size ORDER BY n DESC", (cur_div(),))
+    by_status = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) n FROM clinics WHERE division=? GROUP BY status", (cur_div(),))}
     params = {k: v for k, v in a.items() if k != "p"}
     return render_template("admin/clinics.html", rows=rows, total=total, page=page, pages=(total + per - 1) // per,
                            regions=regions, sizes=sizes, by_status=by_status, params=params,
@@ -3277,7 +3419,7 @@ def admin_clinics_import():
         return redirect(url_for("admin_clinics"))
     try:
         rows = clinics_import.read_rows(up.filename, up.read())
-        added, updated = clinics_import.upsert(get_db(), rows)
+        added, updated = clinics_import.upsert(get_db(), rows, cur_div())
     except Exception as e:  # fișier stricat sau format greșit
         flash(f"Importul nu a reușit: {e}", "error")
         return redirect(url_for("admin_clinics"))

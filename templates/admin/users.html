@@ -25,6 +25,9 @@
                 <p class="muted small" style="margin:0 0 6px"><b>Rol și drepturi</b></p>
                 <div class="field"><select name="role">{% for k, l in team_roles.items() %}<option value="{{ k }}" {{ 'selected' if k == u.role }}>{{ l }}</option>{% endfor %}
                   {% if u.role not in team_roles %}<option value="{{ u.role }}" selected>{{ ROLES[u.role] }}</option>{% endif %}</select></div>
+                <div class="perm-grp">Lucrează la</div>
+                {% set ud = user_divs(u) %}
+                {% for k, d in DIVISIONS.items() %}<label class="perm"><input type="checkbox" name="div_{{ k }}" value="1" {{ 'checked' if k in ud }}> <b>{{ d.name }}</b> <span class="muted">· {{ d.sub }}</span></label>{% endfor %}
                 {% for grp, items in PERMISSIONS %}
                   <div class="perm-grp">{{ grp }}</div>
                   {% for k, l in items %}
@@ -52,7 +55,7 @@
   {% if tab != 'cereri' %}<div class="shrink"><a class="btn primary" href="#cont-nou" onclick="document.getElementById('cont-nou').open=true">{{ '+ Client nou' if tab == 'clienti' else '+ Angajat nou' }}</a></div>{% endif %}</div>
 
 <nav class="utabs">
-  <a href="{{ url_for('admin_users', tab='clienti') }}" class="{{ 'on' if tab == 'clienti' }}">Clienți <i>{{ clients|selectattr('active')|list|length }}</i></a>
+  <a href="{{ url_for('admin_users', tab='clienti') }}" class="{{ 'on' if tab == 'clienti' }}">Clienți {{ DIV().name }} <i>{{ clients|selectattr('active')|list|length }}</i></a>
   <a href="{{ url_for('admin_users', tab='echipa') }}" class="{{ 'on' if tab == 'echipa' }}">Echipa laboratorului <i>{{ team|selectattr('active')|list|length }}</i></a>
   {% set new_req = requests|selectattr('status', 'equalto', 'nou')|list|length %}
   <a href="{{ url_for('admin_users', tab='cereri') }}" class="{{ 'on' if tab == 'cereri' }}">Cereri parteneriat {% if new_req %}<i style="background:#800020;color:#fff">{{ new_req }}</i>{% endif %}</a>
@@ -60,7 +63,7 @@
 
 {% if tab != 'cereri' %}
 <details class="card new-acc" id="cont-nou" {{ 'open' if prefill.get('email') or prefill.get('name') }}>
-  <summary><h2 style="display:inline">{{ 'Client nou (doctor)' if tab == 'clienti' else 'Angajat nou' }}</h2></summary>
+  <summary><h2 style="display:inline">{{ ('Client nou · ' ~ DIV().name) if tab == 'clienti' else 'Angajat nou' }}</h2></summary>
   <form method="post" class="row" style="margin-top:12px">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="kind" value="{{ tab }}">
@@ -71,6 +74,7 @@
     <div class="field"><label>Clinică</label><input name="clinic" value="{{ prefill.get('clinic','') }}"></div>
     {% else %}
     <div class="field" style="flex:0 0 160px"><label>Rol</label><select name="role">{% for k, l in team_roles.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
+    <div class="field" style="flex:0 0 auto"><label>Lucrează la</label><div style="display:flex;gap:14px;padding-top:9px">{% for k, d in DIVISIONS.items() %}<label style="display:flex;gap:6px;align-items:center;font-weight:600;margin:0"><input type="checkbox" name="div_{{ k }}" value="1" {{ 'checked' if k == cur_div() }} style="width:auto"> {{ d.name }}</label>{% endfor %}</div></div>
     {% endif %}
     <div class="field" style="flex:0 0 140px"><label>Telefon</label><input name="phone" value="{{ prefill.get('phone','') }}"></div>
     <div class="field"><label>Parolă inițială</label><input name="password" minlength="8" required></div>
@@ -111,7 +115,7 @@
 <div class="card table-card">
   <table>
   {% if tab == 'clienti' %}
-    <thead><tr><th>Doctor</th><th>Clinică / telefon</th><th class="right">Active</th><th class="right">Total</th><th>Ultimul caz</th><th>Prețuri</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>{{ 'Client' if cur_div() == 'cam' else 'Doctor' }}</th><th>{{ 'Laborator / telefon' if cur_div() == 'cam' else 'Clinică / telefon' }}</th><th class="right">Active</th><th class="right">Total</th><th>Ultimul caz</th><th>Prețuri</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for u in clients %}
       <tr style="{{ 'opacity:.5' if not u.active }}">
@@ -128,12 +132,13 @@
     {% else %}<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">Niciun client încă.</td></tr>{% endfor %}
     </tbody>
   {% else %}
-    <thead><tr><th>Nume</th><th>Rol</th><th>Drepturi</th><th class="right">Cazuri în lucru</th><th>Ultima activitate</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Nume</th><th>Rol</th><th>Lucrează la</th><th>Drepturi</th><th class="right">Cazuri în lucru</th><th>Ultima activitate</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for u in team %}
       <tr style="{{ 'opacity:.5' if not u.active }}">
         <td><b>{{ u.name }}</b><div class="muted small">{{ u.email }}</div></td>
         <td><span class="role r-{{ u.role }}">{{ 'Administrator principal' if u.is_owner else ROLES[u.role] }}</span></td>
+        <td class="nowrap">{% for k in user_divs(u) %}<span class="badge" style="margin-right:4px;{{ 'background:#f6e9ec;color:#800020' if k == 'lab' else 'background:#eceef1;color:#111418' }}">{{ DIVISIONS[k].name }}</span>{% endfor %}</td>
         <td class="small">{% if u.is_owner %}toate{% else %}{% set up = user_perms(u) %}{% if u.perms %}<b>personalizate</b> · {% else %}<span class="muted">implicite</span> · {% endif %}{{ up|length }} din {{ PERMISSIONS|map(attribute=1)|map('length')|sum }}{% endif %}</td>
         <td class="right">{{ u.n_work or '—' }}</td>
         <td class="nowrap">{{ u.last_seen[:10]|d if u.last_seen else '—' }}</td>

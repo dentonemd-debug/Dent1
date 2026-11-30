@@ -2,7 +2,7 @@
 {% block title %}Clinici{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>Clinici stomatologice</h1><p class="muted" style="margin:0">{{ total }} clinici găsite · baza de potențiali clienți ai laboratorului</p></div>
+  <div><h1>{{ 'Laboratoare și tehnicieni' if cur_div() == 'cam' else 'Clinici stomatologice' }}</h1><p class="muted" style="margin:0">{{ total }} {{ 'înregistrări' if cur_div() == 'cam' else 'clinici găsite' }} · baza de potențiali clienți {{ DIV().name }}</p></div>
   <div class="row" style="flex:0 0 auto">
     <a class="btn" href="{{ url_for('admin_export', what='clinici') }}">⬇ Export</a>
     <details style="position:relative">

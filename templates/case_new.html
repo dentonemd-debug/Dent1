@@ -1,8 +1,9 @@
 {% extends 'base.html' %}
 {% from '_odo.html' import odo %}
-{% block title %}Lucrare nouă{% endblock %}
+{% block title %}{% set cam = (user_divs()[0] if g.user.role == 'doctor' else cur_div()) == 'cam' %}{{ 'Comandă nouă' if cam else 'Lucrare nouă' }}{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Lucrare nouă</h1><p class="muted" style="margin:0">Completează pașii de mai jos. Laboratorul primește lucrarea imediat.</p></div></div>
+{% set cam = (user_divs()[0] if g.user.role == 'doctor' else cur_div()) == 'cam' %}
+<div class="head"><div><h1>{{ 'Comandă nouă · 1LAB CAM' if cam else 'Lucrare nouă' }}</h1><p class="muted" style="margin:0">Completează pașii de mai jos. {{ '1LAB CAM primește comanda imediat.' if cam else 'Laboratorul primește lucrarea imediat.' }}</p></div></div>
 {% if dup %}
 <div class="callout" style="margin-bottom:16px">
   <h2>Pacientul {{ form.get('patient_code') }} are deja o lucrare în curs: {{ dup.code }}</h2>
@@ -18,7 +19,7 @@
     <div class="card step">
       <h2><span class="num">1</span> Pacient</h2>
       {% if doctors %}
-      <div class="field"><label>Doctor *</label>
+      <div class="field"><label>{{ 'Client *' if cam else 'Doctor *' }}</label>
         <select name="doctor_id" required><option value="">— alege —</option>
           {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if form.get('doctor_id')|string == d.id|string }}>{{ d.name }}{% if d.clinic %} · {{ d.clinic }}{% endif %}</option>{% endfor %}
         </select></div>

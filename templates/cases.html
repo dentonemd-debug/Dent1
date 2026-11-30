@@ -3,16 +3,16 @@
 {% block content %}
 <div class="head">
   <div>
-    <h1>{% if g.user.role == 'doctor' %}Cazurile mele{% else %}Toate cazurile{% endif %}</h1>
+    <h1>{% if g.user.role == 'doctor' %}{{ DIV().my_cases }}{% else %}{{ DIV().cases }} · {{ DIV().name }}{% endif %}</h1>
     <p class="muted" style="margin:0">{{ rows|length }} rezultate</p>
   </div>
   <div class="row" style="flex:0 1 520px">
     <form method="get" class="row" style="flex:1">
       <input type="hidden" name="status" value="{{ status }}">
       {% if mine %}<input type="hidden" name="mine" value="1">{% endif %}
-      <input name="q" value="{{ search }}" placeholder="Caută după cod, pacient, doctor, clinică…">
+      <input name="q" value="{{ search }}" placeholder="{{ 'Caută după cod, pacient, client…' if DIV().key == 'cam' else 'Caută după cod, pacient, doctor, clinică…' }}">
     </form>
-    {% if g.user.role == 'doctor' or can('case_create') %}<a class="btn primary shrink" href="{{ url_for('case_new') }}">+ Caz nou</a>{% endif %}
+    {% if g.user.role == 'doctor' or can('case_create') %}<a class="btn primary shrink" href="{{ url_for('case_new') }}">{{ DIV().new }}</a>{% endif %}
   </div>
 </div>
 
@@ -45,7 +45,7 @@
 <div class="card table-card">
   <table>
     <thead><tr>
-      <th>Cod</th><th>Pacient</th>{% if g.user.role != 'doctor' %}<th>Doctor / clinică</th>{% endif %}
+      <th>Cod</th><th>Pacient</th>{% if g.user.role != 'doctor' %}<th>{{ 'Client' if DIV().key == 'cam' else 'Doctor / clinică' }}</th>{% endif %}
       <th>Lucrare</th><th>Dinți</th><th>Termen</th><th>Status</th>{% if g.user.role != 'doctor' %}<th>Tehnician</th>{% endif %}<th class="right">Fișiere</th>
     </tr></thead>
     <tbody>

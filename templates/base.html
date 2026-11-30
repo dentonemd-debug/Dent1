@@ -10,28 +10,38 @@
 <body>
 <div class="shell">
   <aside class="side">
-    <a class="brand" href="{{ url_for('index') }}" aria-label="1LAB"><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB Dental Laboratory"></a>
+    {% set D = DIV() %}{% set divs = user_divs() %}
+    <a class="brand brand-div" href="{{ url_for('index') }}" aria-label="{{ D.name }}"><img src="{{ url_for('static', filename='brand/wordmark-dark.svg') }}" alt="1LAB"><span class="brand-tag">{{ D.tag }}</span></a>
+    {% if divs|length > 1 %}
+    <div class="divsw" role="tablist" aria-label="Partea laboratorului">
+      {% for k in divs %}{% set d = DIVISIONS[k] %}
+      <a href="{{ url_for('switch_div', div=k) }}" class="divbtn {{ 'on' if k == D.key }} div-{{ k }}" role="tab" aria-selected="{{ 'true' if k == D.key else 'false' }}">
+        <i></i><span><b>{{ d.name }}</b><small>{{ d.sub }}</small></span>
+        {% if k != D.key and div_new.get(k) %}<em title="Noi, încă neprimite">{{ div_new[k] }}</em>{% endif %}
+      </a>{% endfor %}
+    </div>
+    {% endif %}
     {% set ep = request.endpoint or '' %}
     <nav class="nav">
       {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}
-      <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ 'Cazurile mele' if g.user.role == 'doctor' else 'Cazuri' }}</a>
+      <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ D.my_cases if g.user.role == 'doctor' else D.cases }}</a>
       {% if g.user.role == 'doctor' or can('case_create') %}
-        <a href="{{ url_for('case_new') }}" class="{{ 'on' if ep == 'case_new' }}">+ Lucrare nouă</a>
+        <a href="{{ url_for('case_new') }}" class="{{ 'on' if ep == 'case_new' }}">{{ D.new }}</a>
       {% endif %}
       {% if g.user.role == 'doctor' %}
         <a href="{{ url_for('my_statement') }}" class="{{ 'on' if ep == 'my_statement' }}">Situația mea</a>
         <a href="{{ url_for('my_prices') }}" class="{{ 'on' if ep == 'my_prices' }}">Prețurile mele</a>
       {% endif %}
       {% if can('production', 'stock', 'work_log') %}
-        <div class="sep">Laborator</div>
-        {% if can('production') %}<a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">Producție</a>
+        <div class="sep">{{ 'Producție' if D.key == 'cam' else 'Laborator' }}</div>
+        {% if can('production') %}<a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">{{ D.prod }}</a>
         <a href="{{ url_for('scanner') }}">Scanează QR</a>{% endif %}
         {% if can('stock') %}<a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>{% endif %}
         {% if can('work_log') and not can('salaries') %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
       {% endif %}
       {% if can('crm', 'price_list') %}
         <div class="sep">Clienți</div>
-        {% if can('crm') %}<a href="{{ url_for('admin_clinics') }}" class="{{ 'on' if ep in ('admin_clinics','admin_clinic_detail') }}">Clinici (CRM)</a>{% endif %}
+        {% if can('crm') %}<a href="{{ url_for('admin_clinics') }}" class="{{ 'on' if ep in ('admin_clinics','admin_clinic_detail') }}">{{ D.clients }}</a>{% endif %}
         {% if can('price_list') %}<a href="{{ url_for('admin_prices') }}" class="{{ 'on' if ep in ('admin_prices','admin_client_prices') }}">Listă de prețuri</a>{% endif %}
       {% endif %}
       {% if can('finance', 'reports', 'accounting', 'salaries') %}

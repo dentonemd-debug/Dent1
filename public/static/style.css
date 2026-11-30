@@ -413,3 +413,21 @@ table.mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:t
 .step-form select{flex:1 1 150px}
 .step-hd{padding-bottom:0;border:0}
 @media (max-width:640px){.step-hd{display:none}}
+
+/* Logo + cele două părți ale laboratorului (1LAB / 1LAB CAM) */
+.brand-div{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.brand-div img{height:30px!important;width:auto}
+.brand-tag{font-size:8.5px;letter-spacing:.28em;color:#9aa0a8;font-weight:600;padding-left:1px}
+.divsw{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}
+.divbtn{display:flex;align-items:center;gap:10px;border:1px solid #2c2f35;background:#181b1f;color:#c9ccd1;border-radius:10px;padding:8px 10px;text-decoration:none;transition:background .12s,border-color .12s}
+.divbtn:hover{border-color:#3d4148;color:#fff}
+.divbtn i{width:9px;height:9px;flex:none;background:#5b626b}
+.divbtn.div-lab i{background:#A8213F}
+.divbtn span{flex:1;min-width:0;line-height:1.25;display:flex;flex-direction:column}
+.divbtn b{font-size:13.5px;font-weight:650}
+.divbtn small{font-size:11px;color:#8a8e96}
+.divbtn em{font-style:normal;font-size:10.5px;font-weight:700;background:#800020;color:#fff;border-radius:9px;padding:2px 7px}
+.divbtn.on{background:#fff;border-color:#fff;color:#111418}
+.divbtn.on small{color:#6b6f76}
+.divbtn.on.div-lab i{background:#800020}
+.divbtn.on.div-cam i{background:#111418}

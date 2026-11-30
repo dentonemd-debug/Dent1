@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Panou{% endblock %}
 {% block content %}
-<div class="head"><div><h1>Panou laborator</h1><p class="muted" style="margin:0">Situația la zi și luna curentă</p></div>
+<div class="head"><div><h1>Panou · {{ DIV().name }}</h1><p class="muted" style="margin:0">Situația la zi și luna curentă</p></div>
   <a class="btn primary" href="{{ url_for('case_new') }}">+ Caz nou</a></div>
 
 <div class="grid g4" style="margin-bottom:16px">

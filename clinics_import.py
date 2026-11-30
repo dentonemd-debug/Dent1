@@ -89,7 +89,7 @@ def read_rows(filename, data):
     return rows
 
 
-def upsert(db, rows):
+def upsert(db, rows, division="lab"):
     """Adaugă clinici noi și actualizează datele celor existente (păstrează statusul și notițele)."""
     added = updated = 0
     for r in rows:
@@ -100,8 +100,8 @@ def upsert(db, rows):
                        vals + [exists[0]])
             updated += 1
         else:
-            db.execute(f"INSERT INTO clinics (ext_key, {', '.join(FIELDS)}) VALUES (?, {', '.join('?' * len(FIELDS))})",
-                       [r["ext_key"]] + vals)
+            db.execute(f"INSERT INTO clinics (ext_key, division, {', '.join(FIELDS)}) VALUES (?, ?, {', '.join('?' * len(FIELDS))})",
+                       [r["ext_key"], division] + vals)
             added += 1
     db.commit()
     return added, updated
