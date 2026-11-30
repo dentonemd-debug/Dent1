@@ -12,7 +12,6 @@ import json
 import os
 import re
 import secrets
-import sqlite3
 import uuid
 import zipfile
 from datetime import date, datetime, timedelta
@@ -24,6 +23,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+import db as dbmod
 import notify
 import storage
 from qrsvg import qr_svg
@@ -172,9 +172,7 @@ def upload_dir(case_id=None):
 def get_db():
     if "db" not in g:
         os.makedirs(app.config["DATA_DIR"], exist_ok=True)
-        g.db = sqlite3.connect(db_path())
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys = ON")
+        g.db = dbmod.connect(db_path())
     return g.db
 
 
@@ -200,7 +198,12 @@ def ex(sql, args=()):
 
 def init_db():
     with open(os.path.join(BASE_DIR, "schema.sql"), encoding="utf-8") as f:
-        get_db().executescript(f.read())
+        schema = f.read()
+    if dbmod.IS_PG:
+        get_db().executescript(dbmod.schema_to_pg(schema) + dbmod.PG_FUNCTIONS)
+        get_db().commit()
+    else:
+        get_db().executescript(schema)
     os.makedirs(upload_dir(), exist_ok=True)
 
 
@@ -373,7 +376,7 @@ def migrate():
     db = get_db()
     changed = False
     # Rolul „Recepție”: lărgește constrângerea CHECK pe users.role (fără a reconstrui tabelul)
-    sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").fetchone()[0]
+    sql = "" if dbmod.IS_PG else db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").fetchone()[0]
     if "'reception'" not in sql and "role IN ('doctor','tech','admin')" in sql:
         ver = db.execute("PRAGMA schema_version").fetchone()[0]
         db.execute("PRAGMA writable_schema=ON")
@@ -382,16 +385,19 @@ def migrate():
         db.execute("PRAGMA writable_schema=OFF")
         db.commit()
         changed = True
-    steps_had_price = "price" in {r[1] for r in db.execute("PRAGMA table_info(work_steps)")}
-    had_divisions = "division" in {r[1] for r in db.execute("PRAGMA table_info(cases)")}
+    steps_had_price = "price" in db.columns("work_steps")
+    had_divisions = "division" in db.columns("cases")
     for table, columns in MIGRATIONS.items():
-        have = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+        have = db.columns(table)
         for col, typ in columns:
             if col not in have:
                 try:
-                    db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+                    if dbmod.IS_PG:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {dbmod.coltype_to_pg(typ)}")
+                    else:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
                     changed = True
-                except sqlite3.OperationalError as e:
+                except dbmod.OperationalError as e:
                     # altă instanță a adăugat coloana între timp
                     if "duplicate column" not in str(e):
                         raise
@@ -508,6 +514,11 @@ def boot_and_sync():
     global _booted
     if request.endpoint == "static":
         return
+    if dbmod.IS_PG:
+        if not _booted:
+            boot_pg()
+            _booted = True
+        return
     try:
         if not _booted:
             restored = storage.sync_db_down(db_path(), force=True)
@@ -537,8 +548,36 @@ def boot_and_sync():
             abort(503)  # nu scriem peste o bază de date pe care n-am putut-o verifica
 
 
+def boot_pg():
+    """PostgreSQL (Neon): creează tabelele, la nevoie datele demo, apoi migrările. Datele stau în Neon, fișierele în Blob."""
+    db = get_db()
+    db.lock()
+    try:
+        init_db()
+        if DEMO_MODE and not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+            import demo
+            demo.seed(db, init_db, upload_dir)
+            storage.state["db"] = "seeded"
+            if storage.ENABLED:
+                for f in q("SELECT case_id, stored_name FROM files"):
+                    path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
+                    if os.path.exists(path):
+                        storage.push_file(f["case_id"], f["stored_name"], path)
+        migrate()
+        db.commit()
+        if storage.state["db"] == "local":
+            storage.state["db"] = "postgres"
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.unlock()
+
+
 @app.after_request
 def push_changes(resp):
+    if dbmod.IS_PG:
+        return resp
     if request.method == "POST" and resp.status_code < 400 and "db" in g:
         storage.push_db(db_path())
     return resp
@@ -547,6 +586,7 @@ def push_changes(resp):
 @app.route("/healthz")
 def healthz():
     return {"ok": True, "storage": storage.state["backend"], "db": storage.state["db"],
+            "database": "postgres" if dbmod.IS_PG else "sqlite",
             "error": (storage.state["error"] or "").split(":")[0] or None}
 
 
@@ -2269,7 +2309,7 @@ def admin_salaries():
                         COALESCE(SUM(w.amount),0) AS total
                  FROM users u LEFT JOIN tech_work w ON w.tech_id=u.id AND w.done_on BETWEEN ? AND ?
                  WHERE u.role IN ('tech','reception','admin') GROUP BY u.id
-                 HAVING u.active=1 OR n>0 ORDER BY u.role='admin', u.name""", (p["start"], p["end"]))
+                 HAVING u.active=1 OR COUNT(w.id)>0 ORDER BY u.role='admin', u.name""", (p["start"], p["end"]))
     techs = [dict(t) for t in techs]
     for t in techs:  # totalul din raport, inclusiv modificările manuale (bonusuri, rețineri)
         d = salary_data(t["id"], p)
@@ -2330,11 +2370,18 @@ def admin_salaries_zip():
                      download_name=f"Salarizare_{p['key']}.zip")
 
 
+# Etapele unei lucrări într-un rând („Creare model → Design CAD · 60 → …”)
+STEP_FLOW_SQL = ("""(SELECT string_agg(s.name || CASE WHEN s.price > 0 THEN ' · ' || trim(to_char(s.price, 'FM999999990.##'), '.') ELSE '' END,
+                     ' → ' ORDER BY s.pos, s.id) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1)""" if dbmod.IS_PG else
+                 """(SELECT GROUP_CONCAT(name, ' → ') FROM (SELECT name || CASE WHEN s.price > 0 THEN ' · ' || printf('%g', s.price) ELSE '' END AS name
+                     FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1 ORDER BY pos, id))""")
+
+
 @app.route("/admin/etape")
 @perm_required("price_list", "salaries")
 def admin_steps():
-    wts = q("""SELECT w.*, (SELECT COUNT(*) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) AS n_steps,
-                      (SELECT GROUP_CONCAT(name, ' → ') FROM (SELECT name || CASE WHEN s.price > 0 THEN ' · ' || printf('%g', s.price) ELSE '' END AS name FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1 ORDER BY pos, id)) AS flow
+    wts = q(f"""SELECT w.*, (SELECT COUNT(*) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) AS n_steps,
+                      {STEP_FLOW_SQL} AS flow
                FROM work_types w WHERE w.division=? ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""",
             (cur_div(),))
     techs = q("""SELECT u.*, (SELECT COUNT(*) FROM step_rates r WHERE r.tech_id=u.id) AS n_custom FROM users u
@@ -2421,7 +2468,8 @@ def admin_step_rates(tech_id):
             if v is None:
                 ex("DELETE FROM step_rates WHERE tech_id=? AND step_id=?", (tech_id, st["id"]))
             else:
-                ex("INSERT OR REPLACE INTO step_rates (tech_id, step_id, price) VALUES (?,?,?)", (tech_id, st["id"], v))
+                ex("""INSERT INTO step_rates (tech_id, step_id, price) VALUES (?,?,?)
+                      ON CONFLICT (tech_id, step_id) DO UPDATE SET price=excluded.price""", (tech_id, st["id"], v))
                 n += 1
         flash(f"Tarifele lui {tech['name']} au fost salvate." + (f" {n} etape cu tarif personal." if n else ""), "ok")
         return redirect(url_for("admin_step_rates", tech_id=tech_id))
@@ -2478,7 +2526,8 @@ def admin_tech_rates(tech_id):
                 v = max(float(raw), 0)
             except ValueError:
                 continue
-            ex("INSERT OR REPLACE INTO tech_rates (tech_id, operation_id, price) VALUES (?,?,?)", (tech_id, o["id"], v))
+            ex("""INSERT INTO tech_rates (tech_id, operation_id, price) VALUES (?,?,?)
+                  ON CONFLICT (tech_id, operation_id) DO UPDATE SET price=excluded.price""", (tech_id, o["id"], v))
             n += 1
         flash(f"Tarifele lui {tech['name']} au fost salvate" + (f" ({n} diferite de bază)." if n else " (toate ca la bază)."), "ok")
         return redirect(url_for("admin_tech_rates", tech_id=tech_id))
@@ -2601,7 +2650,7 @@ def admin_dashboard():
     low_stock = q("SELECT * FROM stock_items WHERE qty <= min_qty ORDER BY name")
     by_status = q("SELECT status, COUNT(*) n FROM cases WHERE division=? GROUP BY status", (dv,))
     by_tech = q("""SELECT COALESCE(t.name,'Neatribuit') name, COUNT(*) n FROM cases c LEFT JOIN users t ON t.id=c.tech_id
-                   WHERE c.status NOT IN ('livrat','anulat') AND c.division=? GROUP BY c.tech_id ORDER BY n DESC""", (dv,))
+                   WHERE c.status NOT IN ('livrat','anulat') AND c.division=? GROUP BY c.tech_id, t.name ORDER BY n DESC""", (dv,))
     recent = q("""SELECT e.*, c.code, u.name author FROM events e JOIN cases c ON c.id=e.case_id
                   LEFT JOIN users u ON u.id=e.user_id WHERE c.division=? ORDER BY e.id DESC LIMIT 12""", (dv,))
     return render_template("admin/dashboard.html", stats=stats, low_stock=low_stock,
@@ -3375,7 +3424,7 @@ CLINIC_STATUSES = [
 ]
 CLINIC_STATUS_LABEL = dict(CLINIC_STATUSES)
 CLINIC_SORTS = {
-    "nume": "name COLLATE NOCASE",
+    "nume": "lower(name)",
     "venit": "revenue IS NULL, revenue DESC",
     "angajati": "employees IS NULL, employees DESC",
     "actiune": "next_action IS NULL, next_action",

@@ -9,4 +9,5 @@ dependencies = [
     "reportlab>=4.0",
     "openpyxl>=3.1",
     "vercel",
+    "psycopg[binary]>=3.2",
 ]

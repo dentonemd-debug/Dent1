@@ -35,7 +35,7 @@ def seed(db, init_db, upload_dir):
                          (email, name, role, clinic, phone, pw))
         ids[email] = db.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()[0]
     # Administrator secundar cu drepturi restrânse (fără salarii, contabilitate și utilizatori)
-    if "perms" not in {r[1] for r in db.execute("PRAGMA table_info(users)")}:
+    if "perms" not in db.columns("users"):
         db.execute("ALTER TABLE users ADD COLUMN perms TEXT")
     db.execute("""UPDATE users SET perms=? WHERE email='admin2@1lab.md'""",
                ('["case_create","case_prices","crm","dashboard","finance","notifications","price_list","production","reports","stock"]',))
