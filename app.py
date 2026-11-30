@@ -587,7 +587,7 @@ def notify_doctor(c, event, extra=None):
     if not d:
         return
     if event == "comentariu":
-        title, lines = f"Mesaj nou de la laborator · {c['code']}", [case_line(c), "", extra or ""]
+        title, lines = f"Mesaj nou de la 1LAB · {c['code']}", [case_line(c), "", extra or ""]
     else:
         t, line = DOCTOR_MESSAGES[event]
         title, lines = t.format(code=c["code"]), [case_line(c), line]
