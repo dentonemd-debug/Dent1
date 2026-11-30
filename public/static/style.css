@@ -16,8 +16,9 @@ h2{font-size:15px;margin:0 0 12px;font-weight:650}
 /* Layout */
 .shell{display:flex;min-height:100vh}
 .side{width:var(--side);background:#111418;color:#cfd4dc;padding:20px 14px;display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0}
-.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:18px;padding:4px 8px 22px}
-.brand img{height:46px;width:auto;display:block}
+.side .nav{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2a313b transparent;margin:0 -6px;padding:0 6px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:18px;padding:4px 8px 16px}
+.brand img{height:38px;width:auto;display:block}
 .brand:hover{text-decoration:none}
 .login .brand img{height:56px}
 .brand small{display:block;font-weight:400;font-size:11px;color:#8a929e;margin-top:-2px}
@@ -25,7 +26,7 @@ h2{font-size:15px;margin:0 0 12px;font-weight:650}
 .nav a:hover{background:#1d2229;text-decoration:none;color:#fff}
 .nav a.on{background:#232a33;color:#fff}
 .nav .sep{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7380;margin:18px 10px 6px}
-.side .me{margin-top:auto;border-top:1px solid #232a33;padding:14px 8px 0;font-size:13px}
+.side .me{margin-top:auto;flex:none;border-top:1px solid #232a33;padding:14px 8px 0;font-size:13px}
 .side .me b{color:#fff;display:block}
 .side .me form{display:inline}
 .side .me button{background:none;border:0;color:#8a929e;padding:0;cursor:pointer;font:inherit}
