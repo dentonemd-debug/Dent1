@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head"><div><h1>Salarizare tehnicieni</h1>
   <p class="muted" style="margin:0">Manoperele înregistrate de fiecare tehnician în perioada {{ p.text }}.</p></div>
-  <div class="row shrink"><a class="btn" href="{{ url_for('admin_operations') }}">Manopere și tarife</a>
+  <div class="row shrink"><a class="btn" href="{{ url_for('admin_steps') }}">Etape și manopere</a>
     <a class="btn" href="{{ url_for('admin_salaries_zip', de=p.start, pana=p.end) }}">⬇ Toate rapoartele (.zip)</a></div></div>
 {% with endpoint='admin_salaries', ep_args={}, rate=None, show_balance_toggle=false %}{% include 'admin/_period.html' %}{% endwith %}
 <div class="card table-card">

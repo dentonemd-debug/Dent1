@@ -54,7 +54,7 @@
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="from" value="{{ c.stage or '' }}">
-      {% if ops %}
+      {% if ops and not (tracks|selectattr('n')|list) %}
       <div class="scan-ops">
         <div class="scan-ops-h">Ce ai lucrat la acest caz? <span class="muted">· pentru comision, opțional</span></div>
         {{ ops_picker(ops) }}
