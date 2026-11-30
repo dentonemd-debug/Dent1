@@ -285,3 +285,27 @@ CREATE TABLE IF NOT EXISTS partner_requests (
   handled_by INTEGER REFERENCES users(id),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Etapele de lucru ale fiecărui tip de lucrare (le stabilește laboratorul; se bifează la scanarea QR)
+CREATE TABLE IF NOT EXISTS work_steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  work_type_id INTEGER NOT NULL REFERENCES work_types(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  pos INTEGER NOT NULL DEFAULT 0,
+  operation_id INTEGER REFERENCES operations(id),   -- manopera înregistrată automat la bifare (opțional)
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_steps_wt ON work_steps(work_type_id, pos);
+-- Etapele bifate pe fiecare lucrare dintr-un caz (item_id = 0 pentru cazurile vechi, fără linii)
+CREATE TABLE IF NOT EXISTS step_done (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL DEFAULT 0,
+  step_id INTEGER NOT NULL REFERENCES work_steps(id),
+  step_name TEXT NOT NULL,
+  done_by INTEGER REFERENCES users(id),
+  work_id INTEGER,                                   -- rândul din tech_work creat automat
+  done_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (case_id, item_id, step_id)
+);
+CREATE INDEX IF NOT EXISTS idx_stepdone_case ON step_done(case_id);

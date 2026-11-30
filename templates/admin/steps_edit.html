@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}Etape · {{ wt.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><p class="muted small" style="margin:0"><a href="{{ url_for('admin_steps') }}">← Etape de lucru</a></p>
+  <h1>{{ wt.name }}</h1>
+  <p class="muted" style="margin:0">Ordinea de aici e ordinea de pe fișa QR. Dacă legi o manoperă de etapă, la bifare ea se înregistrează automat pentru salariu (cu cantitatea din lucrare).</p></div></div>
+
+<div class="card">
+  {% for s in steps %}
+  <div class="step-edit">
+    <span class="step-n">{{ loop.index }}</span>
+    <form method="post" class="step-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="{{ s.id }}">
+      <input name="name" value="{{ s.name }}" maxlength="80" aria-label="Denumirea etapei">
+      <select name="operation_id" aria-label="Manopera legată"><option value="">— fără manoperă —</option>{% for o in ops %}<option value="{{ o.id }}" {{ 'selected' if o.id == s.operation_id }}>{{ o.name }} (/{{ o.unit }})</option>{% endfor %}</select>
+      <button class="btn sm">Salvează</button>
+    </form>
+    <form method="post" class="step-tools">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ s.id }}">
+      <button class="btn sm" name="action" value="up" title="Mută sus" {{ 'disabled' if loop.first }}>↑</button>
+      <button class="btn sm" name="action" value="down" title="Mută jos" {{ 'disabled' if loop.last }}>↓</button>
+      <button class="btn sm danger" name="action" value="delete" title="Scoate etapa" onclick="return confirm('Scoți etapa „{{ s.name }}”? Cazurile care au bifat-o o păstrează în istoric.')">✕</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="muted">Lucrarea nu are încă etape.</p>
+  {% endfor %}
+
+  <form method="post" class="step-edit step-add">
+    <span class="step-n">+</span>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
+    <div class="step-form">
+      <input name="name" placeholder="Etapă nouă, ex. Stratificare ceramică" maxlength="80" required>
+      <select name="operation_id"><option value="">— fără manoperă —</option>{% for o in ops %}<option value="{{ o.id }}">{{ o.name }} (/{{ o.unit }})</option>{% endfor %}</select>
+      <button class="btn sm primary">Adaugă</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Pornește de la altă listă</h2>
+  <p class="muted small" style="margin-top:0">Înlocuiește etapele de mai sus. Cazurile în lucru își păstrează bifele pe etapele vechi în istoric.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    {% if others %}
+    <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="copy">
+      <div class="field" style="margin:0"><label>Copiază etapele de la</label><select name="from">{% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div>
+      <button class="btn" onclick="return confirm('Înlocuiești etapele cu cele copiate?')">Copiază</button>
+    </form>
+    {% endif %}
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="suggest">
+      <button class="btn" onclick="return confirm('Înlocuiești etapele cu propunerea standard?')">Propunerea standard</button></form>
+  </div>
+</div>
+{% endblock %}

@@ -44,6 +44,7 @@
       {% if can('users', 'salaries', 'notifications') %}
         <div class="sep">Setări</div>
         {% if can('users') %}<a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep == 'admin_users' }}">Utilizatori</a>{% endif %}
+        {% if can('price_list', 'salaries') %}<a href="{{ url_for('admin_steps') }}" class="{{ 'on' if ep in ('admin_steps','admin_steps_edit') }}">Etape de lucru</a>{% endif %}
         {% if can('salaries') %}<a href="{{ url_for('admin_operations') }}" class="{{ 'on' if ep in ('admin_operations','admin_tech_rates') }}">Manopere și tarife</a>{% endif %}
         {% if can('notifications') %}<a href="{{ url_for('admin_notifications') }}" class="{{ 'on' if ep == 'admin_notifications' }}">Notificări</a>{% endif %}
       {% endif %}

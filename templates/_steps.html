@@ -1,0 +1,31 @@
+{# Etapele fiecărei lucrări din caz. Laboratorul le bifează; medicul le vede fără numele tehnicianului. #}
+{% macro steps_block(tracks, c, back='', interactive=false) %}
+{% for t in tracks if t.n %}
+<div class="wsteps">
+  <div class="wsteps-h">
+    <b>{{ t.name }}{% if t.teeth %} <span class="muted">· {{ t.teeth }}</span>{% endif %}</b>
+    <span class="wsteps-n {{ 'fin' if t.finished }}">{{ 'Finalizată' if t.finished else t.n_done ~ ' / ' ~ t.n }}</span>
+  </div>
+  <div class="wsteps-bar"><i style="width:{{ (100 * t.n_done / t.n)|round|int }}%"></i></div>
+  <ol>
+  {% for s in t.steps %}
+    {% set is_cur = (not s.done) and s.name == t.current %}
+    <li class="{{ 'done' if s.done }} {{ 'cur' if is_cur }}">
+      <span class="wsteps-dot"></span>
+      <span class="wsteps-name">{{ s.name }}
+        {% if s.done %}<span class="muted small">· {% if s.tech %}{{ s.tech }}, {% endif %}{{ s.at|dt }}</span>{% elif is_cur %}<span class="small wsteps-now">în lucru</span>{% endif %}</span>
+      {% if interactive %}
+      <form method="post" action="{{ url_for('case_step', case_id=c.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}">
+        <input type="hidden" name="next" value="{{ back }}">
+        {% if s.done %}{% if s.mine or can('salaries') or g.user.role == 'admin' %}<button class="btn link sm" name="action" value="undo" title="Debifează" onclick="return confirm('Debifezi etapa „{{ s.name }}”?')">↺</button>{% endif %}
+        {% else %}<button class="btn sm {{ 'primary' if is_cur }}" name="action" value="done">✓ Gata</button>{% endif %}
+      </form>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ol>
+</div>
+{% endfor %}
+{% endmacro %}

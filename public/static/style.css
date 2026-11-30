@@ -380,3 +380,32 @@ table.mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:t
 .msg .voice-msg{display:flex;align-items:center;gap:8px;margin-top:4px}
 .msg-actions{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin-top:8px}
 .voice [hidden]{display:none!important}
+
+/* Etape de lucru pe fiecare lucrare */
+.wsteps{border:1px solid var(--line,#e6e8ec);border-radius:12px;padding:12px 14px;margin:0 0 12px;background:#fff}
+.wsteps-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.wsteps-n{font-size:12.5px;font-weight:700;color:var(--accent,#800020);white-space:nowrap}
+.wsteps-n.fin{color:#1d6b39}
+.wsteps-bar{height:4px;background:#eef0f3;border-radius:3px;margin:8px 0 6px;overflow:hidden}
+.wsteps-bar i{display:block;height:100%;background:var(--accent,#800020)}
+.wsteps ol{list-style:none;margin:0;padding:0}
+.wsteps li{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #f1f2f4;min-height:40px}
+.wsteps li:first-child{border-top:0}
+.wsteps-dot{width:12px;height:12px;border:1.5px solid #c5c9d0;flex:none}
+.wsteps li.done .wsteps-dot{background:#111418;border-color:#111418}
+.wsteps li.cur .wsteps-dot{background:var(--accent,#800020);border-color:var(--accent,#800020)}
+.wsteps-name{flex:1;min-width:0}
+.wsteps li.done .wsteps-name{color:#5b626b}
+.wsteps li.cur .wsteps-name{font-weight:650}
+.wsteps-now{color:var(--accent,#800020);margin-left:4px}
+.wsteps form{margin:0;flex:none}
+.scan .wsteps .btn.sm{padding:8px 12px;font-size:14px}
+/* Admin: editare etape */
+.step-edit{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #f1f2f4}
+.step-edit:first-child{border-top:0}
+.step-n{width:26px;height:26px;display:grid;place-items:center;background:#f6e9ec;color:var(--accent,#800020);font-weight:700;font-size:13px;flex:none}
+.step-form{display:flex;gap:8px;flex:1;flex-wrap:wrap;margin:0}
+.step-form input[name=name]{flex:2 1 200px}.step-form select{flex:1 1 200px}
+.step-tools{display:flex;gap:4px;margin:0}
+.step-add{border-top:1px dashed #d5d9df;margin-top:6px;padding-top:12px}
+@media (max-width:640px){.step-edit{flex-wrap:wrap}.step-tools{margin-left:36px}}

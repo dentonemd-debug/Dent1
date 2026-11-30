@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from '_odo.html' import odo %}
+{% from '_steps.html' import steps_block with context %}
 {% block title %}{{ c.code }}{% endblock %}
 {% block content %}
 {% set dicoms = [] %}
@@ -172,6 +173,12 @@
   </div>
 
   <div class="stack">
+    {% if tracks|selectattr('n')|list %}
+    <div class="card" id="etape">
+      <h2>Etape de lucru</h2>
+      {{ steps_block(tracks, c, request.path ~ '#etape', interactive=is_lab()) }}
+    </div>
+    {% endif %}
     <div class="card">
       <h2>Detalii</h2>
       <dl class="meta">
@@ -194,7 +201,7 @@
               <input type="time" name="due_time" step="900" value="{{ c.due_time }}" style="flex:none;width:9.2em">
               <button class="btn sm">Salvează</button>
             </form></details>{% endif %}</dd>
-        <dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>
+        {% if is_lab() %}<dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>{% endif %}
         <dt>Creat</dt><dd>{{ c.created_at|dt }}</dd>
         {% if c.work_price_cad is not none %}<dt>Variantă</dt><dd>{{ VARIANTS[c.variant] }}</dd>{% endif %}
         {% if g.user.role == 'doctor' or can('case_prices') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
@@ -328,7 +335,7 @@
     <div class="card">
       <h2>Istoric</h2>
       <div class="timeline">
-        {% for e in events %}<div>{{ e.action }}<br><span class="muted small">{{ e.author or 'sistem' }} · {{ e.created_at|dt }}</span></div>{% endfor %}
+        {% for e in events %}<div>{{ e.action }}<br><span class="muted small">{{ e.author or ('sistem' if is_lab() else 'Laborator') }} · {{ e.created_at|dt }}</span></div>{% endfor %}
       </div>
     </div>
   </div>
