@@ -435,7 +435,9 @@ def migrate():
                       AND EXISTS (SELECT 1 FROM cases c WHERE c.doctor_id=users.id)
                       AND NOT EXISTS (SELECT 1 FROM cases c WHERE c.doctor_id=users.id AND c.division='lab')""")
         changed = True
-    if ensure_internal_client(db):
+    if DEMO_MODE and ensure_internal_client(db):
+        changed = True
+    if not DEMO_MODE and remove_internal_client(db):
         changed = True
     if DEMO_MODE and seed_demo_cam(db):
         changed = True
@@ -453,6 +455,17 @@ def ensure_internal_client(db):
         return False
     db.execute("""INSERT INTO users (email, name, role, clinic, password_hash, division, notify_email, notify_telegram)
                   VALUES (?, '1LAB', 'doctor', '1LAB · laborator intern', '!', 'cam', 0, 0)""", (INTERNAL_CLIENT_EMAIL,))
+    return True
+
+
+def remove_internal_client(db):
+    """Clientul automat „1LAB · laborator intern” nu se mai folosește: îl scoatem, dacă nu are nicio comandă."""
+    row = db.execute("SELECT id FROM users WHERE email=?", (INTERNAL_CLIENT_EMAIL,)).fetchone()
+    if not row or db.execute("SELECT 1 FROM cases WHERE doctor_id=? LIMIT 1", (row["id"],)).fetchone():
+        return False
+    for sql in ("DELETE FROM client_prices WHERE doctor_id=?", "DELETE FROM events WHERE user_id=?",
+                "DELETE FROM users WHERE id=?"):
+        db.execute(sql, (row["id"],))
     return True
 
 
