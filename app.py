@@ -1480,7 +1480,7 @@ def label_works(c):
 
 def labels_page(rows):
     w = int(request.args.get("w") or os.environ.get("LABEL_W_MM", 80))
-    h = int(request.args.get("h") or os.environ.get("LABEL_H_MM", 78))
+    h = int(request.args.get("h") or os.environ.get("LABEL_H_MM", 88))
     o = request.args.get("o") or os.environ.get("LABEL_ORIENT", "portret")
     o = o if o in ("portret", "peisaj") else "portret"
     # Pagina tipărită: în „portret” latura scurtă e lățimea, în „peisaj” invers.

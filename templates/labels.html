@@ -51,7 +51,7 @@
 <body>
 <div class="bar">
   <button onclick="window.print()">Tipărește {{ labels|length }} fiș{{ 'ă' if labels|length == 1 else 'e' }}</button>
-  <span>{{ w }} × {{ h }} mm · la tipărire alege imprimanta și „Margini: niciuna”.</span>
+  <span>{{ w }} × {{ h }} mm · rolă de {{ w }} mm, vertical · la tipărire alege imprimanta și „Margini: niciuna”.</span>
   <form method="get" id="cfg">{% for k, v in request.args.items() if k not in ('w','h','o') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     Dimensiune <input name="w" value="{{ w }}"> × <input name="h" value="{{ h }}"> mm
     <select name="o" style="padding:6px;border-radius:6px;border:0;font:inherit">
@@ -89,7 +89,7 @@
 <script>
 // Setările de tipărire se țin minte pe acest calculator: data viitoare fișa se deschide direct așa.
 (function () {
-  var KEY = "1lab-label-cfg", f = document.getElementById("cfg"), p = new URLSearchParams(location.search);
+  var KEY = "1lab-label-cfg-v2", f = document.getElementById("cfg"), p = new URLSearchParams(location.search);
   f.addEventListener("submit", function () {
     try { localStorage.setItem(KEY, JSON.stringify({ w: f.w.value, h: f.h.value, o: f.o.value })); } catch (e) {}
   });
