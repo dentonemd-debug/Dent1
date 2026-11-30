@@ -7,11 +7,34 @@ MONTHS_RO = ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iuli
 SYMBOL = {"EUR": "€", "MDL": "MDL"}
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
 
-LAB = {
+LAB = {  # 1LAB CAM (frezare și sinterizare) rămâne sub numele Untila Dent Lab
     "name": os.environ.get("LAB_NAME", "Untila Dent Lab"),
     "address": os.environ.get("LAB_ADDRESS", "str. Hristo Botev 29, mun. Chișinău"),
     "phone": os.environ.get("LAB_PHONE", "+373 79 66 02 55"),
 }
+LAB_1LAB = {  # laboratorul 1LAB: brand separat
+    "name": os.environ.get("LAB1_NAME", "1LAB"),
+    "tagline": "Dental Laboratory",
+    "address": os.environ.get("LAB1_ADDRESS", ""),
+    "phone": os.environ.get("LAB1_PHONE", ""),
+}
+
+
+def lab_for(division):
+    """Datele care apar în antetul rapoartelor: 1LAB pentru laborator, Untila Dent Lab pentru 1LAB CAM."""
+    return LAB if division == "cam" else LAB_1LAB
+
+
+def _contact(L, sep="<br/>"):
+    parts = [x for x in (L.get("address"), L.get("phone")) if x]
+    return sep.join(parts) if parts else "1lab.md"
+
+
+def _logo_lines(L):
+    if L.get("tagline"):
+        return L["name"], L["tagline"]
+    words = L["name"].split()
+    return words[0], " ".join(words[1:])
 
 
 def month_label(month):
@@ -54,6 +77,7 @@ def _fonts():
 
 
 def build_pdf(data):
+    L = data.get("lab") or LAB
     _fonts()
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
@@ -77,23 +101,23 @@ def build_pdf(data):
     page = landscape(A4)
     doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm,
                             bottomMargin=14 * mm, title=f"Raport {data['client']['title']} — {data['month_label']}",
-                            author=LAB["name"])
+                            author=L["name"])
     W = page[0] - 28 * mm
 
     def footer(canvas, _doc):
         canvas.saveState()
         canvas.setFont("DV", 7.5)
         canvas.setFillColor(muted)
-        canvas.drawString(14 * mm, 8 * mm, f"{LAB['name']} · raport generat {data['generated']} · 1lab.md")
+        canvas.drawString(14 * mm, 8 * mm, f"{L['name']} · raport generat {data['generated']} · 1lab.md")
         canvas.drawRightString(page[0] - 14 * mm, 8 * mm, f"Pagina {canvas.getPageNumber()}")
         canvas.restoreState()
 
     story = []
     # Antet: laboratorul (stânga) și datele de contact (dreapta)
-    lab_name = LAB["name"].split()
-    logo = [Paragraph(" ".join(lab_name[:1]).upper(), s_logo),
-            Paragraph(" ".join(lab_name[1:]).upper() or "&nbsp;", s_logo2)]
-    head = Table([[logo, Paragraph(f"{LAB['address']}<br/>{LAB['phone']}", s_small_r)]], colWidths=[W * 0.6, W * 0.4])
+    lab_name = list(_logo_lines(L))
+    logo = [Paragraph(lab_name[0].upper(), s_logo),
+            Paragraph(lab_name[1].upper() or "&nbsp;", s_logo2)]
+    head = Table([[logo, Paragraph(_contact(L), s_small_r)]], colWidths=[W * 0.6, W * 0.4])
     head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                               ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                               ("LINEBELOW", (0, 0), (-1, 0), 1.2, accent), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
@@ -194,6 +218,7 @@ def _esc(s):
 
 # --------------------------------------------------------------------------- Excel
 def build_xlsx(data):
+    L = data.get("lab") or LAB
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -206,9 +231,9 @@ def build_xlsx(data):
     grey = PatternFill("solid", fgColor="F2F4F7")
     num = {"EUR": '#,##0.00 "€"', "MDL": '#,##0.00 "MDL"'}
 
-    ws["A1"] = LAB["name"]
+    ws["A1"] = L["name"]
     ws["A1"].font = Font(bold=True, size=16)
-    ws["G1"] = f"{LAB['address']} · {LAB['phone']}"
+    ws["G1"] = _contact(L, " · ")
     ws["A2"] = f"Raport lucrări — {data['month_label']}"
     ws["A2"].font = Font(bold=True, size=13)
     ws["A3"] = f"Client: {data['client']['title']}" + (
@@ -295,6 +320,7 @@ def build_xlsx(data):
 
 # --------------------------------------------------------------------------- Listă pentru contabilitate
 def build_accounting_pdf(a):
+    L = a.get("lab") or LAB
     _fonts()
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
@@ -314,22 +340,22 @@ def build_accounting_pdf(a):
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=13 * mm, bottomMargin=15 * mm,
-                            title=f"Listă pentru contabilitate — {a['label']}", author=LAB["name"])
+                            title=f"Listă pentru contabilitate — {a['label']}", author=L["name"])
     W = A4[0] - 30 * mm
 
     def footer(canvas, _doc):
         canvas.saveState()
         canvas.setFont("DV", 7.5)
         canvas.setFillColor(muted)
-        canvas.drawString(15 * mm, 8 * mm, f"{LAB['name']} · listă generată {a['generated']} · 1lab.md")
+        canvas.drawString(15 * mm, 8 * mm, f"{L['name']} · listă generată {a['generated']} · 1lab.md")
         canvas.drawRightString(A4[0] - 15 * mm, 8 * mm, f"Pagina {canvas.getPageNumber()}")
         canvas.restoreState()
 
     base = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, ink),
             ("LINEBELOW", (0, 1), (-1, -1), 0.4, line), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
     story = []
-    head = Table([[[Paragraph(LAB["name"], st("ln", fontSize=13, leading=16, font="DVB")),
-                    Paragraph(f"{LAB['address']} · {LAB['phone']}", s_small)],
+    head = Table([[[Paragraph(L["name"], st("ln", fontSize=13, leading=16, font="DVB")),
+                    Paragraph(_contact(L, " · "), s_small)],
                    Paragraph(f"Generat {a['generated']}", st("g", fontSize=8, leading=10, color=muted, alignment=TA_RIGHT))]],
                  colWidths=[W * 0.65, W * 0.35])
     head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
@@ -405,6 +431,7 @@ def salary_filename(d, ext):
 
 
 def build_salary_pdf(d):
+    L = d.get("lab") or LAB
     _fonts()
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_RIGHT
@@ -424,21 +451,21 @@ def build_salary_pdf(d):
     buf = io.BytesIO()
     page = landscape(A4)
     doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=12 * mm, bottomMargin=14 * mm,
-                            title=f"Manopere {d['tech']['name']} — {d['label']}", author=LAB["name"])
+                            title=f"Manopere {d['tech']['name']} — {d['label']}", author=L["name"])
     W = page[0] - 28 * mm
 
     def footer(canvas, _doc):
         canvas.saveState()
         canvas.setFont("DV", 7.5)
         canvas.setFillColor(muted)
-        canvas.drawString(14 * mm, 8 * mm, f"{LAB['name']} · raport generat {d['generated']} · 1lab.md")
+        canvas.drawString(14 * mm, 8 * mm, f"{L['name']} · raport generat {d['generated']} · 1lab.md")
         canvas.drawRightString(page[0] - 14 * mm, 8 * mm, f"Pagina {canvas.getPageNumber()}")
         canvas.restoreState()
 
-    lab_name = LAB["name"].split()
+    lab_name = list(_logo_lines(L))
     head = Table([[[Paragraph(lab_name[0].upper(), st("lg", fontSize=22, leading=24, font="DVB")),
-                    Paragraph(" ".join(lab_name[1:]).upper() or "&nbsp;", st("lg2", fontSize=7.5, leading=9, color=muted))],
-                   Paragraph(f"{LAB['address']}<br/>{LAB['phone']}", s_small_r)]], colWidths=[W * 0.6, W * 0.4])
+                    Paragraph(lab_name[1].upper() or "&nbsp;", st("lg2", fontSize=7.5, leading=9, color=muted))],
+                   Paragraph(_contact(L), s_small_r)]], colWidths=[W * 0.6, W * 0.4])
     head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                               ("LINEBELOW", (0, 0), (-1, 0), 1.2, accent), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
     n_cases = len({r["code"] for r in d["rows"]})
@@ -494,6 +521,7 @@ def build_salary_pdf(d):
 
 
 def build_salary_xlsx(d):
+    L = d.get("lab") or LAB
     from openpyxl import Workbook
     from openpyxl.styles import Border, Font, PatternFill, Side
 
@@ -502,7 +530,7 @@ def build_salary_xlsx(d):
     ws.title = "Manopere"
     bold, thin, grey = Font(bold=True), Side(style="thin", color="D9DDE3"), PatternFill("solid", fgColor="F2F4F7")
     num = {"EUR": '#,##0.00 "€"', "MDL": '#,##0.00 "MDL"'}
-    ws["A1"] = LAB["name"]
+    ws["A1"] = L["name"]
     ws["A1"].font = Font(bold=True, size=16)
     ws["A2"] = f"Raport manopere — {d['label']}"
     ws["A2"].font = Font(bold=True, size=13)

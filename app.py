@@ -1,4 +1,4 @@
-"""1lab.md — platformă comună doctor ↔ laborator (Untiladent).
+"""1lab.md — platformă comună doctor ↔ laborator (1LAB și 1LAB CAM).
 
 Rulare locală:
     pip install -r requirements.txt
@@ -26,6 +26,7 @@ from werkzeug.utils import secure_filename
 import db as dbmod
 import notify
 import storage
+import reports
 from qrsvg import qr_svg
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1041,7 +1042,7 @@ def first_setup():
             error = "Parolele nu coincid."
         else:
             ex("""INSERT INTO users (email, name, role, clinic, password_hash, is_owner, divisions)
-                  VALUES (?, ?, 'admin', 'Untila Dent Lab', ?, 1, 'lab,cam')""",
+                  VALUES (?, ?, 'admin', '1LAB', ?, 1, 'lab,cam')""",
                (email, name, generate_password_hash(pw)))
             flash("Contul de administrator principal a fost creat. Intră cu emailul și parola alese.", "ok")
             return redirect(url_for("login"))
@@ -2324,7 +2325,8 @@ def salary_data(tech_id, period, use_edit=True):
     return dict(tech=tech, rows=out, totals=totals, summary=sorted(summ.values(), key=lambda x: -x["total"]),
                 period=period["text"], label=period["label"], key=period["key"], month_label=period["label"],
                 note=(edit or {}).get("note", ""), edited=bool(edit), edited_at=(edit or {}).get("updated_at"),
-                new_since_edit=len(new_rows), generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+                new_since_edit=len(new_rows), generated=datetime.now().strftime("%d.%m.%Y %H:%M"),
+                lab=reports.lab_for("cam" if user_divs(tech) == ["cam"] else "lab"))
 
 
 @app.route("/salarizare/<int:tech_id>/editeaza", methods=["GET", "POST"])
@@ -3197,7 +3199,8 @@ def report_data(doctor_id, period, rate=None, show_balance=True, use_edit=True):
         rows=rows, summary=sorted(summary.values(), key=lambda s: (s["currency"], s["manual"], s["unit_price"] < 0, s["work"])),
         totals=totals, paid=paid, balance=balance, rate=rate, total_mdl=total_mdl, show_balance=show_balance,
         note=(edit or {}).get("note", ""), edited=bool(edit), edited_at=(edit or {}).get("updated_at"),
-        changed=changed, generated=datetime.now().strftime("%d.%m.%Y %H:%M"))
+        changed=changed, generated=datetime.now().strftime("%d.%m.%Y %H:%M"),
+        lab=reports.lab_for(doc["division"] if "division" in doc.keys() else "lab"))
 
 
 @app.route("/admin/rapoarte/<int:doctor_id>/editeaza", methods=["GET", "POST"])
@@ -3458,7 +3461,7 @@ def accounting_data(period, statuses=("confirmat", "trimis", "facturat")):
                 totals[m][cur] = totals[m].get(cur, 0) + v
     return dict(items=items, groups=groups, totals=totals, period=period["text"], label=period["label"],
                 key=period["key"], generated=datetime.now().strftime("%d.%m.%Y %H:%M"),
-                methods=PAY_METHODS)
+                methods=PAY_METHODS, lab=reports.lab_for(cur_div()))
 
 
 @app.route("/admin/contabilitate", methods=["GET", "POST"])
