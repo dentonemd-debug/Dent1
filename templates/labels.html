@@ -3,26 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Etichete · 1LAB</title>
+<title>Fișe QR · 1LAB</title>
+{# Fișa D2: dimensiunile sunt în mm, scalate după lățime (proiectată pentru 70 × 78 mm) #}
+{% set u = w / 70 %}
 <style>
   @page { size: {{ w }}mm {{ h }}mm; margin: 0; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Inter, Arial, sans-serif; color: #000; background: #eef0f3; }
-  .bar { position: sticky; top: 0; background: #111418; color: #fff; padding: 12px 18px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .bar { position: sticky; top: 0; background: #111418; color: #fff; padding: 12px 18px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 14px; z-index: 2; }
   .bar button { background: #fff; color: #111; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; font-weight: 700; cursor: pointer; }
   .bar form { display: flex; gap: 6px; align-items: center; margin-left: auto; color: #9aa3af; }
   .bar input { width: 52px; padding: 6px; border-radius: 6px; border: 0; font: inherit; }
   .sheet { display: flex; flex-wrap: wrap; gap: 14px; padding: 18px; }
-  .label { width: {{ w }}mm; height: {{ h }}mm; background: #fff; display: flex; gap: 1.6mm; padding: 1.6mm; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
-  .qr { width: {{ h - 5 }}mm; height: {{ h - 5 }}mm; flex: none; align-self: center; }
+  .label { width: {{ w }}mm; height: {{ h }}mm; background: #fff; position: relative; overflow: hidden;
+           padding: {{ (2.7*u)|round(2) }}mm {{ (3*u)|round(2) }}mm; box-shadow: 0 1px 3px rgba(0,0,0,.15); line-height: 1.2; }
+  .hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: {{ (0.6*u)|round(2) }}mm; }
+  .code { font-weight: 800; font-size: {{ (4*u)|round(2) }}mm; letter-spacing: -.02em; white-space: nowrap; }
+  .urg { background: #800020; color: #fff; font-weight: 800; font-size: {{ (2.5*u)|round(2) }}mm; padding: .3mm 1.3mm; border-radius: .7mm; letter-spacing: .04em; white-space: nowrap; }
+  .k { font-size: {{ (2.1*u)|round(2) }}mm; text-transform: uppercase; letter-spacing: .08em; color: #555; font-weight: 600; }
+  .row { display: flex; align-items: baseline; border-bottom: .2mm solid #bbb; padding: {{ (0.7*u)|round(2) }}mm 0; }
+  .row .k { width: {{ (15*u)|round(2) }}mm; flex: none; }
+  .row .v { font-weight: 700; font-size: {{ (2.7*u)|round(2) }}mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .v small { font-weight: 500; font-size: {{ (2.35*u)|round(2) }}mm; }
+  table { width: 100%; border-collapse: collapse; font-size: {{ (2.55*u)|round(2) }}mm; margin-top: {{ (1*u)|round(2) }}mm; table-layout: fixed; }
+  th { text-align: left; border-bottom: .3mm solid #000; padding: 0 0 .5mm; font-weight: 600; }
+  td { border-bottom: .2mm solid #ddd; padding: {{ (0.8*u)|round(2) }}mm 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  td.n { font-weight: 700; padding-right: 1mm; }
+  td.t { padding-right: 1mm; }
+  td.s, th.s { text-align: right; font-weight: 800; }
+  .more { font-size: {{ (2.3*u)|round(2) }}mm; font-weight: 700; margin-top: 1mm; }
+  .ft { position: absolute; left: {{ (3*u)|round(2) }}mm; right: {{ (3*u)|round(2) }}mm; bottom: {{ (2.7*u)|round(2) }}mm; display: flex; justify-content: space-between; align-items: flex-end; }
+  .due { font-weight: 700; font-size: {{ (6*u)|round(2) }}mm; letter-spacing: -.03em; line-height: 1; }
+  .meta { display: flex; gap: 1.6mm; align-items: baseline; margin-top: 1.3mm; font-size: {{ (2.1*u)|round(2) }}mm; color: #555; }
+  .brand { font-weight: 800; letter-spacing: -.03em; color: #000; font-size: {{ (2.5*u)|round(2) }}mm; }
+  .qr { width: {{ (22*u)|round(2) }}mm; height: {{ (22*u)|round(2) }}mm; flex: none; }
   .qr svg { width: 100%; height: 100%; display: block; }
-  .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; line-height: 1.12; }
-  .code { font-weight: 800; font-size: {{ (h * 0.088)|round(1) }}mm; letter-spacing: -.03em; white-space: nowrap; }
-  .l { font-size: {{ (h * 0.072)|round(1) }}mm; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .4mm; }
-  .urg { display:inline-block; background:#000; color:#fff; font-size:.55em; padding:.1em .35em; border-radius:.2em; vertical-align:middle; letter-spacing:.02em; }
-  .due { font-weight: 700; font-size: {{ (h * 0.085)|round(1) }}mm; }
-  .brand { font-size: {{ (h * 0.065)|round(1) }}mm; font-weight: 700; color: #000; }
-  .brand i { font-style: normal; color: #ff5a1f; }
   @media print {
     body { background: #fff; }
     .bar { display: none; }
@@ -33,26 +48,31 @@
 </head>
 <body>
 <div class="bar">
-  <button onclick="window.print()">Tipărește {{ labels|length }} etichet{{ 'ă' if labels|length == 1 else 'e' }}</button>
-  <span>{{ w }} × {{ h }} mm · la tipărire alege imprimanta de etichete și „Margini: niciuna”.</span>
+  <button onclick="window.print()">Tipărește {{ labels|length }} fiș{{ 'ă' if labels|length == 1 else 'e' }}</button>
+  <span>{{ w }} × {{ h }} mm · la tipărire alege imprimanta și „Margini: niciuna”.</span>
   <form method="get">{% for k, v in request.args.items() if k not in ('w','h') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     Dimensiune <input name="w" value="{{ w }}"> × <input name="h" value="{{ h }}"> mm <button>Aplică</button></form>
 </div>
 <div class="sheet">
-  {% for it in labels %}{% set c = it.c %}
+  {% for it in labels %}{% set c = it.c %}{% set ws = it.works %}
+  {% set shown = ws if ws|length <= max_rows else ws[:max_rows - 1] %}
   <div class="label">
-    <div class="qr">{{ it.qr|safe }}</div>
-    <div class="txt">
+    <div class="hd"><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urg">⚡ URGENT</span>{% endif %}</div>
+    <div class="row"><span class="k">Doctor</span><span class="v">{{ c.doctor_name }}{% if c.clinic %} <small>· {{ c.clinic }}</small>{% endif %}</span></div>
+    <div class="row"><span class="k">Pacient</span><span class="v">{{ c.patient_code }}</span></div>
+    <table>
+      <colgroup><col style="width:58%"><col style="width:27%"><col style="width:15%"></colgroup>
+      <tr><th class="k">Lucrăr{{ 'i' if ws|length > 1 else 'e' }}{% if ws|length > 1 %} ({{ ws|length }}){% endif %}</th><th class="k">Dinți</th><th class="k s">Cul.</th></tr>
+      {% for w_ in shown %}<tr><td class="n">{{ w_.name }}</td><td class="t">{{ w_.teeth or '—' }}</td><td class="s">{{ w_.shade }}</td></tr>{% endfor %}
+    </table>
+    {% if ws|length > shown|length %}<div class="more">+ încă {{ ws|length - shown|length }} · scanați QR pentru lista completă</div>{% endif %}
+    <div class="ft">
       <div>
-        <div class="code">{{ c.code }}{% if c.urgent %} <span class="urg">URGENT</span>{% endif %}</div>
-        <div class="l">{{ c.patient_code }} · {{ c.clinic or c.doctor_name }}</div>
-        <div class="l">{{ c.work_name or 'Lucrare' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}{% if c.teeth %} · {{ c.teeth }}{% endif %}</div>
-        {% if c.shade %}<div class="l">Culoare {{ c.shade }}</div>{% endif %}
+        <div class="k">Termen</div>
+        <div class="due">{{ c.due_date[8:10] ~ '.' ~ c.due_date[5:7] if c.due_date else '—' }}</div>
+        <div class="meta"><span class="brand">1LAB</span><span>primit {{ c.created_at[8:10] ~ '.' ~ c.created_at[5:7] }}</span></div>
       </div>
-      <div style="display:flex;justify-content:space-between;align-items:flex-end">
-        <span class="due">{{ c.due_date|d if c.due_date else '' }}</span>
-        <span class="brand">1LAB<i>·</i></span>
-      </div>
+      <div class="qr">{{ it.qr|safe }}</div>
     </div>
   </div>
   {% else %}

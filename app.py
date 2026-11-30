@@ -1419,11 +1419,70 @@ def labels_bulk():
     return labels_page(rows)
 
 
+def teeth_ranges(raw):
+    """„14, 15, 16, 35” → „14–16, 35” (dinți vecini pe aceeași arcadă devin interval)."""
+    norm = normalize_teeth(raw)
+    if not norm:
+        return ""
+    toks = [t.strip() for t in norm.split(",") if t.strip()]
+    if not all(any(t in r for r in ARCH_ROWS) for t in toks):
+        return norm
+    out = []
+    for r in ARCH_ROWS:
+        idx = sorted(r.index(t) for t in toks if t in r)
+        run = []
+        for i in idx + [None]:
+            if run and (i is None or i != run[-1] + 1):
+                a, b = r[run[0]], r[run[-1]]
+                if a[0] == b[0] and a > b:  # același cadran: scriem crescător (14–16)
+                    a, b = b, a
+                out.append(a if len(run) == 1 else f"{a}–{b}")
+                run = []
+            if i is not None:
+                run.append(i)
+    return ", ".join(out)
+
+
+def item_shade(case_shade, teeth):
+    """Culoarea unei lucrări, din rezumatul cazului („A2 · A3: 16”) și dinții ei."""
+    case_shade = (case_shade or "").strip()
+    if not case_shade:
+        return "—"
+    general, per = "", {}
+    for part in case_shade.split(" · "):
+        sh, sep, ts = part.partition(": ")
+        if sep and all(t.strip().isdigit() for t in ts.split(",")):
+            for t in ts.split(","):
+                per[t.strip()] = sh.strip()
+        else:
+            general = part.strip()
+    toks = [t.strip() for t in (normalize_teeth(teeth) or "").split(",") if t.strip()]
+    count = {}
+    for t in toks:
+        sh = per.get(t, general)
+        if sh:
+            count[sh] = count.get(sh, 0) + 1
+    found = sorted(count, key=lambda k: -count[k])  # culoarea dominantă prima
+    if not toks:  # lucrare fără dinți (proteză, gutieră): culoarea generală a cazului
+        return general or case_shade.split(" · ")[0].partition(":")[0].strip() or "—"
+    return " / ".join(found) or "—"
+
+
+def label_works(c):
+    items = case_items(c["id"])
+    if not items:
+        return [dict(name=c["work_name"] or "Lucrare", teeth=teeth_ranges(c["teeth"]) or (f"×{c['quantity']}" if c["quantity"] > 1 else ""),
+                     shade=item_shade(c["shade"], c["teeth"]) if c["shade"] else "—")]
+    return [dict(name=it["work_name"] or "Lucrare",
+                 teeth=teeth_ranges(it["teeth"]) or (f"×{it['quantity']}" if it["quantity"] > 1 else ""),
+                 shade=item_shade(c["shade"], it["teeth"]) if c["shade"] else "—") for it in items]
+
+
 def labels_page(rows):
-    w = int(request.args.get("w") or os.environ.get("LABEL_W_MM", 50))
-    h = int(request.args.get("h") or os.environ.get("LABEL_H_MM", 30))
-    labels = [dict(c=r, qr=qr_svg(public_url(url_for("scan_case", code=r["code"])))) for r in rows]
-    return render_template("labels.html", labels=labels, w=w, h=h)
+    w = int(request.args.get("w") or os.environ.get("LABEL_W_MM", 70))
+    h = int(request.args.get("h") or os.environ.get("LABEL_H_MM", 78))
+    labels = [dict(c=r, works=label_works(r), qr=qr_svg(public_url(url_for("scan_case", code=r["code"])))) for r in rows]
+    return render_template("labels.html", labels=labels, w=w, h=h, max_rows=6)
 
 
 def find_case_by_code(code):

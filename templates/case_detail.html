@@ -27,7 +27,7 @@
         <input name="urgent_note" maxlength="200" placeholder="Motiv (opțional)">
         <button class="btn danger-solid">Marchează urgent</button></form></details>
     {% endif %}
-    {% if can('production') %}<a class="btn" href="{{ url_for('case_label', case_id=c.id) }}" target="_blank">Etichetă QR</a>{% endif %}
+    {% if can('production') %}<a class="btn" href="{{ url_for('case_label', case_id=c.id) }}" target="_blank">Fișă QR</a>{% endif %}
     {% if files %}<a class="btn" href="{{ url_for('case_zip', case_id=c.id) }}">⬇ Descarcă tot (.zip)</a>{% endif %}
   </div>
 </div>
