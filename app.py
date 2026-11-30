@@ -1481,8 +1481,14 @@ def label_works(c):
 def labels_page(rows):
     w = int(request.args.get("w") or os.environ.get("LABEL_W_MM", 80))
     h = int(request.args.get("h") or os.environ.get("LABEL_H_MM", 78))
+    o = request.args.get("o") or os.environ.get("LABEL_ORIENT", "portret")
+    o = o if o in ("portret", "peisaj") else "portret"
+    # Pagina tipărită: în „portret” latura scurtă e lățimea, în „peisaj” invers.
+    # Dacă fișa nu are aceeași orientare, se micșorează proporțional ca să încapă (fără rotire).
+    pw, ph = (min(w, h), max(w, h)) if o == "portret" else (max(w, h), min(w, h))
+    scale = round(min(pw / w, ph / h, 1), 4)
     labels = [dict(c=r, works=label_works(r), qr=qr_svg(public_url(url_for("scan_case", code=r["code"])))) for r in rows]
-    return render_template("labels.html", labels=labels, w=w, h=h, max_rows=5)
+    return render_template("labels.html", labels=labels, w=w, h=h, o=o, pw=pw, ph=ph, scale=scale, max_rows=5)
 
 
 def find_case_by_code(code):

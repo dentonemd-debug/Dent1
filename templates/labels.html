@@ -7,7 +7,9 @@
 {# Fișa D2: dimensiunile sunt în mm, scalate după lățime (proiectată pentru 70 × 78 mm) #}
 {% set u = w / 70 * 1.1 %}
 <style>
-  @page { size: {{ w }}mm {{ h }}mm; margin: 0; }
+  @page { size: {{ pw }}mm {{ ph }}mm; margin: 0; }
+  .page { width: {{ pw }}mm; height: {{ ph }}mm; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .page .label { transform: scale({{ scale }}); transform-origin: 0 0; box-shadow: none; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Inter, Arial, sans-serif; color: #000; background: #eef0f3; }
   .bar { position: sticky; top: 0; background: #111418; color: #fff; padding: 12px 18px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 14px; z-index: 2; }
@@ -42,7 +44,7 @@
     body { background: #fff; }
     .bar { display: none; }
     .sheet { display: block; padding: 0; }
-    .label { box-shadow: none; page-break-after: always; break-after: page; }
+    .page { box-shadow: none; page-break-after: always; break-after: page; }
   }
 </style>
 </head>
@@ -50,13 +52,18 @@
 <div class="bar">
   <button onclick="window.print()">Tipărește {{ labels|length }} fiș{{ 'ă' if labels|length == 1 else 'e' }}</button>
   <span>{{ w }} × {{ h }} mm · la tipărire alege imprimanta și „Margini: niciuna”.</span>
-  <form method="get">{% for k, v in request.args.items() if k not in ('w','h') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-    Dimensiune <input name="w" value="{{ w }}"> × <input name="h" value="{{ h }}"> mm <button>Aplică</button></form>
+  <form method="get" id="cfg">{% for k, v in request.args.items() if k not in ('w','h','o') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    Dimensiune <input name="w" value="{{ w }}"> × <input name="h" value="{{ h }}"> mm
+    <select name="o" style="padding:6px;border-radius:6px;border:0;font:inherit">
+      <option value="portret" {{ 'selected' if o == 'portret' }}>Portret (vertical)</option>
+      <option value="peisaj" {{ 'selected' if o == 'peisaj' }}>Peisaj (orizontal)</option>
+    </select>
+    <button>Aplică și ține minte</button></form>
 </div>
 <div class="sheet">
   {% for it in labels %}{% set c = it.c %}{% set ws = it.works %}
   {% set shown = ws if ws|length <= max_rows else ws[:max_rows - 1] %}
-  <div class="label">
+  <div class="page"><div class="label">
     <div class="hd"><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urg">⚡ URGENT</span>{% endif %}</div>
     <div class="row"><span class="k">Doctor</span><span class="v">{{ c.doctor_name }}{% if c.clinic %} <small>· {{ c.clinic }}</small>{% endif %}</span></div>
     <div class="row"><span class="k">Pacient</span><span class="v">{{ c.patient_code }}</span></div>
@@ -74,10 +81,27 @@
       </div>
       <div class="qr">{{ it.qr|safe }}</div>
     </div>
-  </div>
+  </div></div>
   {% else %}
   <p style="padding:20px">Nicio lucrare de etichetat.</p>
   {% endfor %}
 </div>
+<script>
+// Setările de tipărire se țin minte pe acest calculator: data viitoare fișa se deschide direct așa.
+(function () {
+  var KEY = "1lab-label-cfg", f = document.getElementById("cfg"), p = new URLSearchParams(location.search);
+  f.addEventListener("submit", function () {
+    try { localStorage.setItem(KEY, JSON.stringify({ w: f.w.value, h: f.h.value, o: f.o.value })); } catch (e) {}
+  });
+  if (!p.has("w") && !p.has("o")) {
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+    if (c && (c.w != "{{ w }}" || c.h != "{{ h }}" || c.o != "{{ o }}")) {
+      p.set("w", c.w); p.set("h", c.h); p.set("o", c.o);
+      location.replace(location.pathname + "?" + p.toString());
+    }
+  }
+})();
+</script>
 </body>
 </html>
