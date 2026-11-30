@@ -53,7 +53,7 @@ body.home .pfoot{margin-top:0}
         <a class="hide-m" href="{{ url_for('index') }}#all-on-x">All-on-X</a>
         <a class="hide-m" href="{{ url_for('index') }}#calitate">Calitate</a>
         <a class="hide-m" href="{{ url_for('index') }}#contact">Contact</a>
-        <a class="btn gh" href="{{ url_for('login') }}" style="padding:9px 14px">Cont clinică</a>
+        <a class="btn gh" href="{{ url_for('login') }}" style="padding:9px 14px">Intră în cont</a>
       </nav>
     </header>
   </div>
@@ -64,7 +64,7 @@ body.home .pfoot{margin-top:0}
     <div class="cols">
       <div><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB" style="height:44px"><p style="max-width:300px;margin-top:18px">Laborator dentar digital din Chișinău. Lucrăm cu clinici și medici stomatologi.</p></div>
       <div><b>Servicii</b><a href="{{ url_for('index') }}#servicii">Zirconiu și e.max</a><a href="{{ url_for('index') }}#servicii">Lucrări pe implanturi</a><a href="{{ url_for('index') }}#all-on-x">All-on-X</a><a href="{{ url_for('index') }}#servicii">Proteze și gutiere</a></div>
-      <div><b>Clinici</b><a href="{{ url_for('login') }}">Cont clinică</a><a href="{{ url_for('partner_apply') }}">Devino partener</a><a href="{{ url_for('index') }}#cum-lucram">Cum lucrăm</a></div>
+      <div><b>Clinici</b><a href="{{ url_for('login') }}">Intră în cont</a><a href="{{ url_for('partner_apply') }}">Devino partener</a><a href="{{ url_for('index') }}#cum-lucram">Cum lucrăm</a></div>
       <div><b>Contact</b><span>{{ LAB.name }}</span><span>{{ LAB.address }}</span><a href="tel:{{ LAB.phone|replace(' ', '') }}">{{ LAB.phone }}</a></div>
     </div>
     <div class="bot"><span>© {{ today[:4] }} {{ LAB.name }} · 1lab.md</span><span>Pentru laboratoare și tehnicieni: <b style="color:#fff;display:inline;margin:0;font-size:inherit">1LAB CAM</b>, centrul nostru de frezare și sinterizare · <a href="tel:{{ LAB.phone|replace(' ', '') }}" style="color:#fff">{{ LAB.phone }}</a></span></div>
