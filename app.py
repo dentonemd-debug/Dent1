@@ -27,6 +27,7 @@ import db as dbmod
 import notify
 import storage
 import reports
+from markupsafe import Markup
 from qrsvg import qr_svg
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1064,7 +1065,25 @@ def login():
     return render_template("login.html")
 
 
+# Pagina publică are și versiune rusă: /ru și /ru/parteneriat (platforma rămâne în română)
+PUB_ALT = {"index": "index_ru", "index_ru": "index", "partner_apply": "partner_apply_ru", "partner_apply_ru": "partner_apply"}
+
+
+def is_ru():
+    return (request.endpoint or "").endswith("_ru")
+
+
+@app.context_processor
+def inject_pub_lang():
+    ru = is_ru()
+    return dict(ru=ru, t=lambda ro_txt, ru_txt: Markup(ru_txt if ru else ro_txt),
+                home_url=url_for("index_ru" if ru else "index"),
+                partner_url=url_for("partner_apply_ru" if ru else "partner_apply"),
+                alt_lang_url=url_for(PUB_ALT[request.endpoint]) if request.endpoint in PUB_ALT else None)
+
+
 @app.route("/parteneriat", methods=["GET", "POST"])
+@app.route("/ru/parteneriat", methods=["GET", "POST"], endpoint="partner_apply_ru")
 def partner_apply():
     """Cererea unei clinici noi de a deveni parteneră. Contul îl creează laboratorul."""
     import reports
@@ -1073,11 +1092,12 @@ def partner_apply():
     if request.method == "POST":
         f = request.form
         if f.get("website"):  # câmp ascuns pentru roboți
-            return redirect(url_for("partner_apply", ok=1))
+            return redirect(url_for(request.endpoint, ok=1))
         clinic, contact = f.get("clinic", "").strip()[:160], f.get("contact", "").strip()[:120]
         phone, email = f.get("phone", "").strip()[:40], f.get("email", "").strip().lower()[:160]
         if not clinic or not contact or not (phone or email):
-            flash("Completați denumirea clinicii, persoana de contact și un telefon sau email.", "error")
+            flash("Укажите название клиники, контактное лицо и телефон или email." if is_ru() else
+                  "Completați denumirea clinicii, persoana de contact și un telefon sau email.", "error")
         else:
             recent = q("SELECT COUNT(*) n FROM partner_requests WHERE created_at > datetime('now','-1 hour')", one=True)["n"]
             if recent < 20:
@@ -1088,8 +1108,9 @@ def partner_apply():
                     if "users" in user_perms(u):
                         send_to_user(u, None, f"Cerere de parteneriat: {clinic}",
                                      [f"Contact: {contact}", " · ".join(x for x in (phone, email) if x),
-                                      f.get("city", "").strip(), f.get("message", "").strip()[:400]], link, "Vezi cererea")
-            return redirect(url_for("partner_apply", ok=1))
+                                      f.get("city", "").strip(), f.get("message", "").strip()[:400]]
+                                     + (["(cerere din versiunea rusă a site-ului)"] if is_ru() else []), link, "Vezi cererea")
+            return redirect(url_for(request.endpoint, ok=1))
     if request.args.get("ok"):
         sent = True
     return render_template("partner.html", LAB=reports.LAB, sent=sent, form=form)
@@ -1122,6 +1143,7 @@ def account():
 # Cazuri
 # --------------------------------------------------------------------------
 @app.route("/")
+@app.route("/ru", endpoint="index_ru")
 def index():
     if g.user is None:
         import reports

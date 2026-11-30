@@ -1,14 +1,15 @@
 <!doctype html>
-<html lang="ro">
+<html lang="{{ 'ru' if ru else 'ro' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{% block title %}1LAB · Laborator dentar digital, Chișinău{% endblock %}</title>
-<meta name="description" content="Laborator dentar digital din Chișinău: producție CAD/CAM, reabilitări All-on-X, zirconiu, e.max și lucrări pe implanturi.">
+<title>{% block title %}{{ t('1LAB · Laborator dentar digital, Chișinău','1LAB · Цифровая зуботехническая лаборатория, Кишинёв') }}{% endblock %}</title>
+<meta name="description" content="{{ t('Laborator dentar digital din Chișinău: producție CAD/CAM, reabilitări All-on-X, zirconiu, e.max și lucrări pe implanturi.','Цифровая зуботехническая лаборатория в Кишинёве: CAD/CAM-производство, реабилитации All-on-X, цирконий, e.max и работы на имплантах.') }}">
 <meta name="theme-color" content="{% block theme %}#f6f5f2{% endblock %}">
-<meta property="og:title" content="1LAB · Laborator dentar digital">
-<meta property="og:description" content="Precizie digitală. Lucrare reală. Laborator dentar din Chișinău pentru clinici și medici stomatologi.">
+<meta property="og:title" content="{{ t('1LAB · Laborator dentar digital','1LAB · Цифровая зуботехническая лаборатория') }}">
+<meta property="og:description" content="{{ t('Precizie digitală. Lucrare reală. Laborator dentar din Chișinău pentru clinici și medici stomatologi.','Цифровая точность. Реальная работа. Зуботехническая лаборатория в Кишинёве для клиник и врачей-стоматологов.') }}">
 <meta property="og:image" content="{{ url_for('static', filename='brand/og-image.png', _external=True) }}">
+{% if alt_lang_url %}<link rel="alternate" hreflang="{{ 'ro' if ru else 'ru' }}" href="https://1lab.md{{ alt_lang_url }}">{% endif %}
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/favicon.svg') }}">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='brand/apple-touch-icon.png') }}">
 <style>
@@ -34,6 +35,9 @@ a{color:inherit;text-decoration:none}.o{color:#800020}
 .pfoot a:hover{color:#fff}
 .pfoot .bot{border-top:1px solid #24262b;margin-top:46px;padding-top:20px;font-size:12.5px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
 body.home .pfoot{margin-top:0}
+.lng{display:inline-flex;border:1px solid #d5d9df;border-radius:9px;overflow:hidden;font-size:12.5px;font-weight:650}
+.lng span{padding:6px 9px;color:#8a929e}.lng span.on{background:#111418;color:#fff}
+.dark .lng{border-color:#3a4048}.dark .lng span.on{background:#fff;color:#0b0b0c}
 @media (max-width:860px){.pfoot .cols{grid-template-columns:1fr 1fr}}
 @media (max-width:760px){
   .wrap{padding:0 18px}.top{padding:16px 0}.wm img{height:36px}
@@ -47,13 +51,14 @@ body.home .pfoot{margin-top:0}
 <div class="topband {% block topcls %}{% endblock %}">
   <div class="wrap">
     <header class="top">
-      <a href="{{ url_for('index') }}" class="wm" aria-label="1LAB Dental Laboratory"><img src="{{ url_for('static', filename='brand/logo-dark.svg' if self.topcls()|trim == 'dark' else 'brand/logo-light.svg') }}" alt="1LAB Dental Laboratory"></a>
+      <a href="{{ home_url }}" class="wm" aria-label="1LAB Dental Laboratory"><img src="{{ url_for('static', filename='brand/logo-dark.svg' if self.topcls()|trim == 'dark' else 'brand/logo-light.svg') }}" alt="1LAB Dental Laboratory"></a>
       <nav>
-        <a class="hide-m" href="{{ url_for('index') }}#servicii">Servicii</a>
-        <a class="hide-m" href="{{ url_for('index') }}#all-on-x">All-on-X</a>
-        <a class="hide-m" href="{{ url_for('index') }}#calitate">Calitate</a>
-        <a class="hide-m" href="{{ url_for('index') }}#contact">Colaborare</a>
-        <a class="btn gh" href="{{ url_for('login') }}" style="padding:9px 14px">Intră în cont</a>
+        <a class="hide-m" href="{{ home_url }}#servicii"{{ t('>Servicii<','>Услуги<') }}/a>
+        <a class="hide-m" href="{{ home_url }}#all-on-x">All-on-X</a>
+        <a class="hide-m" href="{{ home_url }}#calitate"{{ t('>Calitate<','>Качество<') }}/a>
+        <a class="hide-m" href="{{ home_url }}#contact"{{ t('>Colaborare<','>Сотрудничество<') }}/a>
+        {% if alt_lang_url %}<a class="lng" href="{{ alt_lang_url }}" hreflang="{{ 'ro' if ru else 'ru' }}"><span class="{{ '' if ru else 'on' }}">RO</span><span class="{{ 'on' if ru else '' }}">RU</span></a>{% endif %}
+        <a class="btn gh" href="{{ url_for('login') }}" style="padding:9px 14px"{{ t('>Intră în cont<','>Войти<') }}/a>
       </nav>
     </header>
   </div>
@@ -62,11 +67,11 @@ body.home .pfoot{margin-top:0}
 <footer class="pfoot">
   <div class="wrap">
     <div class="cols">
-      <div><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB" style="height:44px"><p style="max-width:300px;margin-top:18px">Laborator dentar digital din Chișinău. Lucrăm cu clinici și medici stomatologi.</p></div>
-      <div><b>Servicii</b><a href="{{ url_for('index') }}#servicii">Zirconiu și e.max</a><a href="{{ url_for('index') }}#servicii">Lucrări pe implanturi</a><a href="{{ url_for('index') }}#all-on-x">All-on-X</a><a href="{{ url_for('index') }}#servicii">Proteze și gutiere</a></div>
-      <div><b>Clinici</b><a href="{{ url_for('login') }}">Intră în cont</a><a href="{{ url_for('partner_apply') }}">Devino partener</a><a href="{{ url_for('index') }}#cum-lucram">Cum lucrăm</a></div>
+      <div><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB" style="height:44px"><p style="max-width:300px;margin-top:18px">{{ t('Laborator dentar digital din Chișinău. Lucrăm cu clinici și medici stomatologi.','Цифровая зуботехническая лаборатория в Кишинёве. Работаем с клиниками и врачами-стоматологами.') }}</p></div>
+      <div><b{{ t('>Servicii<','>Услуги<') }}/b><a href="{{ home_url }}#servicii"{{ t('>Zirconiu și e.max<','>Цирконий и e.max<') }}/a><a href="{{ home_url }}#servicii"{{ t('>Lucrări pe implanturi<','>Работы на имплантах<') }}/a><a href="{{ home_url }}#all-on-x">All-on-X</a><a href="{{ home_url }}#servicii"{{ t('>Proteze și gutiere<','>Протезы и капы<') }}/a></div>
+      <div><b{{ t('>Clinici<','>Клиникам<') }}/b><a href="{{ url_for('login') }}"{{ t('>Intră în cont<','>Войти<') }}/a><a href="{{ partner_url }}"{{ t('>Devino partener<','>Стать партнёром<') }}/a><a href="{{ home_url }}#cum-lucram"{{ t('>Cum lucrăm<','>Как мы работаем<') }}/a></div>
     </div>
-    <div class="bot"><span>© {{ today[:4] }} 1LAB · 1lab.md</span><span>Pentru laboratoare și tehnicieni: <b style="color:#fff;display:inline;margin:0;font-size:inherit">1LAB CAM</b>, centrul nostru de frezare și sinterizare</span></div>
+    <div class="bot"><span>© {{ today[:4] }} 1LAB · 1lab.md</span><span>{{ t('Pentru laboratoare și tehnicieni:','Для лабораторий и техников:') }} <b style="color:#fff;display:inline;margin:0;font-size:inherit">1LAB CAM</b>{{ t(', centrul nostru de frezare și sinterizare',', наш центр фрезерования и спекания') }}</span></div>
   </div>
 </footer>
 </body>

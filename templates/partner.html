@@ -1,5 +1,5 @@
 {% extends 'pub/_base.html' %}
-{% block title %}Devino partener · 1LAB{% endblock %}
+{% block title %}{{ t('Devino partener · 1LAB','Стать партнёром · 1LAB') }}{% endblock %}
 {% block css %}
 .pg{display:grid;grid-template-columns:.9fr 1.1fr;gap:56px;padding:50px 0 10px;align-items:start}
 h1{font-size:46px;line-height:1.05;letter-spacing:-.04em;margin:0 0 16px;font-weight:750}
@@ -19,32 +19,32 @@ textarea{min-height:96px;resize:vertical}
 {% block body %}
 <div class="pg">
   <div>
-    <h1>Devino <span class="o">partener</span>.</h1>
-    <p class="lead">Lăsați-ne datele clinicii. Vă sunăm, discutăm cum lucrați, apoi vă creăm contul în platformă.</p>
-    <div class="li"><i>1</i><span>Trimiteți cazurile online, cu scanări, poze și CBCT</span></div>
-    <div class="li"><i>2</i><span>Aprobați designul 3D din telefon sau calculator</span></div>
-    <div class="li"><i>3</i><span>Vedeți etapa fiecărei lucrări și primiți notificări</span></div>
-    <div class="li"><i>4</i><span>Prețuri și situația lunară, mereu la zi în cont</span></div>
+    <h1>{{ t('Devino <span class="o">partener</span>.','Стать <span class="o">партнёром</span>.') }}</h1>
+    <p class="lead">{{ t('Lăsați-ne datele clinicii. Vă sunăm, discutăm cum lucrați, apoi vă creăm contul în platformă.','Оставьте данные клиники. Мы позвоним, обсудим, как вы работаете, и создадим для вас аккаунт на платформе.') }}</p>
+    <div class="li"><i>1</i><span>{{ t('Trimiteți cazurile online, cu scanări, poze și CBCT','Отправляйте случаи онлайн: сканы, фото и КЛКТ') }}</span></div>
+    <div class="li"><i>2</i><span>{{ t('Aprobați designul 3D din telefon sau calculator','Утверждайте 3D-дизайн с телефона или компьютера') }}</span></div>
+    <div class="li"><i>3</i><span>{{ t('Vedeți etapa fiecărei lucrări și primiți notificări','Следите за этапом каждой работы и получайте уведомления') }}</span></div>
+    <div class="li"><i>4</i><span>{{ t('Prețuri și situația lunară, mereu la zi în cont','Цены и ежемесячный отчёт всегда актуальны в аккаунте') }}</span></div>
   </div>
   <div class="box">
     {% if sent %}
-      <div class="ok"><div class="ic">✓</div><h2 style="margin:0 0 8px;letter-spacing:-.02em">Mulțumim! Am primit cererea.</h2>
-        <p style="color:#5b626b;margin:0 0 20px">Vă contactăm în cel mai scurt timp, de obicei în aceeași zi lucrătoare.</p>
-        <a class="btn gh" href="{{ url_for('index') }}">Înapoi la pagina principală</a></div>
+      <div class="ok"><div class="ic">✓</div><h2 style="margin:0 0 8px;letter-spacing:-.02em">{{ t('Mulțumim! Am primit cererea.','Спасибо! Мы получили заявку.') }}</h2>
+        <p style="color:#5b626b;margin:0 0 20px">{{ t('Vă contactăm în cel mai scurt timp, de obicei în aceeași zi lucrătoare.','Свяжемся с вами в ближайшее время, обычно в тот же рабочий день.') }}</p>
+        <a class="btn gh" href="{{ home_url }}">{{ t('Înapoi la pagina principală','Вернуться на главную') }}</a></div>
     {% else %}
       {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="err">{{ msg }}</div>{% endfor %}
       <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <label>Denumirea clinicii *</label><input name="clinic" required value="{{ form.get('clinic','') }}" placeholder="ex. Clinica Dentară Smile">
-        <div class="row"><div><label>Persoana de contact *</label><input name="contact" required value="{{ form.get('contact','') }}" placeholder="Dr. Nume Prenume"></div>
-          <div><label>Localitatea</label><input name="city" value="{{ form.get('city','') }}" placeholder="Chișinău"></div></div>
-        <div class="row"><div><label>Telefon</label><input name="phone" type="tel" value="{{ form.get('phone','') }}" placeholder="+373 …"></div>
+        <label{{ t('>Denumirea clinicii *<','>Название клиники *<') }}/label><input name="clinic" required value="{{ form.get('clinic','') }}" placeholder="{{ t('ex. Clinica Dentară Smile','напр. Стоматология Smile') }}">
+        <div class="row"><div><label{{ t('>Persoana de contact *<','>Контактное лицо *<') }}/label><input name="contact" required value="{{ form.get('contact','') }}" placeholder="{{ t('Dr. Nume Prenume','Др. Имя Фамилия') }}"></div>
+          <div><label{{ t('>Localitatea<','>Населённый пункт<') }}/label><input name="city" value="{{ form.get('city','') }}" placeholder="{{ t('Chișinău','Кишинёв') }}"></div></div>
+        <div class="row"><div><label{{ t('>Telefon<','>Телефон<') }}/label><input name="phone" type="tel" value="{{ form.get('phone','') }}" placeholder="+373 …"></div>
           <div><label>Email</label><input name="email" type="email" value="{{ form.get('email','') }}" placeholder="clinica@…"></div></div>
-        <label>Ce lucrări faceți de obicei? <span style="color:#8a929e;font-weight:400">(opțional)</span></label>
-        <textarea name="message" placeholder="ex. coroane zirconiu, All-on-4, lucrăm cu scanner Medit…">{{ form.get('message','') }}</textarea>
-        <button class="btn org" style="width:100%;padding:14px">Trimite cererea</button>
-        <p style="font-size:12.5px;color:#8a929e;margin:12px 0 0">Telefonul sau emailul e suficient. Folosim datele doar ca să vă contactăm.</p>
+        <label>{{ t('Ce lucrări faceți de obicei? ','Какие работы вы обычно заказываете? ') }}<span style="color:#8a929e;font-weight:400">{{ t('(opțional)','(необязательно)') }}</span></label>
+        <textarea name="message" placeholder="{{ t('ex. coroane zirconiu, All-on-4, lucrăm cu scanner Medit…','напр. циркониевые коронки, All-on-4, работаем со сканером Medit…') }}">{{ form.get('message','') }}</textarea>
+        <button class="btn org" style="width:100%;padding:14px"{{ t('>Trimite cererea<','>Отправить заявку<') }}/button>
+        <p style="font-size:12.5px;color:#8a929e;margin:12px 0 0">{{ t('Telefonul sau emailul e suficient. Folosim datele doar ca să vă contactăm.','Достаточно телефона или email. Используем данные только для связи с вами.') }}</p>
       </form>
     {% endif %}
   </div>

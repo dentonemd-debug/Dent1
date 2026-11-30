@@ -158,12 +158,12 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
 <section class="hero">
   <div class="wrap">
     <div>
-      <div class="eb" style="color:#A8213F">Laborator dentar digital · Chișinău</div>
-      <h1>Precizie digitală.<br>Lucrare <em>reală.</em></h1>
-      <p class="lead">Producție digitală completă, de la scanare la lucrarea finală. Reabilitări complexe All-on-X, coroane și punți lucrate cu atenție la fiecare detaliu.</p>
+      <div class="eb" style="color:#A8213F">{{ t('Laborator dentar digital · Chișinău','Цифровая зуботехническая лаборатория · Кишинёв') }}</div>
+      <h1>{{ t('Precizie digitală.<br>Lucrare <em>reală.</em>','Цифровая точность.<br>Реальная <em>работа.</em>') }}</h1>
+      <p class="lead">{{ t('Producție digitală completă, de la scanare la lucrarea finală. Reabilitări complexe All-on-X, coroane și punți lucrate cu atenție la fiecare detaliu.','Полный цифровой цикл: от сканирования до готовой работы. Комплексные реабилитации All-on-X, коронки и мосты с вниманием к каждой детали.') }}</p>
       <div class="acts">
-        <a class="btn org" href="{{ url_for('partner_apply') }}">Devino clinică parteneră</a>
-        <a class="btn ghd" href="{{ url_for('login') }}">Intră în cont →</a>
+        <a class="btn org" href="{{ partner_url }}"{{ t('>Devino clinică parteneră<','>Стать клиникой-партнёром<') }}/a>
+        <a class="btn ghd" href="{{ url_for('login') }}"{{ t('>Intră în cont →<','>Войти →<') }}/a>
       </div>
     </div>
     <div class="mark" aria-hidden="true"><div class="box"><img src="{{ url_for('static', filename='brand/wordmark-dark.svg') }}" alt=""><i></i></div></div>
@@ -173,25 +173,25 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
 <!-- FAPTE -->
 <section class="facts">
   <div class="wrap">
-    <div><b>Producție digitală</b><span>CAD/CAM, de la scanare la frezare</span></div>
-    <div><b>Lucrări complexe</b><span>All-on-X și reabilitări totale</span></div>
-    <div><b>Calitate</b><span>control la fiecare etapă</span></div>
-    <div><b>Detalii</b><span>estetică lucrată manual</span></div>
+    <div>{{ t('<b>Producție digitală</b>','<b>Цифровое производство</b>') }}<span>{{ t('CAD/CAM, de la scanare la frezare','CAD/CAM, от сканирования до фрезерования') }}</span></div>
+    <div>{{ t('<b>Lucrări complexe</b>','<b>Сложные работы</b>') }}<span>{{ t('All-on-X și reabilitări totale','All-on-X и полные реабилитации') }}</span></div>
+    <div>{{ t('<b>Calitate</b>','<b>Качество</b>') }}{{ t('<span>control la fiecare etapă','<span>контроль на каждом этапе') }}</span></div>
+    <div>{{ t('<b>Detalii</b>','<b>Детали</b>') }}{{ t('<span>estetică lucrată manual','<span>эстетика ручной работы') }}</span></div>
   </div>
 </section>
 
 <!-- SERVICII -->
 <section class="sec" id="servicii">
   <div class="wrap">
-    <div class="eb">Servicii</div>
-    <h2 class="h">Ce realizăm</h2>
+    {{ t('<div class="eb">Servicii<','<div class="eb">Услуги<') }}/div>
+    <h2 class="h"{{ t('>Ce realizăm<','>Что мы делаем<') }}/h2>
     <div class="svc">
-      <div><span class="tag">CAD/CAM</span><b>Zirconiu</b><p>Monolitic și stratificat, din blocuri multistrat, cu individualizare estetică.</p></div>
-      <div><span class="tag">ESTETICĂ</span><b>e.max și fațete</b><p>Disilicat de litiu și stratificare ceramică pentru zona frontală.</p></div>
-      <div><span class="tag">IMPLANT</span><b>Lucrări pe implanturi</b><p>Bonturi individuale și coroane înșurubate sau cimentate.</p></div>
-      <div><span class="tag">ALL-ON-X</span><b>Reabilitări totale</b><p>Bare frezate, zirconiu pe bară și provizorii PMMA.</p></div>
-      <div><span class="tag">PROTETICĂ</span><b>Proteze</b><p>Proteze mobile și scheletate.</p></div>
-      <div><span class="tag">GUTIERE</span><b>Gutiere și ghiduri</b><p>Bruxism, albire și ghiduri chirurgicale.</p></div>
+      <div><span class="tag">CAD/CAM</span>{{ t('<b>Zirconiu</b>','<b>Цирконий</b>') }}<p>{{ t('Monolitic și stratificat, din blocuri multistrat, cu individualizare estetică.','Монолитный и облицованный, из многослойных блоков, с индивидуальной эстетикой.') }}</p></div>
+      <div><span class="tag"{{ t('>ESTETICĂ<','>ЭСТЕТИКА<') }}/span>{{ t('<b>e.max și fațete</b>','<b>e.max и виниры</b>') }}<p>{{ t('Disilicat de litiu și stratificare ceramică pentru zona frontală.','Дисиликат лития и керамическая облицовка для фронтальной зоны.') }}</p></div>
+      <div><span class="tag"{{ t('>IMPLANT<','>ИМПЛАНТЫ<') }}/span>{{ t('<b>Lucrări pe implanturi</b>','<b>Работы на имплантах</b>') }}<p>{{ t('Bonturi individuale și coroane înșurubate sau cimentate.','Индивидуальные абатменты и коронки с винтовой или цементной фиксацией.') }}</p></div>
+      <div><span class="tag">ALL-ON-X</span>{{ t('<b>Reabilitări totale</b>','<b>Полные реабилитации</b>') }}<p>{{ t('Bare frezate, zirconiu pe bară și provizorii PMMA.','Фрезерованные балки, цирконий на балке и временные конструкции из PMMA.') }}</p></div>
+      <div><span class="tag"{{ t('>PROTETICĂ<','>ПРОТЕЗИРОВАНИЕ<') }}/span>{{ t('<b>Proteze</b>','<b>Протезы</b>') }}<p>{{ t('Proteze mobile și scheletate.','Съёмные и бюгельные протезы.') }}</p></div>
+      <div><span class="tag"{{ t('>GUTIERE<','>КАПЫ<') }}/span>{{ t('<b>Gutiere și ghiduri</b>','<b>Капы и шаблоны</b>') }}<p>{{ t('Bruxism, albire și ghiduri chirurgicale.','Капы при бруксизме и для отбеливания, хирургические шаблоны.') }}</p></div>
     </div>
   </div>
 </section>
@@ -204,15 +204,15 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
       {% else %}<svg viewBox="0 0 300 160" aria-hidden="true"><path d="M20 120 Q150 10 280 120" fill="none" stroke="#f2efe8" stroke-width="22" stroke-linecap="round"/><path d="M20 120 Q150 10 280 120" fill="none" stroke="#A8213F" stroke-width="3" stroke-dasharray="2 18"/><rect x="52" y="112" width="10" height="34" fill="#8a8e96"/><rect x="108" y="64" width="10" height="34" fill="#8a8e96"/><rect x="182" y="64" width="10" height="34" fill="#8a8e96"/><rect x="238" y="112" width="10" height="34" fill="#8a8e96"/></svg>{% endif %}
     </div>
     <div>
-      <div class="eb">Lucrări complexe</div>
-      <h2 class="h">All-on-X,<br>de la plan la arcadă</h2>
-      <p style="font-size:17px;color:#b9bcc2;max-width:480px;margin:0">Reabilitări totale pe implanturi, realizate integral digital și verificate la fiecare pas.</p>
+      {{ t('<div class="eb">Lucrări complexe<','<div class="eb">Сложные работы<') }}/div>
+      <h2 class="h">{{ t('All-on-X,<br>de la plan la arcadă','All-on-X,<br>от плана до готовой дуги') }}</h2>
+      <p style="font-size:17px;color:#b9bcc2;max-width:480px;margin:0">{{ t('Reabilitări totale pe implanturi, realizate integral digital și verificate la fiecare pas.','Полные реабилитации на имплантах, выполненные в цифровом цикле и проверенные на каждом шаге.') }}</p>
       <div class="tlist">
-        <div><span class="px" style="margin-top:8px"></span>Planificare digitală a lucrării</div>
-        <div><span class="px" style="margin-top:8px"></span>Bare frezate din titan</div>
-        <div><span class="px" style="margin-top:8px"></span>Zirconiu pe bară, cu estetică lucrată manual</div>
-        <div><span class="px" style="margin-top:8px"></span>Provizorii PMMA</div>
-        <div><span class="px" style="margin-top:8px"></span>Verificarea pasivității pe model</div>
+        <div><span class="px" style="margin-top:8px"></span>{{ t('Planificare digitală a lucrării','Цифровое планирование работы') }}</div>
+        <div><span class="px" style="margin-top:8px"></span>{{ t('Bare frezate din titan','Фрезерованные титановые балки') }}</div>
+        <div><span class="px" style="margin-top:8px"></span>{{ t('Zirconiu pe bară, cu estetică lucrată manual','Цирконий на балке с ручной эстетикой') }}</div>
+        <div><span class="px" style="margin-top:8px"></span>{{ t('Provizorii PMMA','Временные конструкции из PMMA') }}</div>
+        <div><span class="px" style="margin-top:8px"></span>{{ t('Verificarea pasivității pe model','Проверка пассивной посадки на модели') }}</div>
       </div>
     </div>
   </div>
@@ -221,12 +221,12 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
 <!-- CALITATE ȘI DETALII -->
 <section class="sec" id="calitate" style="background:#fff">
   <div class="wrap">
-    <div class="eb">Calitate și detalii</div>
-    <h2 class="h">Diferența stă în detalii</h2>
+    <div class="eb"{{ t('>Calitate și detalii<','>Качество и детали<') }}/div>
+    <h2 class="h"{{ t('>Diferența stă în detalii<','>Разница — в деталях<') }}/h2>
     <div class="qual">
-      <div><span class="px"></span><b>Producție digitală proprie</b><p>Design CAD, frezare și sinterizare în propriul centru de producție. Fiecare etapă rămâne sub controlul laboratorului.</p></div>
-      <div><span class="px"></span><b>Control la fiecare etapă</b><p>Verificăm modelul, designul, ajustajul și ocluzia înainte ca lucrarea să plece din laborator.</p></div>
-      <div><span class="px"></span><b>Estetică lucrată manual</b><p>Stratificare ceramică, caracterizare și glazură, pentru un rezultat natural în zona frontală.</p></div>
+      <div><span class="px"></span>{{ t('<b>Producție digitală proprie</b>','<b>Собственное цифровое производство</b>') }}<p>{{ t('Design CAD, frezare și sinterizare în propriul centru de producție. Fiecare etapă rămâne sub controlul laboratorului.','CAD-дизайн, фрезерование и спекание в собственном производственном центре. Каждый этап остаётся под контролем лаборатории.') }}</p></div>
+      <div><span class="px"></span>{{ t('<b>Control la fiecare etapă</b>','<b>Контроль на каждом этапе</b>') }}<p>{{ t('Verificăm modelul, designul, ajustajul și ocluzia înainte ca lucrarea să plece din laborator.','Проверяем модель, дизайн, прилегание и окклюзию до того, как работа покинет лабораторию.') }}</p></div>
+      <div><span class="px"></span>{{ t('<b>Estetică lucrată manual</b>','<b>Эстетика ручной работы</b>') }}<p>{{ t('Stratificare ceramică, caracterizare și glazură, pentru un rezultat natural în zona frontală.','Керамическая облицовка, характеризация и глазурование для естественного результата во фронтальной зоне.') }}</p></div>
     </div>
   </div>
 </section>
@@ -235,8 +235,8 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
 <!-- LUCRĂRI -->
 <section class="sec" id="lucrari">
   <div class="wrap">
-    <div class="eb">Lucrări</div>
-    <h2 class="h">Din laboratorul nostru</h2>
+    {{ t('<div class="eb">Lucrări<','<div class="eb">Работы<') }}/div>
+    <h2 class="h"{{ t('>Din laboratorul nostru<','>Из нашей лаборатории<') }}/h2>
     <div class="gal">
       {% for w in WORKS[:5] %}<figure><img src="{{ url_for('static', filename='work/' + w.file) }}" alt="{{ w.caption }}" loading="lazy">{% if w.caption %}<figcaption>{{ w.caption }}</figcaption>{% endif %}</figure>{% endfor %}
     </div>
@@ -247,13 +247,13 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
 <!-- CUM LUCRĂM -->
 <section class="sec" id="cum-lucram">
   <div class="wrap">
-    <div class="eb">Cum lucrăm</div>
-    <h2 class="h">Patru pași</h2>
+    {{ t('<div class="eb">Cum lucrăm<','<div class="eb">Как мы работаем<') }}/div>
+    <h2 class="h"{{ t('>Patru pași<','>Четыре шага<') }}/h2>
     <div class="steps">
-      <div><div class="n">01</div><b>Trimiteți cazul</b><p>Scanare intraorală sau amprentă.</p></div>
-      <div><div class="n">02</div><b>Design</b><p>Proiectare CAD, cu acordul medicului.</p></div>
-      <div><div class="n">03</div><b>Producție</b><p>Frezare, ceramică și control.</p></div>
-      <div><div class="n">04</div><b>Livrare</b><p>Lucrarea ajunge la clinică.</p></div>
+      <div><div class="n">01</div>{{ t('<b>Trimiteți cazul</b>','<b>Отправьте случай</b>') }}<p>{{ t('Scanare intraorală sau amprentă.','Интраоральный скан или оттиск.') }}</p></div>
+      <div><div class="n">02</div>{{ t('<b>Design</b>','<b>Дизайн</b>') }}<p>{{ t('Proiectare CAD, cu acordul medicului.','CAD-моделирование, согласованное с врачом.') }}</p></div>
+      <div><div class="n">03</div>{{ t('<b>Producție</b>','<b>Производство</b>') }}<p>{{ t('Frezare, ceramică și control.','Фрезерование, керамика и контроль.') }}</p></div>
+      <div><div class="n">04</div>{{ t('<b>Livrare</b>','<b>Доставка</b>') }}<p>{{ t('Lucrarea ajunge la clinică.','Работа доставляется в клинику.') }}</p></div>
     </div>
   </div>
 </section>
@@ -261,8 +261,8 @@ h2.h{font-size:46px;letter-spacing:-.04em;line-height:1.04;margin:12px 0 18px;fo
 <!-- COLABORARE -->
 <section class="cta" id="contact">
   <div class="wrap">
-    <h2>Lucrați deja cu un laborator?<br>Încercați un caz cu 1LAB.</h2>
-    <a class="btn" style="background:#fff;color:#800020" href="{{ url_for('partner_apply') }}">Devino clinică parteneră</a>
+    <h2>{{ t('Lucrați deja cu un laborator?<br>Încercați un caz cu 1LAB.','Уже работаете с лабораторией?<br>Попробуйте один случай с 1LAB.') }}</h2>
+    <a class="btn" style="background:#fff;color:#800020" href="{{ partner_url }}"{{ t('>Devino clinică parteneră<','>Стать клиникой-партнёром<') }}/a>
   </div>
 </section>
 {% endblock %}
