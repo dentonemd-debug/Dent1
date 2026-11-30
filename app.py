@@ -1627,13 +1627,17 @@ def case_teeth_count(c):
     return len(teeth_set(normalize_teeth(c["teeth"]))) or c["quantity"] or 1
 
 
+LOCKED_UNITS = ("dinte", "caz")  # cantitate fixă pentru tehnician (o poate corecta doar cine face salarizarea)
+
+
 def ops_for_case(c, tech_id):
     """Manoperele active, cele ale etapei curente primele, cu tariful tehnicianului și cantitatea propusă."""
     n = case_teeth_count(c)
     ops = []
     for o in q("SELECT * FROM operations WHERE active=1 ORDER BY pos, id"):
         ops.append(dict(o, rate=tech_rate(tech_id, o), qty=n if o["unit"] == "dinte" else 1,
-                        here=o["stage"] == (c["stage"] or "")))
+                        here=o["stage"] == (c["stage"] or ""),
+                        locked=o["unit"] in LOCKED_UNITS and not can("salaries")))
     ops.sort(key=lambda o: not o["here"])
     return ops
 
@@ -1645,11 +1649,15 @@ def record_work(c, tech_id, form):
         o = q("SELECT * FROM operations WHERE id=?", (oid,), one=True)
         if not o:
             continue
-        try:
-            qty = float((form.get(f"qty_{o['id']}") or "1").replace(",", "."))
-        except ValueError:
-            qty = 1
-        qty = max(0.5, min(qty, 64))
+        if o["unit"] in LOCKED_UNITS and not can("salaries"):
+            # Tehnicianul nu poate schimba cantitatea: dinții din lucrare, respectiv 1 caz
+            qty = float(case_teeth_count(c)) if o["unit"] == "dinte" else 1.0
+        else:
+            try:
+                qty = float((form.get(f"qty_{o['id']}") or "1").replace(",", "."))
+            except ValueError:
+                qty = 1
+            qty = max(0.5, min(qty, 64))
         rate = tech_rate(tech_id, o)
         ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by)
               VALUES (?,?,?,?,?,?,?,?,?,?)""",
