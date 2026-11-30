@@ -23,11 +23,11 @@
     {% endif %}
     {% set ep = request.endpoint or '' %}
     <nav class="nav">
-      {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}
-      <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ D.my_cases if g.user.role == 'doctor' else D.cases }}</a>
       {% if g.user.role == 'doctor' or can('case_create') %}
         <a href="{{ url_for('case_new') }}" class="{{ 'on' if ep == 'case_new' }}">{{ D.new }}</a>
       {% endif %}
+      {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}
+      <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ D.my_cases if g.user.role == 'doctor' else D.cases }}</a>
       {% if g.user.role == 'doctor' %}
         <a href="{{ url_for('my_statement') }}" class="{{ 'on' if ep == 'my_statement' }}">Situația mea</a>
         <a href="{{ url_for('my_prices') }}" class="{{ 'on' if ep == 'my_prices' }}">Prețurile mele</a>
