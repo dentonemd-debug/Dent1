@@ -1111,7 +1111,10 @@ def account():
 def index():
     if g.user is None:
         import reports
-        return render_template("site.html", LAB=reports.LAB, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, WORKS=site_works())
+        works = site_works()
+        allx = next((w for w in works if re.search(r"all.?on", w["file"], re.I)), None)  # poza pentru secțiunea All-on-X
+        return render_template("site.html", LAB=reports.LAB, IMPLANT_SYSTEMS=IMPLANT_SYSTEMS, ALLX_PHOTO=allx,
+                               WORKS=[w for w in works if w is not allx])
     if can("dashboard"):
         return redirect(url_for("admin_dashboard"))
     if can("production") and g.user["role"] == "tech":
@@ -2524,6 +2527,8 @@ def admin_step_rates(tech_id):
         except ValueError:
             coef = 1.0
         coef = max(0.0, min(coef, 10.0))
+        if tech["role"] == "admin" and not is_owner() and tech_id != g.user["id"]:
+            abort(403)  # tarifele altor administratori le schimbă doar administratorul principal
         ex("UPDATE users SET step_coef=?, salaried=? WHERE id=?", (coef, 1 if f.get("salaried") else 0, tech_id))
         n = 0
         for st in steps:
@@ -2761,7 +2766,9 @@ def admin_users():
     team = q("""SELECT u.*,
                        (SELECT COUNT(*) FROM cases c WHERE c.tech_id=u.id AND c.status NOT IN ('gata','livrat','anulat')) AS n_work,
                        (SELECT MAX(e.created_at) FROM events e WHERE e.user_id=u.id) AS last_seen
-                FROM users u WHERE u.role<>'doctor' ORDER BY u.active DESC, u.role, u.name""")
+                FROM users u WHERE u.role<>'doctor'
+                ORDER BY u.is_owner DESC, u.active DESC,
+                         CASE u.role WHEN 'admin' THEN 0 WHEN 'reception' THEN 1 WHEN 'tech' THEN 2 ELSE 3 END, u.name""")
     return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args, requests=requests_,
                            team_roles={k: v for k, v in ROLES.items() if k in STAFF_ROLES and (k != "admin" or is_owner())},
                            PERMISSIONS=PERMISSIONS, user_perms=user_perms, is_owner=is_owner, ROLE_DEFAULT_PERMS=ROLE_DEFAULT_PERMS)
