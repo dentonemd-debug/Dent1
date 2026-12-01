@@ -306,6 +306,10 @@ summary{list-style:none}summary::-webkit-details-marker{display:none}
 /* Urgență: bordo (culoarea brandului) cu fulger */
 .seg-radio.prio .urg input:checked+span{background:#800020;border-color:#800020;color:#fff}
 .seg-radio.prio .urg span{color:#800020;font-weight:650}
+.badge.redo-b{background:#fdf3e1;color:#9a5b00;font-weight:800;margin-left:6px}
+.callout.redo-call{border-color:#f0d3a0;background:#fffaf1}.callout.redo-call h2{color:#9a5b00}
+.redo-h{padding:8px 0;border-top:1px solid var(--line,#eceef1)}.redo-h:first-of-type{border-top:0}
+.redo-open{margin-top:10px}.redo-open>summary{list-style:none;display:inline-flex}.redo-open>summary::-webkit-details-marker{display:none}
 .badge.urgent-b{background:#800020;color:#fff;font-weight:800;letter-spacing:.03em;margin-left:6px}
 .job.prio{border-left:4px solid #800020;background:#fbf3f4}
 tr.prio td:first-child{box-shadow:inset 4px 0 0 #800020}

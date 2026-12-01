@@ -17,7 +17,8 @@
     <p class="muted small" style="margin:0"><a href="{{ url_for('cases') }}">← Cazuri</a></p>
     <h1>{{ c.code }} <span class="badge st-{{ c.status }}" style="vertical-align:middle">{{ STATUS_LABEL[c.status] }}</span>
       {% if is_lab() and c.status == 'productie' and c.stage %}<span class="badge" style="vertical-align:middle">{{ STAGE_LABEL[c.stage] }}</span>{% endif %}
-      {% if c.urgent %}<span class="badge urgent-b" style="vertical-align:middle">⚡ URGENT</span>{% endif %}</h1>
+      {% if c.urgent %}<span class="badge urgent-b" style="vertical-align:middle">⚡ URGENT</span>{% endif %}
+      {% if c.redo_open %}<span class="badge redo-b" style="vertical-align:middle">↻ Refacere #{{ c.redo_count }}</span>{% endif %}</h1>
     <p class="muted" style="margin:0">Pacient {{ c.patient_code }} · {{ c.work_name or 'Lucrare nespecificată' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}
       {% if c.due_date %} · termen <span class="{{ 'overdue' if late }}">{{ c.due_date|d }}{% if c.due_time %} {{ c.due_time }}{% endif %}</span>{% endif %}</p>
   </div>
@@ -173,6 +174,41 @@
   </div>
 
   <div class="stack">
+    {% if c.redo_open and reopens %}{% set r = reopens[-1] %}
+    <div class="callout redo-call">
+      <h2>↻ Refacere #{{ r.round }} în lucru</h2>
+      <p style="margin:0 0 4px">„{{ r.reason }}”</p>
+      <p class="muted small" style="margin:0">Cerută de {{ r.who if (is_lab() or r.who_role == 'doctor') else '1LAB' }} · {{ r.created_at|dt }}. Când lucrarea e livrată din nou, cazul revine în arhivă.</p>
+    </div>
+    {% endif %}
+    {% set can_reopen = c.status in ('gata','livrat') and not c.redo_open and ((g.user.role == 'doctor' and c.doctor_id == g.user.id) or (is_lab() and can('production','case_create'))) %}
+    {% if can_reopen or reopens %}
+    <div class="card" id="refacere">
+      <h2>Refaceri{% if reopens %} <span class="muted small" style="font-weight:400">· {{ reopens|length }}</span>{% endif %}</h2>
+      {% for r in reopens %}
+        <div class="redo-h"><b>#{{ r.round }}</b> · {{ r.created_at|d }} — „{{ r.reason }}”
+          <div class="muted small">{{ r.who if (is_lab() or r.who_role == 'doctor') else '1LAB' }} · {{ 'livrată din nou ' ~ (r.closed_at|d) if r.closed_at else 'în lucru' }}</div></div>
+      {% endfor %}
+      {% if can_reopen %}
+      <details class="redo-open" {{ 'open' if request.args.get('refacere') }}><summary class="btn">↻ Redeschide pentru refacere</summary>
+        <form method="post" action="{{ url_for('case_reopen', case_id=c.id) }}" style="margin-top:12px">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="field"><label>Ce problemă este?</label><textarea name="reason" required placeholder="ex. s-a fisurat ceramica pe 21, nu se mai fixează bine…" style="min-height:70px"></textarea></div>
+          {% if is_lab() %}
+          <div class="field"><label>Trimite direct la etapa <span class="muted small" style="font-weight:400">(opțional)</span></label>
+            <select name="step"><option value="">— decid mai târziu —</option>
+              {% for t in tracks if t.n %}<optgroup label="{{ t.name }}{{ ' · ' ~ t.teeth if t.teeth }}">{% for st in t.steps %}<option value="{{ t.item_id }}:{{ st.id }}">{{ st.name }}</option>{% endfor %}</optgroup>{% endfor %}
+            </select></div>
+          <label class="small" style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="paid" value="1" style="width:16px;height:16px;margin:0"> Refacerea se plătește tehnicianului</label>
+          {% else %}
+          <p class="muted small" style="margin-top:0">Puteți adăuga poze în secțiunea Fișiere. Refacerea se face pe același caz, fără o comandă nouă.</p>
+          {% endif %}
+          <button class="btn primary" style="margin-top:10px" onclick="return confirm('Redeschizi cazul pentru refacere?')">Redeschide cazul</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    {% endif %}
     {% if tracks|selectattr('n')|list %}
     <div class="card" id="etape">
       <h2>Etape de lucru</h2>
@@ -226,7 +262,7 @@
       </dl>
       {% endif %}
       {% if c.notes %}<p style="white-space:pre-wrap;margin-bottom:0;padding-top:12px;border-top:1px solid var(--line)"><span class="muted small">Observații</span><br>{{ c.notes }}</p>{% endif %}
-      {% if g.user.role == 'doctor' and c.status == 'nou' %}
+      {% if g.user.role == 'doctor' and c.status == 'nou' and not c.redo_open %}
       <form method="post" action="{{ url_for('case_status', case_id=c.id) }}" data-confirm="Anulezi cazul?" style="margin-top:12px">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm danger" name="status" value="anulat">Anulează cazul</button></form>
       {% endif %}

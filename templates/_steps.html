@@ -18,7 +18,7 @@
         {% elif s.taken %}<span class="small wsteps-now wt-who">{{ 'în lucru' }}{% if s.taker %} · {{ s.taker }}{% endif %}, din {{ s.taken_at|dt }}</span>
         {% elif is_cur %}<span class="small muted wt-who">{{ 'așteaptă preluarea' if interactive or is_lab() else 'urmează' }}</span>{% endif %}
         {% if s.redos %}<span class="wt-redo">↻ refăcută {{ s.redos|length }}×{% if not s.redos[-1].closed %} · în refacere{% endif %}</span>
-          {% for r in s.redos %}<span class="muted small wt-who">{{ loop.index }}. {{ r.prev_name or '—' }}, {{ r.prev_at|dt }}{% if r.reason %} — „{{ r.reason }}”{% endif %} · trimisă înapoi de {{ r.req_name or '—' }}{{ '' if r.paid else ' · refacerea nu se plătește' }}</span>{% endfor %}
+          {% for r in s.redos %}<span class="muted small wt-who">{{ loop.index }}. {% if r.prev_at %}{{ r.prev_name or '—' }}, {{ r.prev_at|dt }}{% else %}{{ r.created_at|dt }}{% endif %}{% if r.reason %} — „{{ r.reason }}”{% endif %} · trimisă înapoi de {{ r.req_name or '—' }}{{ '' if r.paid else ' · refacerea nu se plătește' }}</span>{% endfor %}
         {% endif %}
         {% if interactive and s.done %}
           <details class="wt-redo-f"><summary>↻ Refacere</summary>

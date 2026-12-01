@@ -341,6 +341,19 @@ CREATE TABLE IF NOT EXISTS step_redo (
 );
 CREATE INDEX IF NOT EXISTS idx_stepredo_case ON step_redo(case_id);
 
+-- Redeschideri ale unui caz livrat, pentru refacere (același caz, istoric păstrat)
+CREATE TABLE IF NOT EXISTS case_reopens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  round INTEGER NOT NULL DEFAULT 1,
+  reason TEXT NOT NULL DEFAULT '',
+  prev_status TEXT,
+  requested_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_reopens_case ON case_reopens(case_id);
+
 -- Tariful unei etape pentru un anumit tehnician (are prioritate față de tariful de bază × coeficient)
 CREATE TABLE IF NOT EXISTS step_rates (
   tech_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

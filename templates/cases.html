@@ -30,13 +30,14 @@
 {% endif %}
 {% set total = counts.values()|sum %}
 <div class="tabs">
-  <a href="{{ url_for('cases', q=search, mine=mine) }}" class="{{ 'on' if not status }}">Toate<span class="n">{{ total }}</span></a>
-  <a href="{{ url_for('cases', status='active', q=search, mine=mine) }}" class="{{ 'on' if status == 'active' }}">Active</a>
-  {% for key, label in STATUSES %}
+  <a href="{{ url_for('cases', status='active', q=search, mine=mine) }}" class="{{ 'on' if status == 'active' }}">Active<span class="n">{{ total - counts.get('livrat',0) - counts.get('anulat',0) }}</span></a>
+  {% for key, label in STATUSES if key not in ('livrat','anulat') %}
     {% if counts.get(key) %}
     <a href="{{ url_for('cases', status=key, q=search, mine=mine) }}" class="{{ 'on' if status == key }}">{{ label }}<span class="n">{{ counts[key] }}</span></a>
     {% endif %}
   {% endfor %}
+  <a href="{{ url_for('cases', status='arhiva', q=search, mine=mine) }}" class="{{ 'on' if status == 'arhiva' }}">Arhivă<span class="n">{{ counts.get('livrat',0) + counts.get('anulat',0) }}</span></a>
+  <a href="{{ url_for('cases', status='toate', q=search, mine=mine) }}" class="{{ 'on' if status in ('toate','') }}">Toate<span class="n">{{ total }}</span></a>
   {% if g.user.role == 'tech' %}
     <a href="{{ url_for('cases', status=status, q=search, mine='' if mine else '1') }}" class="{{ 'on' if mine }}" style="margin-left:auto">Doar ale mele</a>
   {% endif %}
@@ -52,7 +53,7 @@
     {% for c in rows %}
       {% set late = c.due_date and c.due_date < today and c.status not in ('gata','livrat','anulat') %}
       <tr class="click{{ ' prio' if c.urgent and c.status not in ('gata','livrat','anulat') }}" data-href="{{ url_for('case_detail', case_id=c.id) }}">
-        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a>{% if c.urgent and c.status not in ('gata','livrat','anulat') %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}</td>
+        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a>{% if c.urgent and c.status not in ('gata','livrat','anulat') %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}{% if c.redo_open %} <span class="badge redo-b">↻ Refacere{% if c.redo_count > 1 %} #{{ c.redo_count }}{% endif %}</span>{% endif %}</td>
         <td>{{ c.patient_code }}</td>
         {% if g.user.role != 'doctor' %}<td>{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>{% endif %}
         <td>{{ c.work_name or '—' }}{% if c.quantity > 1 and not c.work_summary %} <span class="muted">×{{ c.quantity }}</span>{% endif %}</td>

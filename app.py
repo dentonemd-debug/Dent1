@@ -226,7 +226,9 @@ MIGRATIONS = {
               ("work_summary", "TEXT NOT NULL DEFAULT ''"),
               ("connectors", "TEXT NOT NULL DEFAULT ''"),
               ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''"),
-              ("due_time", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+              ("due_time", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
+              ("redo_open", "INTEGER NOT NULL DEFAULT 0"),   # 1 = redeschis de client pentru refacere, încă nelivrat
+              ("redo_count", "INTEGER NOT NULL DEFAULT 0")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'")],
     "comments": [("audio_file_id", "INTEGER")],
     "clinics": [("division", "TEXT NOT NULL DEFAULT 'lab'")],  # CRM: clinici (1LAB) sau laboratoare (1LAB CAM)  # mesaj vocal (fișier de tip „voce”)
@@ -970,10 +972,16 @@ def move_case(c, new_status, new_stage, note=""):
     """Schimbă statusul (vizibil doctorului) și etapa internă, cu istoric și notificări."""
     old_status, old_stage = c["status"], c["stage"]
     ex("UPDATE cases SET status=?, stage=?, updated_at=datetime('now') WHERE id=?", (new_status, new_stage, c["id"]))
+    redo_open = "redo_open" in c.keys() and c["redo_open"]
     if new_status in BILLABLE:
         ex("UPDATE cases SET done_at=datetime('now') WHERE id=? AND done_at IS NULL", (c["id"],))
-    else:
+        if redo_open:  # refacerea s-a terminat: cazul se arhivează din nou
+            ex("UPDATE cases SET redo_open=0 WHERE id=?", (c["id"],))
+            ex("UPDATE case_reopens SET closed_at=datetime('now') WHERE case_id=? AND closed_at IS NULL", (c["id"],))
+            log_event(c["id"], f"Refacerea #{c['redo_count']} s-a încheiat: {STATUS_LABEL[new_status]}")
+    elif not redo_open:
         ex("UPDATE cases SET done_at=NULL WHERE id=?", (c["id"],))  # cazul s-a întors în lucru
+        # (la refacere rămâne data inițială: lucrarea a fost deja facturată o dată, în luna ei)
     if new_stage != old_stage and is_lab():
         log_event(c["id"], f"Etapă: {STAGE_LABEL.get(old_stage, '—')} → {STAGE_LABEL.get(new_stage, '—')}")
     elif new_status != old_status:
@@ -1314,6 +1322,8 @@ def cases():
     status = request.args.get("status", "")
     search = request.args.get("q", "").strip()
     mine = request.args.get("mine", "")
+    if not status and not search:
+        status = "active"  # lucrările livrate / anulate stau în „Arhivă” (căutarea găsește oricum tot)
     sql = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
                     COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name,
                     (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id) AS n_files,
@@ -1339,6 +1349,10 @@ def cases():
             args.append(g.user["id"])
     if status == "active":
         sql += " AND c.status NOT IN ('livrat','anulat')"
+    elif status == "arhiva":
+        sql += " AND c.status IN ('livrat','anulat')"
+    elif status == "toate":
+        pass
     elif status:
         sql += " AND c.status=?"
         args.append(status)
@@ -1362,7 +1376,7 @@ def cases():
         count_args.append(cur_div())
     counts = {r["status"]: r["n"] for r in q(count_sql + " GROUP BY status", count_args)}
     todo = []
-    if g.user["role"] == "doctor" and not status and not search:
+    if g.user["role"] == "doctor" and status == "active" and not search:
         todo = q("""SELECT c.*, COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name FROM cases c
                     LEFT JOIN work_types w ON w.id=c.work_type_id
                     WHERE c.doctor_id=? AND c.status IN ('aprobare','gata') ORDER BY c.status, c.due_date""", (g.user["id"],))
@@ -1636,7 +1650,9 @@ def case_detail(case_id):
             tooth_color[t] = ITEM_COLORS[n % len(ITEM_COLORS)]
     if not items:
         tooth_color = {t: ITEM_COLORS[0] for t in teeth_set(c["teeth"])}
-    return render_template("case_detail.html", c=c, files=files, comments=comments, events=events,
+    reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
+                   WHERE r.case_id=? ORDER BY r.id""", (case_id,))
+    return render_template("case_detail.html", c=c, files=files, comments=comments, events=events, reopens=reopens,
                            techs=techs, stock=stock, models=models, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
@@ -1933,6 +1949,8 @@ def case_status(case_id):
         abort(400)
     if not is_lab() and new not in DOCTOR_TRANSITIONS.get(c["status"], set()):
         abort(403)
+    if not is_lab() and new == "anulat" and c["redo_open"]:
+        abort(403)  # o refacere nu se anulează din partea clientului
     move_case(c, new, stage_for_status(c, new), request.form.get("note", "").strip())
     flash(f"Status schimbat: {STATUS_LABEL[new]}", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
@@ -2354,6 +2372,61 @@ def can_undo_step(d):
     return d["done_by"] == g.user["id"] or can("salaries") or g.user["role"] == "admin"
 
 
+def redo_step(case_id, track, st, existing, reason, paid):
+    """Trimite etapa înapoi: ea și cele de după ea se refac. Ce se bifase intră în istoric; plata deja înregistrată rămâne."""
+    item_id, step_id = track["item_id"], st["id"]
+    steps_ids = [x["id"] for x in track["steps"]]
+    later = steps_ids[steps_ids.index(step_id):]
+    ex("""INSERT INTO step_redo (case_id, item_id, step_id, step_name, reason, paid, prev_by, prev_at, requested_by)
+          VALUES (?,?,?,?,?,?,?,?,?)""", (case_id, item_id, step_id, st["name"], reason, paid,
+                                          existing["done_by"] if existing else None, existing["done_at"] if existing else None, g.user["id"]))
+    marks = ",".join("?" * len(later))
+    ex(f"DELETE FROM step_done WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
+    ex(f"DELETE FROM step_taken WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
+    label = track["name"] + (f" {track['teeth']}" if track["teeth"] else "")
+    log_event(case_id, f"Refacere: {st['name']} ({label})" + (f" — {reason}" if reason else ""))
+
+
+@app.route("/cazuri/<int:case_id>/redeschide", methods=["POST"])
+@login_required
+def case_reopen(case_id):
+    """Clientul (sau laboratorul în numele lui) redeschide o lucrare livrată, pentru refacere. Rămâne același caz,
+    cu tot istoricul; nu se facturează din nou."""
+    c = get_case_or_404(case_id)
+    if not (is_lab() and can("production", "case_create")) and not (g.user["role"] == "doctor" and c["doctor_id"] == g.user["id"]):
+        abort(403)
+    if c["status"] not in ("gata", "livrat") or c["redo_open"]:
+        flash("Se poate redeschide doar o lucrare finalizată sau livrată.", "error")
+        return redirect(url_for("case_detail", case_id=case_id))
+    reason = request.form.get("reason", "").strip()[:1000]
+    if not reason:
+        flash("Scrieți motivul refacerii.", "error")
+        return redirect(url_for("case_detail", case_id=case_id) + "#refacere")
+    n = (c["redo_count"] or 0) + 1
+    ex("INSERT INTO case_reopens (case_id, round, reason, prev_status, requested_by) VALUES (?,?,?,?,?)",
+       (case_id, n, reason, c["status"], g.user["id"]))
+    ex("UPDATE cases SET redo_open=1, redo_count=?, status='nou', stage='nou', updated_at=datetime('now') WHERE id=?", (n, case_id))
+    ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)", (case_id, g.user["id"], f"↻ Refacere #{n}: {reason}"))
+    log_event(case_id, f"Redeschis pentru refacere #{n}: {reason}")
+    # laboratorul poate trimite direct înapoi la etapa care se reface
+    pick = request.form.get("step", "")
+    if is_lab() and ":" in pick:
+        try:
+            item_id, step_id = (int(x) for x in pick.split(":", 1))
+        except ValueError:
+            item_id = step_id = 0
+        c2 = get_case_or_404(case_id)
+        track = next((t for t in case_tracks(c2) if t["item_id"] == item_id), None)
+        st = q("SELECT * FROM work_steps WHERE id=?", (step_id,), one=True)
+        if track and st and step_id in [x["id"] for x in track["steps"]]:
+            existing = q("SELECT * FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
+            redo_step(case_id, track, st, existing, f"Refacere #{n}: {reason}", 1 if request.form.get("paid") else 0)
+    if g.user["role"] == "doctor":
+        notify_lab(c, f"Refacere cerută: {c['code']}", [case_line(c), f"Doctor: {c['doctor_name']}", f"„{reason}”"])
+    flash(f"Cazul a fost redeschis pentru refacere (#{n}).", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
+
+
 @app.route("/cazuri/<int:case_id>/etape", methods=["POST"])
 @roles_required(*STAFF_ROLES)
 def case_step(case_id):
@@ -2378,20 +2451,10 @@ def case_step(case_id):
         flash(f"Lucrarea e acum la etapa „{track['current']}”. Etapele se preiau și se predau în ordine.", "error")
         return redirect(dest)
     if action == "redo":
-        # Trimite etapa înapoi: ea și cele de după ea se refac. Ce se bifase intră în istoric; plata deja înregistrată rămâne.
         if not existing:
             return redirect(dest)
         reason = request.form.get("reason", "").strip()[:300]
-        paid = 1 if request.form.get("paid") else 0
-        steps_ids = [x["id"] for x in track["steps"]]
-        later = steps_ids[steps_ids.index(step_id):]
-        ex("""INSERT INTO step_redo (case_id, item_id, step_id, step_name, reason, paid, prev_by, prev_at, requested_by)
-              VALUES (?,?,?,?,?,?,?,?,?)""", (case_id, item_id, step_id, st["name"], reason, paid,
-                                              existing["done_by"], existing["done_at"], g.user["id"]))
-        marks = ",".join("?" * len(later))
-        ex(f"DELETE FROM step_done WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
-        ex(f"DELETE FROM step_taken WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
-        log_event(case_id, f"Refacere: {st['name']} ({label})" + (f" — {reason}" if reason else ""))
+        redo_step(case_id, track, st, existing, reason, 1 if request.form.get("paid") else 0)
         flash(f"Etapa „{st['name']}” se reface. Lucrarea e din nou la {st['name']}.", "ok")
         return redirect(dest)
     if action == "take":
@@ -2949,7 +3012,7 @@ def doctor_balances():
     """Sold pe doctor/clinică și monedă: facturat (cazuri gata/livrate) minus achitat."""
     return q(f"""SELECT u.id, u.name, u.clinic, x.currency, SUM(x.billed) AS billed, SUM(x.paid) AS paid
                  FROM users u JOIN (
-                     SELECT doctor_id, currency, price_total AS billed, 0 AS paid FROM cases WHERE status IN {BILLABLE}
+                     SELECT doctor_id, currency, price_total AS billed, 0 AS paid FROM cases WHERE (status IN {BILLABLE} OR redo_open=1)
                      UNION ALL SELECT doctor_id, currency, 0, amount FROM payments) x ON x.doctor_id = u.id
                  WHERE u.role='doctor' GROUP BY u.id, x.currency ORDER BY u.name, x.currency""")
 
@@ -2973,7 +3036,7 @@ def admin_dashboard():
                                             WHERE strftime('%Y-%m', paid_on)=? GROUP BY currency""", (month,)),
         "expenses_month": sums_by_currency("""SELECT currency, SUM(amount) FROM expenses
                                               WHERE strftime('%Y-%m', spent_on)=? GROUP BY currency""", (month,)),
-        "billed_month": sums_by_currency(f"""SELECT currency, SUM(price_total) FROM cases WHERE status IN {BILLABLE}
+        "billed_month": sums_by_currency(f"""SELECT currency, SUM(price_total) FROM cases WHERE (status IN {BILLABLE} OR redo_open=1)
                                              AND strftime('%Y-%m', updated_at)=? AND division=? GROUP BY currency""", (month, dv)),
     }
     debt = {}
@@ -3365,7 +3428,7 @@ def report_base_rows(doctor_id, period):
     """Rândurile raportului calculate din cazuri (fără modificări manuale)."""
     cases_ = q(f"""SELECT c.*, w.name AS work_name, w.price_cad AS wt_cad, {DONE_DATE} AS done
                    FROM cases c LEFT JOIN work_types w ON w.id=c.work_type_id
-                   WHERE c.doctor_id=? AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                   WHERE c.doctor_id=? AND (c.status IN {BILLABLE} OR c.redo_open=1) AND {IN_PERIOD}
                    ORDER BY {DONE_DATE}, c.id""", (doctor_id, period["start"], period["end"]))
     rows = []
     for c in cases_:
@@ -3524,7 +3587,7 @@ def admin_reports():
     rng = (p["start"], p["end"])
     clients = q(f"""SELECT u.id, u.name, u.clinic, COUNT(c.id) AS n, SUM(c.quantity) AS units
                     FROM users u JOIN cases c ON c.doctor_id=u.id
-                    WHERE u.role='doctor' AND u.division=? AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                    WHERE u.role='doctor' AND u.division=? AND (c.status IN {BILLABLE} OR c.redo_open=1) AND {IN_PERIOD}
                     GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", (cur_div(),) + rng)
     totals, edited = {}, set()
     settled = {}
@@ -3541,7 +3604,7 @@ def admin_reports():
         for cur, v in t.items():
             grand[cur] = grand.get(cur, 0) + v
     others = q(f"""SELECT id, name, clinic FROM users WHERE role='doctor' AND division=? AND id NOT IN
-                   (SELECT doctor_id FROM cases c WHERE c.status IN {BILLABLE} AND {IN_PERIOD})
+                   (SELECT doctor_id FROM cases c WHERE (c.status IN {BILLABLE} OR c.redo_open=1) AND {IN_PERIOD})
                    ORDER BY COALESCE(NULLIF(clinic,''), name)""", (cur_div(),) + rng)
     return render_template("admin/reports.html", p=p, clients=clients, totals=totals, grand=grand, others=others, edited=edited,
                            settled=settled, PAY_LABEL=PAY_LABEL, SETTLE_STATUS=SETTLE_STATUS,
@@ -3579,7 +3642,7 @@ def admin_report_file(doctor_id, fmt):
 def admin_reports_zip():
     import reports
     p, rate, bal = report_period(), _report_rate(), not request.args.get("fara_sold")
-    ids = [r["doctor_id"] for r in q(f"""SELECT DISTINCT c.doctor_id FROM cases c WHERE c.status IN {BILLABLE}
+    ids = [r["doctor_id"] for r in q(f"""SELECT DISTINCT c.doctor_id FROM cases c WHERE (c.status IN {BILLABLE} OR c.redo_open=1)
                                          AND {IN_PERIOD}""", (p["start"], p["end"]))]
     if not ids:
         flash("Nu există lucrări finalizate în această perioadă.", "error")
@@ -3730,7 +3793,7 @@ def admin_accounting():
         return redirect(url_for("admin_accounting", **_report_args(p)))
     data = accounting_data(p)
     pending = q(f"""SELECT u.id, u.name, u.clinic FROM users u JOIN cases c ON c.doctor_id=u.id
-                    WHERE u.role='doctor' AND c.status IN {BILLABLE} AND {IN_PERIOD}
+                    WHERE u.role='doctor' AND (c.status IN {BILLABLE} OR c.redo_open=1) AND {IN_PERIOD}
                     AND NOT EXISTS (SELECT 1 FROM settlements s WHERE s.doctor_id=u.id AND s.period_start>=? AND s.period_end<=?)
                     GROUP BY u.id ORDER BY COALESCE(NULLIF(u.clinic,''), u.name)""", (p["start"], p["end"], p["start"], p["end"]))
     return render_template("admin/accounting.html", a=data, p=p, pending=pending, args=_report_args(p),
