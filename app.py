@@ -273,6 +273,7 @@ def parse_price(raw):
 # --------------------------------------------------------------------------
 _M = ("Creare model", "Model / soclare")
 _CAD = ("Design CAD", "Modelare CAD coroană / element")
+_MI = ("Creare model (analog + gingie)", "Model / soclare")
 STEP_FLOWS = {
     "metaloceramica": [_M, _CAD, ("Producție CAM", None), ("Stratificare ceramică", "Stratificare ceramică pe carcasă metalică")],
     "zirconiu": [_M, _CAD, ("Producție CAM", "Frezare + sinterizare zirconiu"), ("Pictare și glazură", "Pictare + glazurare zirconiu monolit")],
@@ -296,6 +297,23 @@ STEP_FLOWS = {
     "model": [("Pregătire fișier", None), ("Producție CAM (printare)", None)],
     "pmma": [("Design CAD", None), ("Producție CAM", None), ("Finisare și lustruire", None)],
     "general": [_M, ("Design CAD", None), ("Producție CAM", None), ("Finisare", None)],
+    # lucrări pe implant și All-on-X (lista de bază 1LAB)
+    "impl_zr": [_MI, _CAD, ("Producție CAM", "Frezare + sinterizare zirconiu"), ("Pictare și glazură", "Pictare + glazurare zirconiu monolit"),
+                ("Lipire pe Ti-base", None)],
+    "impl_zr_strat": [_MI, _CAD, ("Producție CAM", "Frezare + sinterizare zirconiu"),
+                      ("Stratificare ceramică", "Stratificare ceramică pe carcasă din zirconiu"), ("Lipire pe Ti-base", None)],
+    "impl_pmma": [_MI, _CAD, ("Producție CAM", None), ("Finisare și lustruire", None), ("Lipire pe Ti-base", None)],
+    "impl_mc": [_MI, _CAD, ("Producție CAM", None), ("Stratificare ceramică", "Stratificare ceramică pe carcasă metalică")],
+    "impl_emax": [_MI, _CAD, ("Producție CAM", "Presare e.max"), ("Pictare și glazură", None), ("Lipire pe Ti-base", None)],
+    "bont_zr": [_MI, ("Design CAD bont", None), ("Producție CAM", "Frezare + sinterizare zirconiu"), ("Lipire pe Ti-base", None)],
+    "bont_ti": [_MI, ("Design CAD bont", None), ("Producție CAM", None), ("Finisare", None)],
+    "fateta": [_M, _CAD, ("Producție CAM", "Presare e.max"), ("Stratificare ceramică", "Fațetă stratificată")],
+    "inlay": [_M, _CAD, ("Producție CAM", "Presare e.max"), ("Pictare și glazură", None)],
+    "emax_mono": [_M, _CAD, ("Producție CAM", "Presare e.max"), ("Pictare și glazură", None)],
+    "allx_pmma": [_MI, ("Design CAD arcadă", "Modelare CAD All-on-X (arcadă)"), ("Producție CAM", None), ("Finisare și lustruire", None)],
+    "allx_zr": [_MI, ("Design CAD bară și suprastructură", "Modelare CAD All-on-X (arcadă)"), ("Producție CAM bară titan", None),
+                ("Verificare pasivitate", None), ("Producție CAM zirconiu", None), ("Pictare, gingie roz și glazură", None),
+                ("Asamblare și finisare", "Finisare + lustruire All-on-X")],
 }
 
 
@@ -450,6 +468,8 @@ def migrate():
         changed = True
     if cam_single_step(db):
         changed = True
+    if not DEMO_MODE and seed_lab_popular(db):
+        changed = True
     if DEMO_MODE and seed_demo_cam(db):
         changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
@@ -530,6 +550,49 @@ def cam_single_step(db):
         db.execute("UPDATE work_steps SET name=?, pos=0 WHERE id=?", (name, keep["id"]))
         db.execute("UPDATE work_steps SET active=0 WHERE work_type_id=? AND id<>?", (w["id"], keep["id"]))
     db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_single_step', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
+
+
+# Cele mai folosite lucrări la 1LAB (se adaugă o singură dată, doar cele care lipsesc). Prețul pentru clinici se pune din lista de prețuri.
+LAB_POPULAR = [
+    ("Zirconiu", "Coroană zirconiu integral (monolit)", "element", "zirconiu"),
+    ("Zirconiu", "Coroană zirconiu stratificat", "element", "zirconiu_strat"),
+    ("Ceramică presată (e.max)", "Coroană e.max", "element", "emax_mono"),
+    ("Ceramică presată (e.max)", "Coroană e.max stratificată", "element", "emax"),
+    ("Ceramică presată (e.max)", "Fațetă e.max", "element", "fateta"),
+    ("Ceramică presată (e.max)", "Inlay / onlay e.max", "element", "inlay"),
+    ("Metalo-ceramică", "Coroană metalo-ceramică", "element", "metaloceramica"),
+    ("Provizorii", "Coroană PMMA (provizorie)", "element", "pmma"),
+    ("Pe implant", "Coroană zirconiu integral pe implant", "element", "impl_zr"),
+    ("Pe implant", "Coroană zirconiu stratificat pe implant", "element", "impl_zr_strat"),
+    ("Pe implant", "Coroană PMMA pe implant (provizorie)", "element", "impl_pmma"),
+    ("Pe implant", "Coroană e.max pe implant", "element", "impl_emax"),
+    ("Pe implant", "Coroană metalo-ceramică pe implant", "element", "impl_mc"),
+    ("Pe implant", "Bont individual zirconiu (Ti-base)", "element", "bont_zr"),
+    ("Pe implant", "Bont individual titan", "element", "bont_ti"),
+    ("All-on-X", "All-on-X provizoriu PMMA", "arcadă", "allx_pmma"),
+    ("All-on-X", "All-on-X zirconiu pe bară de titan", "arcadă", "allx_zr"),
+    ("Proteze", "Proteză totală acrilică", "arcadă", "proteza"),
+    ("Proteze", "Proteză parțială acrilică", "arcadă", "proteza"),
+    ("Proteze", "Proteză scheletată", "arcadă", "scheletata"),
+    ("Gutiere și ghiduri", "Gutieră bruxism", "arcadă", "gutiera"),
+    ("Gutiere și ghiduri", "Gutieră albire", "arcadă", "gutiera"),
+    ("Gutiere și ghiduri", "Ghid chirurgical", "bucată", "ghid"),
+    ("Planificare", "Wax-up / mock-up", "element", "waxup"),
+]
+
+
+def seed_lab_popular(db):
+    if db.execute("SELECT 1 FROM app_meta WHERE k='lab_popular'").fetchone():
+        return False
+    have = {r["name"].strip().lower() for r in db.execute("SELECT name FROM work_types WHERE division='lab'").fetchall()}
+    for cat, name, unit, flow in LAB_POPULAR:
+        if name.lower() in have:
+            continue
+        wt_id = db.execute("INSERT INTO work_types (name, unit, price, currency, category, division) VALUES (?,?,0,'MDL',?,'lab')",
+                           (name, unit, cat)).lastrowid
+        insert_flow(db, wt_id, flow)
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('lab_popular', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
     return True
 
 def remove_internal_client(db):
