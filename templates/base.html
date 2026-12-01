@@ -26,6 +26,10 @@
       {% if g.user.role == 'doctor' or can('case_create') %}
         <a href="{{ url_for('case_new') }}" class="{{ 'on' if ep == 'case_new' }}">{{ D.new }}</a>
       {% endif %}
+      <form class="navsearch" method="get" action="{{ url_for('cases') }}" role="search">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input type="search" name="q" value="{{ request.args.get('q','') if ep == 'cases' else '' }}" placeholder="Caută: pacient, doctor, nr…" aria-label="Caută o lucrare" autocomplete="off">
+      </form>
       {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}
       <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ D.my_cases if g.user.role == 'doctor' else D.cases }}</a>
       {% if g.user.role == 'doctor' %}

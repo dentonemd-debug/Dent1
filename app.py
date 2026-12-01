@@ -1325,9 +1325,15 @@ def cases():
     if g.user["role"] == "doctor":
         sql += " AND c.doctor_id=?"
         args.append(g.user["id"])
+    elif search:
+        # căutarea găsește lucrarea în ambele părți la care are acces utilizatorul (1LAB și 1LAB CAM)
+        divs = user_divs()
+        sql += f" AND c.division IN ({','.join('?' * len(divs))})"
+        args += divs
     else:
         sql += " AND c.division=?"
         args.append(cur_div())
+    if g.user["role"] != "doctor":
         if mine and g.user["role"] == "tech":
             sql += " AND c.tech_id=?"
             args.append(g.user["id"])
@@ -1337,8 +1343,12 @@ def cases():
         sql += " AND c.status=?"
         args.append(status)
     if search:
-        sql += " AND (c.code LIKE ? OR c.patient_code LIKE ? OR d.name LIKE ? OR d.clinic LIKE ?)"
-        args += [f"%{search}%"] * 4
+        cols = ["c.code", "c.patient_code", "d.name", "d.clinic", "w.name", "c.work_summary"]
+        if g.user["role"] != "doctor":
+            cols.append("t.name")
+        for word in search.split()[:5]:  # fiecare cuvânt trebuie găsit undeva („ion 0123”)
+            sql += " AND (" + " OR ".join(f"COALESCE({c},'') LIKE ?" for c in cols) + ")"
+            args += [f"%{word}%"] * len(cols)
     sql += " ORDER BY CASE WHEN c.status IN ('livrat','anulat') THEN 1 ELSE 0 END, CASE WHEN c.status IN ('gata','livrat','anulat') THEN 0 ELSE c.urgent END DESC, c.due_date IS NULL, c.due_date, c.id DESC"
     rows = q(sql, args)
 

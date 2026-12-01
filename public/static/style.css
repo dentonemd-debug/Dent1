@@ -25,6 +25,10 @@ h2{font-size:15px;margin:0 0 12px;font-weight:650}
 .nav a{display:flex;align-items:center;gap:10px;color:#cfd4dc;padding:8px 10px;border-radius:8px;margin-bottom:2px}
 .nav a:hover{background:#1d2229;text-decoration:none;color:#fff}
 .nav a.on{background:#232a33;color:#fff}
+.navsearch{position:relative;margin:4px 0 8px}
+.navsearch svg{position:absolute;left:10px;top:50%;width:15px;height:15px;transform:translateY(-50%);color:#6b7380;pointer-events:none}
+.navsearch input{width:100%;background:#1d2229;border:1px solid #2a313b;color:#fff;border-radius:8px;padding:8px 10px 8px 32px;font:inherit;font-size:14px;margin:0}
+.navsearch input::placeholder{color:#6b7380}.navsearch input:focus{outline:none;border-color:#4a5360;background:#232a33}
 .nav .sep{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#6b7380;margin:18px 10px 6px}
 .side .me{margin-top:auto;flex:none;border-top:1px solid #232a33;padding:14px 8px 0;font-size:13px}
 .side .me b{color:#fff;display:block}
