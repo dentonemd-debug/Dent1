@@ -448,6 +448,8 @@ def migrate():
         changed = True
     if seed_cam_steps(db):
         changed = True
+    if cam_single_step(db):
+        changed = True
     if DEMO_MODE and seed_demo_cam(db):
         changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
@@ -497,6 +499,37 @@ def seed_cam_steps(db):
             db.execute("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,NULL,?)",
                        (w["id"], name, i, "dinte" if w["unit"] == "element" else "caz"))  # arcadă / bucată → o dată pe lucrare
     db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_steps', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
+
+
+# 1LAB CAM: fiecare serviciu e o singură etapă (frezăm sau sinterizăm, atât). La 1LAB pot fi una sau mai multe.
+CAM_STEP_NAME = {
+    "Capă sinterizată metal (neprelucrată)": "Sinterizare metal", "Capă sinterizată metal (prelucrată)": "Sinterizare și prelucrare metal",
+    "Zirconiu — capă": "Frezare zirconiu", "Zirconiu Multilayer": "Frezare zirconiu multilayer", "PMMA": "Frezare PMMA",
+    "Titan frezat — bară": "Frezare titan", "Titan frezat — Toronto / platformă": "Frezare titan",
+    "Scheletată arcada superioară (neprelucrată)": "Sinterizare schelet", "Scheletată arcada superioară (prelucrată)": "Sinterizare și prelucrare schelet",
+    "Scheletată arcada inferioară (neprelucrată)": "Sinterizare schelet", "Scheletată arcada inferioară (prelucrată)": "Sinterizare și prelucrare schelet",
+    "Litiu disilicat, Amber/Rosetta": "Frezare disilicat de litiu", "Model printat": "Printare model",
+    "Gutieră frezată PMMA transparent (din STL)": "Frezare gutieră PMMA",
+    "Bară Thimble/Toronto, Cr-Co": "Sinterizare și prelucrare bară", "Bară simplă, Cr-Co": "Sinterizare și prelucrare bară",
+    "Bară cu pini, Cr-Co": "Sinterizare și prelucrare bară",
+}
+
+
+def cam_single_step(db):
+    """O singură dată: serviciile CAM din lista de prețuri rămân cu o singură etapă. Păstrăm etapa principală
+    (cu tariful și tarifele personale deja puse), o redenumim, iar celelalte ies din flux (istoricul rămâne)."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='cam_single_step'").fetchone():
+        return False
+    for w in db.execute("SELECT id, name FROM work_types WHERE division='cam'").fetchall():
+        name = CAM_STEP_NAME.get(w["name"])
+        steps = db.execute("SELECT id, name FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (w["id"],)).fetchall()
+        if not name or not steps:
+            continue
+        keep = next((x for x in steps if x["name"] != "Design CAD"), steps[0])
+        db.execute("UPDATE work_steps SET name=?, pos=0 WHERE id=?", (name, keep["id"]))
+        db.execute("UPDATE work_steps SET active=0 WHERE work_type_id=? AND id<>?", (w["id"], keep["id"]))
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_single_step', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
     return True
 
 def remove_internal_client(db):
@@ -2530,7 +2563,7 @@ def admin_steps():
             return redirect(url_for("admin_steps"))
         wt_id = ex("INSERT INTO work_types (name, unit, price, currency, category, division) VALUES (?,?,0,'MDL',?,?)",
                    (name, f.get("unit", "").strip()[:30] or "element", f.get("category", "").strip()[:60], cur_div()))
-        first = f.get("step", "").strip()[:80]
+        first = f.get("step", "").strip()[:80] or (name[:80] if cur_div() == "cam" else "")
         if first:
             ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,0,?,?)",
                (wt_id, first, parse_price(f.get("price")), f.get("sunit") if f.get("sunit") in OP_UNITS else "dinte"))

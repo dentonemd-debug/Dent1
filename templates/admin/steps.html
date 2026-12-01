@@ -23,7 +23,7 @@
       <div class="field" style="margin:0"><label>Unitate (pt. client)</label><input name="unit" placeholder="element"></div>
     </div>
     <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-top:12px">
-      <div class="field" style="margin:0"><label>Prima etapă <span class="muted small" style="font-weight:400">(opțional, restul le adaugi după)</span></label><input name="step" placeholder="{{ 'ex. Frezare' if DIV().key == 'cam' else 'gol = etapele propuse automat' }}"></div>
+      <div class="field" style="margin:0">{% if DIV().key == 'cam' %}<label>Etapa <span class="muted small" style="font-weight:400">(gol = aceeași denumire ca serviciul)</span></label><input name="step" placeholder="ex. Frezare zirconiu">{% else %}<label>Prima etapă <span class="muted small" style="font-weight:400">(o singură etapă e suficientă; mai multe le adaugi după)</span></label><input name="step" placeholder="gol = etapele propuse automat">{% endif %}</div>
       <div class="field" style="margin:0"><label>Tarif de bază</label><input name="price" inputmode="decimal" placeholder="gol = fără cost"></div>
       <div class="field" style="margin:0"><label>Se plătește</label><select name="sunit">{% for k, v in units.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
     </div>
