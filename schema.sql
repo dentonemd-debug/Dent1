@@ -312,6 +312,18 @@ CREATE TABLE IF NOT EXISTS step_done (
 );
 CREATE INDEX IF NOT EXISTS idx_stepdone_case ON step_done(case_id);
 
+-- Preluarea unei etape (departamentul a primit lucrarea); predarea e în step_done
+CREATE TABLE IF NOT EXISTS step_taken (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL DEFAULT 0,
+  step_id INTEGER NOT NULL REFERENCES work_steps(id),
+  taken_by INTEGER REFERENCES users(id),
+  taken_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (case_id, item_id, step_id)
+);
+CREATE INDEX IF NOT EXISTS idx_steptaken_case ON step_taken(case_id);
+
 -- Tariful unei etape pentru un anumit tehnician (are prioritate față de tariful de bază × coeficient)
 CREATE TABLE IF NOT EXISTS step_rates (
   tech_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -403,6 +403,17 @@ table.mini td{padding:6px 0;border-bottom:1px solid var(--line);vertical-align:t
 .wsteps li.cur .wsteps-name{font-weight:650}
 .wsteps-now{color:var(--accent,#800020);margin-left:4px}
 .wsteps form{margin:0;flex:none}
+.wsteps li.wsteps-th{min-height:0;padding:2px 0 4px;border:0;font-size:11px;color:#8a929e;text-transform:uppercase;letter-spacing:.06em}
+.wsteps li.wsteps-th .wsteps-dot{border:0}
+.wt-col{width:76px;flex:none;display:flex;justify-content:center}
+.wt-col form{display:contents}
+.wt-box{min-width:30px;height:30px;border:1.5px solid #c5c9d0;border-radius:7px;background:#fff;display:inline-flex;align-items:center;justify-content:center;font:inherit;font-size:13px;font-weight:700;color:#111418;padding:0 8px;cursor:default}
+button.wt-box{cursor:pointer}
+.wt-box.on{background:#111418;border-color:#111418;color:#fff;padding:0}
+.wt-box.go{background:var(--accent,#800020);border-color:var(--accent,#800020);color:#fff;font-weight:650}
+.wsteps li.taken .wsteps-dot{background:var(--accent,#800020);border-color:var(--accent,#800020)}
+.wt-who{display:block}
+@media (max-width:600px){.wt-col{width:64px}.wt-box{font-size:12.5px;padding:0 6px}}
 .scan .wsteps .btn.sm{padding:8px 12px;font-size:14px}
 /* Admin: editare etape */
 .step-edit{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #f1f2f4}

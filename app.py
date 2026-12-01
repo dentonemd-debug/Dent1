@@ -2305,22 +2305,29 @@ def case_tracks(c, items=None):
         lines = [(0, c["work_type_id"], c["work_name"] if "work_name" in c.keys() else "Lucrare", c["teeth"], c["quantity"])]
     done = {(d["item_id"], d["step_id"]): d for d in q(
         """SELECT d.*, u.name AS tech FROM step_done d LEFT JOIN users u ON u.id=d.done_by WHERE d.case_id=?""", (c["id"],))}
+    taken = {(d["item_id"], d["step_id"]): d for d in q(
+        """SELECT d.*, u.name AS tech FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?""", (c["id"],))}
     lab = is_lab()
+    me = g.user["id"] if g.get("user") else None
     tracks = []
     for item_id, wt_id, name, teeth, qty in lines:
         steps = []
         for st in q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,)):
-            d = done.get((item_id, st["id"]))
+            d, t = done.get((item_id, st["id"])), taken.get((item_id, st["id"]))
             steps.append({"id": st["id"], "name": st["name"], "done": bool(d),
                           "at": d["done_at"] if d else None,
                           "tech": (d["tech"] if lab else None) if d else None,
-                          "mine": bool(d and g.get("user") and d["done_by"] == g.user["id"]),
+                          "mine": bool(d and me and d["done_by"] == me),
+                          "taken": bool(t or d), "taken_at": t["taken_at"] if t else None,
+                          "taker": (t["tech"] if lab else None) if t else None,
+                          "taken_mine": bool(t and me and t["taken_by"] == me),
                           "op": st["operation_id"]})
         n_done = sum(1 for x in steps if x["done"])
         cur = next((x for x in steps if not x["done"]), None)
         tracks.append({"item_id": item_id, "work_type_id": wt_id, "name": name, "teeth": teeth_ranges(teeth) if teeth else "",
                        "qty": qty, "steps": steps, "n": len(steps), "n_done": n_done,
-                       "current": cur["name"] if cur else None, "finished": bool(steps) and cur is None})
+                       "current": cur["name"] if cur else None, "current_id": cur["id"] if cur else None,
+                       "current_taken": bool(cur and cur["taken"]), "finished": bool(steps) and cur is None})
     return tracks
 
 
@@ -2358,7 +2365,28 @@ def case_step(case_id):
     dest = back if back.startswith("/") else url_for("case_detail", case_id=case_id) + "#etape"
     label = track["name"] + (f" {track['teeth']}" if track["teeth"] else "")
     existing = q("SELECT * FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
-    if request.form.get("action") == "undo":
+    action = request.form.get("action")
+    took = q("SELECT * FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
+    # ordinea departamentelor: se preia / se predă doar etapa la care a ajuns lucrarea (administratorul poate corecta oricare)
+    if action in ("take", "done") and not existing and track["current_id"] != step_id and g.user["role"] != "admin":
+        flash(f"Lucrarea e acum la etapa „{track['current']}”. Etapele se preiau și se predau în ordine.", "error")
+        return redirect(dest)
+    if action == "take":
+        if not took and not existing:
+            ex("INSERT OR IGNORE INTO step_taken (case_id, item_id, step_id, taken_by) VALUES (?,?,?,?)",
+               (case_id, item_id, step_id, g.user["id"]))
+            log_event(case_id, f"Preluat la {st['name']}: {label}")
+            flash(f"Ai preluat lucrarea la „{st['name']}”. Când termini, bifează „Predat”.", "ok")
+        return redirect(dest)
+    if action == "untake":
+        if took and not existing:
+            if took["taken_by"] != g.user["id"] and not can("salaries") and g.user["role"] != "admin":
+                flash("Doar cine a preluat etapa (sau administratorul) poate anula preluarea.", "error")
+            else:
+                ex("DELETE FROM step_taken WHERE id=?", (took["id"],))
+                log_event(case_id, f"Preluare anulată la {st['name']}: {label}")
+        return redirect(dest)
+    if action == "undo":
         if not existing:
             return redirect(dest)
         if not can_undo_step(existing):
@@ -2384,10 +2412,14 @@ def case_step(case_id):
                         VALUES (?,?,?,?,?,?,?,?,?,?)""",
                      (case_id, g.user["id"], None, f"{track['name']}: {st['name']}", st["unit"], qty, rate,
                       round(qty * rate, 2), "MDL", g.user["id"]))
+    if not took:  # predat direct, fără preluare separată: preluarea se înregistrează odată cu predarea
+        ex("INSERT OR IGNORE INTO step_taken (case_id, item_id, step_id, taken_by) VALUES (?,?,?,?)",
+           (case_id, item_id, step_id, g.user["id"]))
     ex("INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id) VALUES (?,?,?,?,?,?)",
        (case_id, item_id, step_id, st["name"], g.user["id"], work_id))
-    log_event(case_id, f"Etapă finalizată: {label} — {st['name']}")
-    flash(f"✓ {st['name']}" + (f" · {fmt_money(round(qty * rate, 2), 'MDL')} înregistrat pentru tine" if work_id else ""), "ok")
+    nxt = next((x for x in track["steps"] if not x["done"] and x["id"] != step_id), None)
+    log_event(case_id, f"Predat: {st['name']} → {nxt['name'] if nxt else 'lucrare finalizată'} ({label})")
+    flash(f"✓ Predat: {st['name']}" + (f" → {nxt['name']}" if nxt else " · lucrare finalizată") + (f" · {fmt_money(round(qty * rate, 2), 'MDL')} înregistrat pentru tine" if work_id else ""), "ok")
     return redirect(dest)
 
 

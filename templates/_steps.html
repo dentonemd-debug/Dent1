@@ -8,20 +8,34 @@
   </div>
   <div class="wsteps-bar"><i style="width:{{ (100 * t.n_done / t.n)|round|int }}%"></i></div>
   <ol>
+  {% if interactive or is_lab() %}<li class="wsteps-th"><span></span><span class="wsteps-name"></span><span class="wt-col">Preluat</span><span class="wt-col">Predat</span></li>{% endif %}
   {% for s in t.steps %}
-    {% set is_cur = (not s.done) and s.name == t.current %}
-    <li class="{{ 'done' if s.done }} {{ 'cur' if is_cur }}">
+    {% set is_cur = (not s.done) and s.id == t.current_id %}
+    <li class="{{ 'done' if s.done }} {{ 'cur' if is_cur }} {{ 'taken' if s.taken and not s.done }}">
       <span class="wsteps-dot"></span>
       <span class="wsteps-name">{{ s.name }}
-        {% if s.done %}<span class="muted small">· {% if s.tech %}{{ s.tech }}, {% endif %}{{ s.at|dt }}</span>{% elif is_cur %}<span class="small wsteps-now">în lucru</span>{% endif %}</span>
+        {% if s.done %}<span class="muted small wt-who">{% if s.taker and s.taker != s.tech %}{{ s.taker }} → {% endif %}{% if s.tech %}{{ s.tech }}, {% endif %}{% if s.taken_at and s.taken_at != s.at %}{{ s.taken_at|dt }} → {% endif %}{{ s.at|dt }}</span>
+        {% elif s.taken %}<span class="small wsteps-now wt-who">{{ 'în lucru' }}{% if s.taker %} · {{ s.taker }}{% endif %}, din {{ s.taken_at|dt }}</span>
+        {% elif is_cur %}<span class="small muted wt-who">{{ 'așteaptă preluarea' if interactive or is_lab() else 'urmează' }}</span>{% endif %}</span>
       {% if interactive %}
-      <form method="post" action="{{ url_for('case_step', case_id=c.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}">
-        <input type="hidden" name="next" value="{{ back }}">
-        {% if s.done %}{% if s.mine or can('salaries') or g.user.role == 'admin' %}<button class="btn link sm" name="action" value="undo" title="Debifează" onclick="return confirm('Debifezi etapa „{{ s.name }}”?')">↺</button>{% endif %}
-        {% else %}<button class="btn sm {{ 'primary' if is_cur }}" name="action" value="done">✓ Gata</button>{% endif %}
-      </form>
+      {% set f_open %}<form method="post" action="{{ url_for('case_step', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}">{% endset %}
+      <span class="wt-col">
+        {% if s.done or s.taken %}
+          {% if s.taken and not s.done and (s.taken_mine or can('salaries') or g.user.role == 'admin') %}{{ f_open|safe }}<button class="wt-box on" name="action" value="untake" title="Anulează preluarea" onclick="return confirm('Anulezi preluarea la „{{ s.name }}”?')">✓</button></form>
+          {% else %}<span class="wt-box on">✓</span>{% endif %}
+        {% elif is_cur or g.user.role == 'admin' %}{{ f_open|safe }}<button class="wt-box {{ 'go' if is_cur }}" name="action" value="take" title="Preiau lucrarea">Preiau</button></form>
+        {% else %}<span class="wt-box"></span>{% endif %}
+      </span>
+      <span class="wt-col">
+        {% if s.done %}
+          {% if s.mine or can('salaries') or g.user.role == 'admin' %}{{ f_open|safe }}<button class="wt-box on" name="action" value="undo" title="Debifează predarea" onclick="return confirm('Debifezi predarea la „{{ s.name }}”?')">✓</button></form>
+          {% else %}<span class="wt-box on">✓</span>{% endif %}
+        {% elif s.taken and (is_cur or g.user.role == 'admin') %}{{ f_open|safe }}<button class="wt-box go" name="action" value="done" title="Predau mai departe">Predau</button></form>
+        {% else %}<span class="wt-box"></span>{% endif %}
+      </span>
+      {% elif is_lab() %}
+      <span class="wt-col"><span class="wt-box {{ 'on' if s.taken }}">{{ '✓' if s.taken }}</span></span>
+      <span class="wt-col"><span class="wt-box {{ 'on' if s.done }}">{{ '✓' if s.done }}</span></span>
       {% endif %}
     </li>
   {% endfor %}
