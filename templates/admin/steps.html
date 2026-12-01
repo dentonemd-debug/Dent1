@@ -7,12 +7,29 @@
 {% if techs %}
 <div class="card">
   <h2>Tarife pe tehnician</h2>
-  <p class="muted small" style="margin-top:0">Fiecare tehnician are un coeficient la tarifele de bază și, dacă vrei, tarife personale pe anumite etape. Cei la salariu fix nu primesc bani pe etape.</p>
+  <p class="muted small" style="margin-top:0">Tariful de bază pus la o etapă se aplică automat tuturor tehnicienilor (× coeficientul fiecăruia). Apoi intri la un tehnician și îi pui, dacă vrei, tarife personale pe anumite etape. Cei la salariu fix nu primesc bani pe etape.</p>
   <div style="display:flex;flex-wrap:wrap;gap:8px">
   {% for t in techs %}<a class="btn" href="{{ url_for('admin_step_rates', tech_id=t.id) }}">{{ t.name }} <span class="muted small" style="font-weight:400">· {{ 'salariu fix' if t.salaried else '× ' ~ ('%g'|format(t.step_coef if t.step_coef is not none else 1)) }}{% if t.n_custom and not t.salaried %} · {{ t.n_custom }} personale{% endif %}</span></a>{% endfor %}
   </div>
 </div>
 {% endif %}
+<details class="card" {{ 'open' if not wts }}>
+  <summary style="cursor:pointer;font-weight:650;font-size:16px">+ {{ 'Serviciu nou' if DIV().key == 'cam' else 'Tip de lucrare nou' }}</summary>
+  <form method="post" style="margin-top:14px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px">
+      <div class="field" style="margin:0"><label>Denumire</label><input name="name" required placeholder="{{ 'ex. Frezare zirconiu · multilayer' if DIV().key == 'cam' else 'ex. Coroană zirconiu stratificată' }}"></div>
+      <div class="field" style="margin:0"><label>Categorie</label><input name="category" list="cats" placeholder="{{ 'ex. Frezare' if DIV().key == 'cam' else 'ex. Zirconiu' }}"><datalist id="cats">{% for c in cats %}<option value="{{ c }}">{% endfor %}</datalist></div>
+      <div class="field" style="margin:0"><label>Unitate (pt. client)</label><input name="unit" placeholder="element"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin-top:12px">
+      <div class="field" style="margin:0"><label>Prima etapă <span class="muted small" style="font-weight:400">(opțional, restul le adaugi după)</span></label><input name="step" placeholder="{{ 'ex. Frezare' if DIV().key == 'cam' else 'gol = etapele propuse automat' }}"></div>
+      <div class="field" style="margin:0"><label>Tarif de bază</label><input name="price" inputmode="decimal" placeholder="gol = fără cost"></div>
+      <div class="field" style="margin:0"><label>Se plătește</label><select name="sunit">{% for k, v in units.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    </div>
+    <button class="btn primary" style="margin-top:14px">Adaugă</button>
+  </form>
+</details>
 <div class="card table-card">
   <table>
     <thead><tr><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
@@ -25,6 +42,8 @@
         <td class="small">{{ w.flow or '—' }}</td>
         <td class="right"><a class="btn sm" href="{{ url_for('admin_steps_edit', wt_id=w.id) }}">Editează</a></td>
       </tr>
+    {% else %}
+      <tr><td colspan="3" class="muted" style="text-align:center;padding:28px">Nicio lucrare încă. Adaug-o mai sus.</td></tr>
     {% endfor %}
     </tbody>
   </table>

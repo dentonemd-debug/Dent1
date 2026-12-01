@@ -35,7 +35,7 @@ def ensure(db):
     for name, unit, stl, cad in ITEMS:
         if db.execute("SELECT 1 FROM work_types WHERE name=? AND category=?", (name, CATEGORY)).fetchone():
             continue
-        db.execute("INSERT INTO work_types (name, unit, price, price_cad, currency, category) VALUES (?,?,?,?,?,?)",
+        db.execute("INSERT INTO work_types (name, unit, price, price_cad, currency, category, division) VALUES (?,?,?,?,?,?,'cam')",
                    (name, unit, stl, cad, CURRENCY, CATEGORY))
         added += 1
     return added

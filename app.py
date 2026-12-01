@@ -441,6 +441,13 @@ def migrate():
         changed = True
     if not DEMO_MODE and remove_internal_client(db):
         changed = True
+    # lista de prețuri pentru laboratoare aparține de 1LAB CAM (și după ștergerea datelor demo)
+    if db.execute("UPDATE work_types SET division='cam' WHERE category='Colaborare laboratoare' AND division<>'cam'").rowcount:
+        changed = True
+    if seed_steps(db):
+        changed = True
+    if seed_cam_steps(db):
+        changed = True
     if DEMO_MODE and seed_demo_cam(db):
         changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
@@ -459,6 +466,38 @@ def ensure_internal_client(db):
                   VALUES (?, '1LAB', 'doctor', '1LAB · laborator intern', '!', 'cam', 0, 0)""", (INTERNAL_CLIENT_EMAIL,))
     return True
 
+
+# Etapele de lucru pentru serviciile 1LAB CAM (lista oficială de prețuri pentru laboratoare). Tarifele se pun din „Etape și manopere”.
+_ZR = ["Frezare zirconiu", "Sinterizare zirconiu"]
+_MET, _MET_P = ["Sinterizare metal"], ["Sinterizare metal", "Prelucrare"]
+CAM_STEPS = {
+    "Capă sinterizată metal (neprelucrată)": _MET, "Capă sinterizată metal (prelucrată)": _MET_P,
+    "Zirconiu — capă": _ZR, "Zirconiu Multilayer": _ZR, "PMMA": ["Frezare PMMA"],
+    "Titan frezat — bară": ["Frezare titan", "Prelucrare"], "Titan frezat — Toronto / platformă": ["Frezare titan", "Prelucrare"],
+    "Scheletată arcada superioară (neprelucrată)": _MET, "Scheletată arcada superioară (prelucrată)": _MET_P,
+    "Scheletată arcada inferioară (neprelucrată)": _MET, "Scheletată arcada inferioară (prelucrată)": _MET_P,
+    "Litiu disilicat, Amber/Rosetta": ["Frezare disilicat de litiu", "Cristalizare"],
+    "Model printat": ["Printare 3D"], "Gutieră frezată PMMA transparent (din STL)": ["Frezare PMMA", "Finisare și lustruire"],
+    "Bară Thimble/Toronto, Cr-Co": _MET_P, "Bară simplă, Cr-Co": _MET_P, "Bară cu pini, Cr-Co": _MET_P,
+}
+
+
+def seed_cam_steps(db):
+    """O singură dată: serviciile din lista de prețuri pentru laboratoare primesc etape de CAM
+    (Design CAD când se cere, frezare, sinterizare, prelucrare). Nu atinge etapele deja bifate pe vreo comandă."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='cam_steps'").fetchone():
+        return False
+    for w in db.execute("SELECT id, name, unit, price_cad FROM work_types WHERE division='cam'").fetchall():
+        flow = CAM_STEPS.get(w["name"])
+        if not flow or db.execute("""SELECT 1 FROM step_done d JOIN work_steps s ON s.id=d.step_id
+                                      WHERE s.work_type_id=? LIMIT 1""", (w["id"],)).fetchone():
+            continue
+        db.execute("UPDATE work_steps SET active=0 WHERE work_type_id=?", (w["id"],))
+        for i, name in enumerate((["Design CAD"] if w["price_cad"] else []) + flow):
+            db.execute("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,NULL,?)",
+                       (w["id"], name, i, "dinte" if w["unit"] == "element" else "caz"))  # arcadă / bucată → o dată pe lucrare
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_steps', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
 
 def remove_internal_client(db):
     """Clientul automat „1LAB · laborator intern” nu se mai folosește: îl scoatem, dacă nu are nicio comandă."""
@@ -2480,16 +2519,38 @@ STEP_FLOW_SQL = ("""(SELECT string_agg(s.name || CASE WHEN s.price > 0 THEN ' ·
                      FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1 ORDER BY pos, id))""")
 
 
-@app.route("/admin/etape")
+@app.route("/admin/etape", methods=["GET", "POST"])
 @perm_required("price_list", "salaries")
 def admin_steps():
+    if request.method == "POST":
+        f = request.form
+        name = f.get("name", "").strip()[:120]
+        if not name:
+            flash("Scrie denumirea lucrării sau a serviciului.", "error")
+            return redirect(url_for("admin_steps"))
+        wt_id = ex("INSERT INTO work_types (name, unit, price, currency, category, division) VALUES (?,?,0,'MDL',?,?)",
+                   (name, f.get("unit", "").strip()[:30] or "element", f.get("category", "").strip()[:60], cur_div()))
+        first = f.get("step", "").strip()[:80]
+        if first:
+            ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,0,?,?)",
+               (wt_id, first, parse_price(f.get("price")), f.get("sunit") if f.get("sunit") in OP_UNITS else "dinte"))
+        elif cur_div() == "lab":
+            insert_flow(get_db(), wt_id, suggest_flow(name))
+            get_db().commit()
+        flash(f"„{name}” a fost adăugat. Adaugă etapele și tarifele de bază; prețul pentru clienți se pune în lista de prețuri.", "ok")
+        return redirect(url_for("admin_steps_edit", wt_id=wt_id))
     wts = q(f"""SELECT w.*, (SELECT COUNT(*) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) AS n_steps,
                       {STEP_FLOW_SQL} AS flow
                FROM work_types w WHERE w.division=? ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""",
             (cur_div(),))
-    techs = q("""SELECT u.*, (SELECT COUNT(*) FROM step_rates r WHERE r.tech_id=u.id) AS n_custom FROM users u
-                 WHERE u.role IN ('tech','reception','admin') AND u.active=1 ORDER BY u.role='tech' DESC, u.name""") if can("salaries") else []
-    return render_template("admin/steps.html", wts=wts, techs=techs)
+    div = cur_div()
+    techs = [t for t in q("""SELECT u.*, (SELECT COUNT(*) FROM step_rates r JOIN work_steps s ON s.id=r.step_id
+                                            JOIN work_types w ON w.id=s.work_type_id
+                                            WHERE r.tech_id=u.id AND w.division=?) AS n_custom FROM users u
+                             WHERE u.role IN ('tech','reception','admin') AND u.active=1 ORDER BY u.role='tech' DESC, u.name""", (div,))
+             if div in user_divs(t)] if can("salaries") else []
+    cats = sorted({w["category"] for w in wts if w["category"]})
+    return render_template("admin/steps.html", wts=wts, techs=techs, cats=cats, units=STEP_UNITS)
 
 
 @app.route("/admin/etape/<int:wt_id>", methods=["GET", "POST"])
@@ -2555,8 +2616,8 @@ def admin_step_rates(tech_id):
     if not tech:
         abort(404)
     steps = q("""SELECT s.*, w.name AS wt_name, w.category FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
-                 WHERE s.active=1 AND w.active=1
-                 ORDER BY w.category = 'Colaborare laboratoare', w.category, w.id, s.pos, s.id""")
+                 WHERE s.active=1 AND w.active=1 AND w.division=?
+                 ORDER BY w.category = 'Colaborare laboratoare', w.category, w.id, s.pos, s.id""", (cur_div(),))
     if request.method == "POST":
         f = request.form
         try:
