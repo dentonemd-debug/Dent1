@@ -1618,7 +1618,7 @@ def case_detail(case_id):
                   WHERE e.case_id=? ORDER BY e.id DESC""", (case_id,))
     if not is_lab():
         # Medicul vede ce s-a întâmplat, dar nu cine din laborator a lucrat la caz
-        hidden = ("Atribuit:", "Manopere ", "Manoperă ", "Material consumat")
+        hidden = ("Atribuit:", "Manopere ", "Manoperă ", "Material consumat", "Refacere")
         events = [dict(e, author=e["author"] if e["author_role"] == "doctor" else None)
                   for e in events if not e["action"].startswith(hidden)]
     techs = q("SELECT id, name FROM users WHERE role IN ('tech','reception','admin') AND active=1 ORDER BY name") if is_lab() else []
@@ -2308,6 +2308,11 @@ def case_tracks(c, items=None):
     taken = {(d["item_id"], d["step_id"]): d for d in q(
         """SELECT d.*, u.name AS tech FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?""", (c["id"],))}
     lab = is_lab()
+    redos = {}
+    if lab:
+        for r in q("""SELECT r.*, u.name AS prev_name, a.name AS req_name FROM step_redo r LEFT JOIN users u ON u.id=r.prev_by
+                      LEFT JOIN users a ON a.id=r.requested_by WHERE r.case_id=? ORDER BY r.id""", (c["id"],)):
+            redos.setdefault((r["item_id"], r["step_id"]), []).append(r)
     me = g.user["id"] if g.get("user") else None
     tracks = []
     for item_id, wt_id, name, teeth, qty in lines:
@@ -2321,6 +2326,7 @@ def case_tracks(c, items=None):
                           "taken": bool(t or d), "taken_at": t["taken_at"] if t else None,
                           "taker": (t["tech"] if lab else None) if t else None,
                           "taken_mine": bool(t and me and t["taken_by"] == me),
+                          "redos": redos.get((item_id, st["id"]), []),
                           "op": st["operation_id"]})
         n_done = sum(1 for x in steps if x["done"])
         cur = next((x for x in steps if not x["done"]), None)
@@ -2371,6 +2377,23 @@ def case_step(case_id):
     if action in ("take", "done") and not existing and track["current_id"] != step_id and g.user["role"] != "admin":
         flash(f"Lucrarea e acum la etapa „{track['current']}”. Etapele se preiau și se predau în ordine.", "error")
         return redirect(dest)
+    if action == "redo":
+        # Trimite etapa înapoi: ea și cele de după ea se refac. Ce se bifase intră în istoric; plata deja înregistrată rămâne.
+        if not existing:
+            return redirect(dest)
+        reason = request.form.get("reason", "").strip()[:300]
+        paid = 1 if request.form.get("paid") else 0
+        steps_ids = [x["id"] for x in track["steps"]]
+        later = steps_ids[steps_ids.index(step_id):]
+        ex("""INSERT INTO step_redo (case_id, item_id, step_id, step_name, reason, paid, prev_by, prev_at, requested_by)
+              VALUES (?,?,?,?,?,?,?,?,?)""", (case_id, item_id, step_id, st["name"], reason, paid,
+                                              existing["done_by"], existing["done_at"], g.user["id"]))
+        marks = ",".join("?" * len(later))
+        ex(f"DELETE FROM step_done WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
+        ex(f"DELETE FROM step_taken WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
+        log_event(case_id, f"Refacere: {st['name']} ({label})" + (f" — {reason}" if reason else ""))
+        flash(f"Etapa „{st['name']}” se reface. Lucrarea e din nou la {st['name']}.", "ok")
+        return redirect(dest)
     if action == "take":
         if not took and not existing:
             ex("INSERT OR IGNORE INTO step_taken (case_id, item_id, step_id, taken_by) VALUES (?,?,?,?)",
@@ -2401,6 +2424,12 @@ def case_step(case_id):
     if existing:
         return redirect(dest)
     work_id, rate = None, step_rate(g.user, st)
+    redo = q("SELECT * FROM step_redo WHERE case_id=? AND item_id=? AND step_id=? AND closed=0 ORDER BY id DESC",
+             (case_id, item_id, step_id), one=True)
+    if redo:
+        ex("UPDATE step_redo SET closed=1 WHERE case_id=? AND item_id=? AND step_id=? AND closed=0", (case_id, item_id, step_id))
+        if not redo["paid"]:
+            rate = 0  # refacerea nu se plătește a doua oară
     if rate > 0:
         if st["unit"] == "dinte":
             it = next((i for i in case_items(case_id) if i["id"] == item_id), None)

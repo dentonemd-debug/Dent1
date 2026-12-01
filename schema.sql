@@ -324,6 +324,23 @@ CREATE TABLE IF NOT EXISTS step_taken (
 );
 CREATE INDEX IF NOT EXISTS idx_steptaken_case ON step_taken(case_id);
 
+-- Refaceri: o etapă trimisă înapoi (ex. carcasă greșită → încă o dată la CAM). Ce se bifase rămâne aici, în istoric.
+CREATE TABLE IF NOT EXISTS step_redo (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL DEFAULT 0,
+  step_id INTEGER NOT NULL REFERENCES work_steps(id),
+  step_name TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  paid INTEGER NOT NULL DEFAULT 0,                   -- refacerea se plătește din nou tehnicianului?
+  prev_by INTEGER REFERENCES users(id),              -- cine făcuse etapa prima dată
+  prev_at TEXT,
+  requested_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  closed INTEGER NOT NULL DEFAULT 0                  -- 1 = etapa a fost predată din nou
+);
+CREATE INDEX IF NOT EXISTS idx_stepredo_case ON step_redo(case_id);
+
 -- Tariful unei etape pentru un anumit tehnician (are prioritate față de tariful de bază × coeficient)
 CREATE TABLE IF NOT EXISTS step_rates (
   tech_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
