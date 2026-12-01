@@ -61,7 +61,7 @@ DIVISIONS = {
                 clients="Clinici (CRM)", client="Clinică", prod="Producție"),
     "cam": dict(key="cam", name="1LAB CAM", sub="frezare · sinterizare", tag="CAM CENTER", prefix="1C",
                 cases="Comenzi", my_cases="Comenzile mele", new="+ Comandă nouă", case="comandă",
-                clients="Clienți CAM", client="Client", prod="Coada de producție"),
+                clients="CRM", client="Client", prod="Coada de producție"),
 }
 INTERNAL_CLIENT_EMAIL = "intern@1lab.md"  # 1LAB ca client al lui 1LAB CAM (lucrările proprii trimise la frezat)
 
@@ -472,6 +472,8 @@ def migrate():
         changed = True
     if not DEMO_MODE and seed_lab_popular(db):
         changed = True
+    if not DEMO_MODE and crm_backfill(db):
+        changed = True
     if DEMO_MODE and seed_demo_cam(db):
         changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
@@ -595,6 +597,39 @@ def seed_lab_popular(db):
                            (name, unit, cat)).lastrowid
         insert_flow(db, wt_id, flow)
     db.execute("INSERT INTO app_meta (k, v) VALUES ('lab_popular', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
+
+def crm_sync_client(db, u):
+    """Un client nou (sau modificat) intră automat în CRM-ul părții lui: Clinici (CRM) la 1LAB, CRM la 1LAB CAM.
+    Dacă firma există deja (după denumire), o marcăm „Client” și îi adăugăm datele de contact care lipsesc."""
+    if not u or u["role"] != "doctor":
+        return
+    div = u["division"] or "lab"
+    name = (u["clinic"] or "").strip() or u["name"]
+    person = u["name"] if (u["clinic"] or "").strip() else ""
+    row = db.execute("SELECT * FROM clinics WHERE division=? AND lower(trim(name))=lower(?)", (div, name)).fetchone() \
+        or db.execute("SELECT * FROM clinics WHERE ext_key=?", (f"user-{u['id']}",)).fetchone()
+
+    def add(old, val, sep="; "):
+        old, val = (old or "").strip(), (val or "").strip()
+        return old if not val or val.lower() in old.lower() else (f"{old}{sep}{val}" if old else val)
+    if row:
+        db.execute("""UPDATE clinics SET status='client', phones=?, emails=?, contacts=?, updated_at=datetime('now') WHERE id=?""",
+                   (add(row["phones"], u["phone"]), add(row["emails"], u["email"]), add(row["contacts"], person), row["id"]))
+    else:
+        db.execute("""INSERT INTO clinics (ext_key, name, idno, legal_address, phones, emails, contacts, status, notes, division)
+                      VALUES (?,?,?,?,?,?,?,'client',?,?)""",
+                   (f"user-{u['id']}", name, u["idno"] or "", u["legal_address"] or "", u["phone"] or "", u["email"] or "",
+                    person, f"Client în platformă din {datetime.now().strftime('%d.%m.%Y')} (cont: {u['email']}).", div))
+
+
+def crm_backfill(db):
+    """O singură dată: clienții creați înainte de legătura cu CRM-ul intră și ei acolo."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='crm_clients'").fetchone():
+        return False
+    for u in db.execute("SELECT * FROM users WHERE role='doctor'").fetchall():
+        crm_sync_client(db, u)
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('crm_clients', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
     return True
 
 def remove_internal_client(db):
@@ -3076,6 +3111,9 @@ def admin_users():
                   VALUES (?,?,?,?,?,?,?,?)""",
                (email, f["name"].strip(), role, "" if team else f.get("clinic", "").strip(), f.get("phone", "").strip(),
                 generate_password_hash(pw), cur_div(), divs if team else ""))
+            if not team:
+                crm_sync_client(get_db(), q("SELECT * FROM users WHERE email=?", (email,), one=True))
+                get_db().commit()
             if f.get("req", "").isdigit():
                 uid = q("SELECT id FROM users WHERE email=?", (email,), one=True)["id"]
                 ex("UPDATE partner_requests SET status='acceptat', user_id=?, handled_by=? WHERE id=?", (uid, g.user["id"], int(f["req"])))
@@ -3133,6 +3171,9 @@ def admin_user_update(user_id):
            (f.get("name", user["name"]).strip() or user["name"], f.get("clinic", "").strip(),
             f.get("phone", "").strip(), f.get("legal_name", "").strip(), f.get("idno", "").strip(),
             f.get("legal_address", "").strip(), user_id))
+        if user["role"] == "doctor":
+            crm_sync_client(get_db(), q("SELECT * FROM users WHERE id=?", (user_id,), one=True))
+            get_db().commit()
         flash("Datele au fost salvate.", "ok")
     elif action in ("perms", "role") and user["role"] in STAFF_ROLES:
         role = request.form.get("role", user["role"])
@@ -3894,7 +3935,9 @@ def admin_clinic_detail(clinic_id):
            (status, notes[:20000], request.form.get("next_action") or None, clinic_id))
         flash("Fișa clinicii a fost actualizată.", "ok")
         return redirect(url_for("admin_clinic_detail", clinic_id=clinic_id))
-    doctors = q("SELECT id, name, email FROM users WHERE role='doctor' AND clinic=?", (c["name"],))
+    uid = int(c["ext_key"][5:]) if (c["ext_key"] or "").startswith("user-") and c["ext_key"][5:].isdigit() else 0
+    doctors = q("""SELECT id, name, email FROM users WHERE role='doctor' AND division=?
+                   AND (lower(trim(clinic))=lower(?) OR id=?)""", (c["division"], c["name"], uid))
     return render_template("admin/clinic_detail.html", c=c, doctors=doctors,
                            CLINIC_STATUSES=CLINIC_STATUSES, CLINIC_STATUS_LABEL=CLINIC_STATUS_LABEL)
 
