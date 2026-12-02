@@ -212,6 +212,7 @@ def init_db():
 MIGRATIONS = {
     "users": [("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
+              ("clinic_id", "INTEGER"),   # clinica din CRM de care ține doctorul (mai mulți doctori → aceeași clinică)
               ("notify_email", "INTEGER NOT NULL DEFAULT 1"), ("notify_telegram", "INTEGER NOT NULL DEFAULT 1"),
               ("tg_chat_id", "TEXT"), ("tg_token", "TEXT"),
               ("step_coef", "REAL NOT NULL DEFAULT 1"),   # coeficientul tehnicianului la tarifele etapelor
@@ -599,16 +600,36 @@ def seed_lab_popular(db):
     db.execute("INSERT INTO app_meta (k, v) VALUES ('lab_popular', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
     return True
 
+_LEGAL_FORMS = {"srl", "sa", "ii", "ici", "scm", "sc", "ics", "ip", "im", "ltd", "llc"}
+
+
+def clinic_key(name):
+    """Cheie de comparare pentru denumiri: fără majuscule, diacritice, spații, punctuație și forma juridică.
+    „Rotari Dent SRL”, „RotariDent” și „S.R.L. Rotari-Dent” sunt aceeași clinică."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", (name or "").lower())
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    words = re.findall(r"[a-z0-9]+", t.replace("s.r.l", " srl ").replace("î.i", " ii ").replace("i.i.", " ii "))
+    return "".join(w for w in words if w not in _LEGAL_FORMS)
+
+
+def find_clinic(db, name, div):
+    k = clinic_key(name)
+    if not k:
+        return None
+    rows = db.execute("SELECT * FROM clinics WHERE division=? ORDER BY status='client' DESC, id", (div,)).fetchall()
+    return next((r for r in rows if clinic_key(r["name"]) == k), None)
+
+
 def crm_sync_client(db, u):
-    """Un client nou (sau modificat) intră automat în CRM-ul părții lui: Clinici (CRM) la 1LAB, CRM la 1LAB CAM.
-    Dacă firma există deja (după denumire), o marcăm „Client” și îi adăugăm datele de contact care lipsesc."""
+    """Un client nou (sau modificat) intră automat în CRM-ul părții lui (Clinici (CRM) la 1LAB, CRM la 1LAB CAM) și e legat
+    de fișa clinicii. Dacă clinica există deja (aceeași denumire, scrisă oricum), nu se dublează: doctorul se adaugă la ea."""
     if not u or u["role"] != "doctor":
-        return
+        return None
     div = u["division"] or "lab"
     name = (u["clinic"] or "").strip() or u["name"]
     person = u["name"] if (u["clinic"] or "").strip() else ""
-    row = db.execute("SELECT * FROM clinics WHERE division=? AND lower(trim(name))=lower(?)", (div, name)).fetchone() \
-        or db.execute("SELECT * FROM clinics WHERE ext_key=?", (f"user-{u['id']}",)).fetchone()
+    row = find_clinic(db, name, div)
 
     def add(old, val, sep="; "):
         old, val = (old or "").strip(), (val or "").strip()
@@ -616,21 +637,34 @@ def crm_sync_client(db, u):
     if row:
         db.execute("""UPDATE clinics SET status='client', phones=?, emails=?, contacts=?, updated_at=datetime('now') WHERE id=?""",
                    (add(row["phones"], u["phone"]), add(row["emails"], u["email"]), add(row["contacts"], person), row["id"]))
+        cid, cname = row["id"], row["name"]
     else:
-        db.execute("""INSERT INTO clinics (ext_key, name, idno, legal_address, phones, emails, contacts, status, notes, division)
-                      VALUES (?,?,?,?,?,?,?,'client',?,?)""",
-                   (f"user-{u['id']}", name, u["idno"] or "", u["legal_address"] or "", u["phone"] or "", u["email"] or "",
-                    person, f"Client în platformă din {datetime.now().strftime('%d.%m.%Y')} (cont: {u['email']}).", div))
+        key = f"user-{u['id']}"
+        if db.execute("SELECT 1 FROM clinics WHERE ext_key=?", (key,)).fetchone():
+            key = f"user-{u['id']}-{int(datetime.utcnow().timestamp())}"
+        cid = db.execute("""INSERT INTO clinics (ext_key, name, idno, legal_address, phones, emails, contacts, status, notes, division)
+                            VALUES (?,?,?,?,?,?,?,'client',?,?)""",
+                         (key, name, u["idno"] or "", u["legal_address"] or "", u["phone"] or "", u["email"] or "",
+                          person, f"Client în platformă din {datetime.now().strftime('%d.%m.%Y')} (cont: {u['email']}).", div)).lastrowid
+        cname = name
+    # doctorul primește denumirea exactă a clinicii din CRM (fără variante scrise diferit)
+    db.execute("UPDATE users SET clinic_id=?, clinic=? WHERE id=?", (cid, cname if (u["clinic"] or "").strip() else u["clinic"], u["id"]))
+    return cid
 
 
 def crm_backfill(db):
-    """O singură dată: clienții creați înainte de legătura cu CRM-ul intră și ei acolo."""
-    if db.execute("SELECT 1 FROM app_meta WHERE k='crm_clients'").fetchone():
+    """O singură dată: doctorii existenți se leagă de fișa clinicii lor; fișele dublate create automat se unesc."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='crm_clinic_link'").fetchone():
         return False
-    for u in db.execute("SELECT * FROM users WHERE role='doctor'").fetchall():
+    for u in db.execute("SELECT * FROM users WHERE role='doctor' ORDER BY id").fetchall():
         crm_sync_client(db, u)
-    db.execute("INSERT INTO app_meta (k, v) VALUES ('crm_clients', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    # fișele create automat pentru clienți, rămase fără niciun doctor după unire
+    for r in db.execute("""SELECT id FROM clinics WHERE ext_key LIKE 'user-%' AND notes LIKE 'Client în platformă din%'
+                           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.clinic_id=clinics.id)""").fetchall():
+        db.execute("DELETE FROM clinics WHERE id=?", (r["id"],))
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('crm_clinic_link', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
     return True
+
 
 def remove_internal_client(db):
     """Clientul automat „1LAB · laborator intern” nu se mai folosește: îl scoatem, dacă nu are nicio comandă."""
@@ -3126,16 +3160,20 @@ def admin_users():
                           (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id AND c.status NOT IN ('livrat','anulat')) AS n_active,
                           (SELECT COUNT(*) FROM cases c WHERE c.doctor_id=u.id) AS n_cases,
                           (SELECT MAX(created_at) FROM cases c WHERE c.doctor_id=u.id) AS last_case,
-                          (SELECT COUNT(*) FROM client_prices p WHERE p.doctor_id=u.id) AS n_prices
+                          (SELECT COUNT(*) FROM client_prices p WHERE p.doctor_id=u.id) AS n_prices,
+                          (SELECT COUNT(*) FROM users x WHERE x.role='doctor' AND x.clinic_id=u.clinic_id) AS n_colleagues
                    FROM users u WHERE u.role='doctor' AND u.division=?
-                   ORDER BY u.active DESC, COALESCE(NULLIF(u.clinic,''), u.name), u.name""", (cur_div(),))
+                   ORDER BY u.active DESC, lower(COALESCE(NULLIF(u.clinic,''), u.name)), u.name""", (cur_div(),))
     team = q("""SELECT u.*,
                        (SELECT COUNT(*) FROM cases c WHERE c.tech_id=u.id AND c.status NOT IN ('gata','livrat','anulat')) AS n_work,
                        (SELECT MAX(e.created_at) FROM events e WHERE e.user_id=u.id) AS last_seen
                 FROM users u WHERE u.role<>'doctor'
                 ORDER BY u.is_owner DESC, u.active DESC,
                          CASE u.role WHEN 'admin' THEN 0 WHEN 'reception' THEN 1 WHEN 'tech' THEN 2 ELSE 3 END, u.name""")
+    clinic_names = [r["name"] for r in q("""SELECT name FROM clinics WHERE division=?
+                                             ORDER BY status='client' DESC, lower(name)""", (cur_div(),))]
     return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args, requests=requests_,
+                           clinic_names=clinic_names,
                            team_roles={k: v for k, v in ROLES.items() if k in STAFF_ROLES and (k != "admin" or is_owner())},
                            PERMISSIONS=PERMISSIONS, user_perms=user_perms, is_owner=is_owner, ROLE_DEFAULT_PERMS=ROLE_DEFAULT_PERMS)
 
@@ -3945,10 +3983,13 @@ def admin_clinic_detail(clinic_id):
            (status, notes[:20000], request.form.get("next_action") or None, clinic_id))
         flash("Fișa clinicii a fost actualizată.", "ok")
         return redirect(url_for("admin_clinic_detail", clinic_id=clinic_id))
-    uid = int(c["ext_key"][5:]) if (c["ext_key"] or "").startswith("user-") and c["ext_key"][5:].isdigit() else 0
-    doctors = q("""SELECT id, name, email FROM users WHERE role='doctor' AND division=?
-                   AND (lower(trim(clinic))=lower(?) OR id=?)""", (c["division"], c["name"], uid))
-    return render_template("admin/clinic_detail.html", c=c, doctors=doctors,
+    doctors = q("""SELECT u.id, u.name, u.email, u.phone, u.active,
+                          (SELECT COUNT(*) FROM cases x WHERE x.doctor_id=u.id) AS n_cases,
+                          (SELECT COUNT(*) FROM cases x WHERE x.doctor_id=u.id AND x.status NOT IN ('livrat','anulat')) AS n_active
+                   FROM users u WHERE u.role='doctor' AND u.clinic_id=? ORDER BY u.active DESC, u.name""", (clinic_id,))
+    clinic_cases = q("""SELECT c.*, d.name AS doctor_name FROM cases c JOIN users d ON d.id=c.doctor_id
+                        WHERE d.clinic_id=? ORDER BY c.created_at DESC LIMIT 15""", (clinic_id,))
+    return render_template("admin/clinic_detail.html", c=c, doctors=doctors, clinic_cases=clinic_cases,
                            CLINIC_STATUSES=CLINIC_STATUSES, CLINIC_STATUS_LABEL=CLINIC_STATUS_LABEL)
 
 

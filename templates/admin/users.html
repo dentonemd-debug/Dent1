@@ -8,7 +8,7 @@
               <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit">
                 <div class="field"><label>Nume</label><input name="name" value="{{ u.name }}"></div>
-                {% if u.role == "doctor" %}<div class="field"><label>Clinică</label><input name="clinic" value="{{ u.clinic }}"></div>{% else %}<input type="hidden" name="clinic" value="{{ u.clinic }}">{% endif %}
+                {% if u.role == "doctor" %}<div class="field"><label>Clinică</label><input name="clinic" value="{{ u.clinic }}" list="clinic-list" autocomplete="off"></div>{% else %}<input type="hidden" name="clinic" value="{{ u.clinic }}">{% endif %}
                 <div class="field"><label>Email <span class="muted small" style="font-weight:400">(cu el se autentifică)</span></label><input name="email" type="email" value="{{ u.email }}" required></div>
                 <div class="field"><label>Telefon</label><input name="phone" value="{{ u.phone }}"></div>
                 {% if u.role == 'doctor' %}
@@ -72,7 +72,7 @@
     <div class="field"><label>Nume</label><input name="name" required placeholder="{{ 'Dr. Nume Prenume' if tab == 'clienti' else 'Nume Prenume' }}" value="{{ prefill.get('name','') }}"></div>
     <div class="field"><label>Email</label><input type="email" name="email" required value="{{ prefill.get('email','') }}"></div>
     {% if tab == 'clienti' %}
-    <div class="field"><label>Clinică</label><input name="clinic" value="{{ prefill.get('clinic','') }}"></div>
+    <div class="field"><label>Clinică <span class="muted small" style="font-weight:400">(alege din listă dacă există)</span></label><input name="clinic" value="{{ prefill.get('clinic','') }}" list="clinic-list" autocomplete="off" placeholder="începe să scrii…"></div>
     {% else %}
     <div class="field" style="flex:0 0 160px"><label>Rol</label><select name="role">{% for k, l in team_roles.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select></div>
     <div class="field" style="flex:0 0 auto"><label>Lucrează la</label><div style="display:flex;gap:14px;padding-top:9px">{% for k, d in DIVISIONS.items() %}<label style="display:flex;gap:6px;align-items:center;font-weight:600;margin:0"><input type="checkbox" name="div_{{ k }}" value="1" {{ 'checked' if k == cur_div() }} style="width:auto"> {{ d.name }}</label>{% endfor %}</div></div>
@@ -121,7 +121,7 @@
     {% for u in clients %}
       <tr style="{{ 'opacity:.5' if not u.active }}">
         <td><b>{{ u.name }}</b><div class="muted small">{{ u.email }}</div></td>
-        <td>{{ u.clinic or '—' }}<div class="muted small">{{ u.phone }}</div></td>
+        <td>{% if u.clinic and u.clinic_id and can('crm') %}<a href="{{ url_for('admin_clinic_detail', clinic_id=u.clinic_id) }}">{{ u.clinic }}</a>{% else %}{{ u.clinic or '—' }}{% endif %}{% if u.n_colleagues > 1 %} <span class="muted small">· {{ u.n_colleagues }} doctori</span>{% endif %}<div class="muted small">{{ u.phone }}</div></td>
         <td class="right">{{ u.n_active or '—' }}</td>
         <td class="right">{{ u.n_cases }}</td>
         <td class="nowrap">{{ u.last_case[:10]|d if u.last_case else '—' }}</td>
@@ -153,4 +153,5 @@
   </table>
 </div>
 {% endif %}
+<datalist id="clinic-list">{% for n in clinic_names %}<option value="{{ n }}">{% endfor %}</datalist>
 {% endblock %}
