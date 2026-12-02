@@ -3167,6 +3167,16 @@ def admin_user_update(user_id):
             flash(f"Parola pentru {user['email']} a fost resetată.", "ok")
     elif action == "edit":
         f = request.form
+        email = f.get("email", user["email"]).strip().lower() or user["email"]
+        if email != user["email"]:
+            if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                flash("Adresa de email nu pare corectă.", "error")
+                return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
+            if q("SELECT 1 FROM users WHERE lower(email)=? AND id<>?", (email, user_id), one=True):
+                flash(f"Există deja un cont cu emailul {email}.", "error")
+                return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
+            ex("UPDATE users SET email=? WHERE id=?", (email, user_id))
+            flash(f"Emailul de autentificare e acum {email}.", "ok")
         ex("UPDATE users SET name=?, clinic=?, phone=?, legal_name=?, idno=?, legal_address=? WHERE id=?",
            (f.get("name", user["name"]).strip() or user["name"], f.get("clinic", "").strip(),
             f.get("phone", "").strip(), f.get("legal_name", "").strip(), f.get("idno", "").strip(),

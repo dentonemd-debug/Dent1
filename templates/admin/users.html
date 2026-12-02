@@ -9,6 +9,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit">
                 <div class="field"><label>Nume</label><input name="name" value="{{ u.name }}"></div>
                 {% if u.role == "doctor" %}<div class="field"><label>Clinică</label><input name="clinic" value="{{ u.clinic }}"></div>{% else %}<input type="hidden" name="clinic" value="{{ u.clinic }}">{% endif %}
+                <div class="field"><label>Email <span class="muted small" style="font-weight:400">(cu el se autentifică)</span></label><input name="email" type="email" value="{{ u.email }}" required></div>
                 <div class="field"><label>Telefon</label><input name="phone" value="{{ u.phone }}"></div>
                 {% if u.role == 'doctor' %}
                 <p class="muted small" style="margin:4px 0 8px"><b>Date pentru factură</b> (le vede doar contabilitatea)</p>
