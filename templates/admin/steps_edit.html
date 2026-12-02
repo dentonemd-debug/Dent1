@@ -1,14 +1,18 @@
 {% extends 'base.html' %}
 {% block title %}Etape · {{ wt.name }}{% endblock %}
+{% from '_bulkdel.html' import bulk_bar, bulk_js %}
 {% block content %}
 <div class="head"><div><p class="muted small" style="margin:0"><a href="{{ url_for('admin_steps') }}">← Etape și manopere</a></p>
   <h1>{{ wt.name }}</h1>
   <p class="muted" style="margin:0">Ordinea de aici e ordinea de pe fișa QR. <b>Tariful de bază</b> se înmulțește cu coeficientul fiecărui tehnician (sau se folosește tariful lui personal). Lasă tariful gol pentru etapele fără cost.</p></div></div>
 
+<form id="delst" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete_many"></form>
+{% call bulk_bar('delst', 'etape') %}Etapele dispar din flux și de pe fișa QR. Cazurile care le-au bifat deja le păstrează în istoric.{% endcall %}
 <div class="card">
-  <div class="step-edit step-hd muted small"><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 110px">Tarif de bază, MDL</span><span style="flex:1 1 150px">Se plătește</span><span style="width:84px"></span></div><span style="width:118px"></span></div>
+  <div class="step-edit step-hd muted small"><input type="checkbox" class="bsel-all" data-form="delst" aria-label="Selectează tot" style="width:16px;height:16px;margin:0;flex:none"><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 110px">Tarif de bază, MDL</span><span style="flex:1 1 150px">Se plătește</span><span style="width:84px"></span></div><span style="width:118px"></span></div>
   {% for s in steps %}
   <div class="step-edit">
+    <input type="checkbox" class="bsel" form="delst" name="ids" value="{{ s.id }}" data-name="{{ s.name }}" aria-label="Selectează {{ s.name }}" style="width:16px;height:16px;margin:0;flex:none">
     <span class="step-n">{{ loop.index }}</span>
     <form method="post" class="step-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="{{ s.id }}">
@@ -55,4 +59,5 @@
       <button class="btn" onclick="return confirm('Înlocuiești etapele cu propunerea standard?')">Propunerea standard</button></form>
   </div>
 </div>
+{{ bulk_js() }}
 {% endblock %}

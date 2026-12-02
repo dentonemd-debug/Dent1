@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}Etape de lucru{% endblock %}
+{% from '_bulkdel.html' import bulk_bar, bulk_js %}
 {% block content %}
 <div class="head"><div>
   <h1>Etape și manopere · {{ DIV().name }}</h1>
@@ -30,22 +31,26 @@
     <button class="btn primary" style="margin-top:14px">Adaugă</button>
   </form>
 </details>
+<form id="delwt" method="post" action="{{ url_for('admin_work_types_delete') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+{% call bulk_bar('delwt', 'lucrări') %}Lucrările folosite deja pe cazuri dispar din liste și din comenzile noi, dar rămân în istoricul cazurilor vechi. Celelalte se șterg definitiv, cu etapele și tarifele lor.{% endcall %}
 <div class="card table-card">
   <table>
-    <thead><tr><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
+    <thead><tr><th style="width:36px">{% if can('price_list') %}<input type="checkbox" class="bsel-all" data-form="delwt" aria-label="Selectează tot">{% endif %}</th><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
     <tbody>
     {% set ns = namespace(cat=None) %}
     {% for w in wts %}
-      {% if w.category != ns.cat %}{% set ns.cat = w.category %}<tr><td colspan="3" class="muted small" style="background:var(--bg-soft,#f6f7f9);font-weight:600">{{ w.category or '—' }}</td></tr>{% endif %}
+      {% if w.category != ns.cat %}{% set ns.cat = w.category %}<tr><td colspan="4" class="muted small" style="background:var(--bg-soft,#f6f7f9);font-weight:600">{{ w.category or '—' }}</td></tr>{% endif %}
       <tr style="{{ 'opacity:.45' if not w.active }}">
+        <td>{% if can('price_list') %}<input type="checkbox" class="bsel" form="delwt" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}">{% endif %}</td>
         <td><b>{{ w.name }}</b><div class="muted small">{{ w.n_steps }} etape</div></td>
         <td class="small">{{ w.flow or '—' }}</td>
         <td class="right"><a class="btn sm" href="{{ url_for('admin_steps_edit', wt_id=w.id) }}">Editează</a></td>
       </tr>
     {% else %}
-      <tr><td colspan="3" class="muted" style="text-align:center;padding:28px">Nicio lucrare încă. Adaug-o mai sus.</td></tr>
+      <tr><td colspan="4" class="muted" style="text-align:center;padding:28px">Nicio lucrare încă. Adaug-o mai sus.</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
+{{ bulk_js() }}
 {% endblock %}

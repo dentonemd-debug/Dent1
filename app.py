@@ -220,7 +220,8 @@ MIGRATIONS = {
               ("division", "TEXT NOT NULL DEFAULT 'lab'"),   # clienți: partea căreia îi aparțin (lab | cam)
               ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
-                   ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'")],
+                   ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
+                   ("deleted", "INTEGER NOT NULL DEFAULT 0")],   # șters din liste; rămâne doar pentru istoricul cazurilor
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
@@ -2840,7 +2841,8 @@ def admin_steps():
         return redirect(url_for("admin_steps_edit", wt_id=wt_id))
     wts = q(f"""SELECT w.*, (SELECT COUNT(*) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) AS n_steps,
                       {STEP_FLOW_SQL} AS flow
-               FROM work_types w WHERE w.division=? ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""",
+               FROM work_types w WHERE w.division=? AND w.deleted=0
+               ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""",
             (cur_div(),))
     div = cur_div()
     techs = [t for t in q("""SELECT u.*, (SELECT COUNT(*) FROM step_rates r JOIN work_steps s ON s.id=r.step_id
@@ -2850,6 +2852,34 @@ def admin_steps():
              if div in user_divs(t)] if can("salaries") else []
     cats = sorted({w["category"] for w in wts if w["category"]})
     return render_template("admin/steps.html", wts=wts, techs=techs, cats=cats, units=STEP_UNITS)
+
+
+@app.route("/admin/etape/sterge", methods=["POST"])
+@perm_required("price_list")
+def admin_work_types_delete():
+    """Șterge mai multe tipuri de lucrări odată. Cele folosite deja pe cazuri dispar din liste și din comenzi noi,
+    dar rămân în istoricul cazurilor vechi; cele nefolosite se șterg de tot."""
+    ids = [int(x) for x in request.form.getlist("ids") if x.isdigit()]
+    gone = hidden = 0
+    for wt in q(f"SELECT * FROM work_types WHERE division=? AND id IN ({','.join('?' * len(ids)) or 'NULL'})", (cur_div(), *ids)):
+        used = q("""SELECT 1 FROM cases WHERE work_type_id=? UNION SELECT 1 FROM case_items WHERE work_type_id=?
+                    UNION SELECT 1 FROM step_done d JOIN work_steps s ON s.id=d.step_id WHERE s.work_type_id=? LIMIT 1""",
+                 (wt["id"], wt["id"], wt["id"]), one=True)
+        if used:
+            ex("UPDATE work_types SET deleted=1, active=0 WHERE id=?", (wt["id"],))
+            ex("UPDATE work_steps SET active=0 WHERE work_type_id=?", (wt["id"],))
+            hidden += 1
+        else:
+            for sql in ("DELETE FROM step_rates WHERE step_id IN (SELECT id FROM work_steps WHERE work_type_id=?)",
+                        "DELETE FROM step_taken WHERE step_id IN (SELECT id FROM work_steps WHERE work_type_id=?)",
+                        "DELETE FROM step_redo WHERE step_id IN (SELECT id FROM work_steps WHERE work_type_id=?)",
+                        "DELETE FROM work_steps WHERE work_type_id=?", "DELETE FROM client_prices WHERE work_type_id=?",
+                        "DELETE FROM work_types WHERE id=?"):
+                ex(sql, (wt["id"],))
+            gone += 1
+    if gone or hidden:
+        flash(f"Șterse: {gone + hidden}." + (f" {hidden} erau folosite pe cazuri: rămân doar în istoricul acelor cazuri." if hidden else ""), "ok")
+    return redirect(url_for("admin_steps"))
 
 
 @app.route("/admin/etape/<int:wt_id>", methods=["GET", "POST"])
@@ -2877,6 +2907,11 @@ def admin_steps_edit(wt_id):
             # păstrăm etapa în istoric (cazurile care au bifat-o), doar nu mai apare
             ex("UPDATE work_steps SET active=0 WHERE id=? AND work_type_id=?", (f.get("id"), wt_id))
             flash("Etapa a fost scoasă din flux.", "ok")
+        elif action == "delete_many":
+            ids = [int(x) for x in f.getlist("ids") if x.isdigit()]
+            for i in ids:
+                ex("UPDATE work_steps SET active=0 WHERE id=? AND work_type_id=?", (i, wt_id))
+            flash(f"Etape șterse: {len(ids)}.", "ok")
         elif action in ("up", "down"):
             ids = [x["id"] for x in steps]
             try:
@@ -3270,7 +3305,7 @@ def admin_client_prices(user_id):
     doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (user_id,), one=True)
     if not doc:
         abort(404)
-    items = q("""SELECT * FROM work_types WHERE division=? ORDER BY category = 'Colaborare laboratoare' DESC, category,
+    items = q("""SELECT * FROM work_types WHERE division=? AND deleted=0 ORDER BY category = 'Colaborare laboratoare' DESC, category,
                  active DESC, id""", (doc["division"],))
     if request.method == "POST":
         f = request.form
@@ -3340,7 +3375,7 @@ def admin_prices():
             get_db().commit()
             flash("Lucrare adăugată în lista de prețuri, cu etapele de lucru propuse.", "ok")
         return redirect(url_for("admin_prices"))
-    items = q("""SELECT * FROM work_types WHERE division=? ORDER BY category = 'Colaborare laboratoare' DESC, category,
+    items = q("""SELECT * FROM work_types WHERE division=? AND deleted=0 ORDER BY category = 'Colaborare laboratoare' DESC, category,
                  active DESC, id""", (cur_div(),))
     groups = {}
     for w in items:

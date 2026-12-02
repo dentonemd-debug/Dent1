@@ -1,0 +1,32 @@
+{# Selecție multiplă + confirmare de ștergere. Bifele au clasa .bsel, data-name și form="{{ form_id }}". #}
+{% macro bulk_bar(form_id, what) %}
+<div class="bulkbar" id="{{ form_id }}-bar" hidden>
+  <span><b class="bcount">0</b> {{ what }} selectate</span>
+  <button type="button" class="btn sm" onclick="bulkClear('{{ form_id }}')">Anulează selecția</button>
+  <button type="button" class="btn sm danger-solid" onclick="bulkAsk('{{ form_id }}')">Șterge selectate</button>
+</div>
+<dialog class="bulkdlg" id="{{ form_id }}-dlg">
+  <h2 style="margin-top:0">Ștergi <span class="bcount">0</span> {{ what }}?</h2>
+  <ul class="bnames"></ul>
+  <p class="muted small">{{ caller() if caller else '' }}</p>
+  <div style="display:flex;gap:8px;justify-content:flex-end">
+    <button type="button" class="btn" onclick="this.closest('dialog').close()">Nu, înapoi</button>
+    <button type="submit" class="btn danger-solid" form="{{ form_id }}">Da, șterge</button>
+  </div>
+</dialog>
+{% endmacro %}
+{% macro bulk_js() %}
+<script>
+function bulkBoxes(f){return Array.from(document.querySelectorAll('.bsel[form="'+f+'"]'))}
+function bulkSync(f){const on=bulkBoxes(f).filter(b=>b.checked);const bar=document.getElementById(f+'-bar');
+  bar.hidden=!on.length;document.querySelectorAll('#'+f+'-bar .bcount,#'+f+'-dlg .bcount').forEach(e=>e.textContent=on.length);
+  const all=document.querySelector('.bsel-all[data-form="'+f+'"]');if(all){all.checked=on.length&&on.length===bulkBoxes(f).length;all.indeterminate=on.length&&!all.checked}}
+function bulkClear(f){bulkBoxes(f).forEach(b=>b.checked=false);bulkSync(f)}
+function bulkAsk(f){const ul=document.querySelector('#'+f+'-dlg .bnames');ul.innerHTML='';
+  bulkBoxes(f).filter(b=>b.checked).forEach(b=>{const li=document.createElement('li');li.textContent=b.dataset.name;ul.appendChild(li)});
+  document.getElementById(f+'-dlg').showModal()}
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.classList.contains('bsel'))bulkSync(t.getAttribute('form'));
+  if(t.classList.contains('bsel-all')){bulkBoxes(t.dataset.form).forEach(b=>b.checked=t.checked);bulkSync(t.dataset.form)}});
+</script>
+{% endmacro %}

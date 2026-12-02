@@ -455,3 +455,9 @@ button.wt-box{cursor:pointer}
 .divbtn.on small{color:#6b6f76}
 .divbtn.on.div-lab i{background:#800020}
 .divbtn.on.div-cam i{background:#111418}
+
+.bulkbar{position:sticky;top:10px;z-index:20;display:flex;gap:10px;align-items:center;background:#111418;color:#fff;border-radius:12px;padding:10px 14px;margin:0 0 12px}
+.bulkbar[hidden]{display:none}.bulkbar span{margin-right:auto}.bulkbar .btn:not(.danger-solid){background:transparent;color:#fff;border-color:#3a4048}
+.bulkdlg{border:0;border-radius:16px;padding:22px 24px;max-width:440px;width:calc(100% - 32px);box-shadow:0 30px 80px rgba(0,0,0,.3)}
+.bulkdlg::backdrop{background:rgba(11,11,12,.45)}.bulkdlg .bnames{max-height:220px;overflow:auto;margin:0 0 8px;padding-left:20px}
+.bsel,.bsel-all{width:16px;height:16px;margin:0;cursor:pointer}
