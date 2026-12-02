@@ -39,7 +39,11 @@
     <tbody>
     {% set ns = namespace(cat=None) %}
     {% for w in wts %}
-      {% if w.category != ns.cat %}{% set ns.cat = w.category %}<tr><td colspan="4" class="muted small" style="background:var(--bg-soft,#f6f7f9);font-weight:600">{{ w.category or '—' }}</td></tr>{% endif %}
+      {% if w.category != ns.cat %}{% set ns.cat = w.category %}<tr><td colspan="4" class="muted small" style="background:var(--bg-soft,#f6f7f9);font-weight:600">
+        {% if can('price_list') %}<details class="cat-rn"><summary>{{ w.category or '—' }} <span class="cat-pen" title="Redenumește categoria">✎</span></summary>
+          <form method="post" action="{{ url_for('admin_category_rename') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="old" value="{{ w.category }}">
+            <input name="new" value="{{ w.category }}" maxlength="60" required aria-label="Denumirea categoriei"><button class="btn sm">Salvează</button></form></details>
+        {% else %}{{ w.category or '—' }}{% endif %}</td></tr>{% endif %}
       <tr style="{{ 'opacity:.45' if not w.active }}">
         <td>{% if can('price_list') %}<input type="checkbox" class="bsel" form="delwt" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}">{% endif %}</td>
         <td><b>{{ w.name }}</b><div class="muted small">{{ w.n_steps }} etape</div></td>

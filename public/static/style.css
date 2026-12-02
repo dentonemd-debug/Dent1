@@ -468,3 +468,8 @@ button.wt-box{cursor:pointer}
 .wt-meta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px;color:#5b626b}
 .wt-meta label{display:flex;gap:6px;align-items:center;margin:0;font-weight:500}.wt-meta input{margin:0;padding:6px 9px;font-size:13.5px}
 @media (max-width:600px){.wt-rename .wt-title{font-size:23px}}
+
+.cat-rn summary{cursor:pointer;list-style:none;display:inline-flex;gap:8px;align-items:center}.cat-rn summary::-webkit-details-marker{display:none}
+.cat-pen{font-size:13px;color:#8a929e;border:1px solid #d5d9df;border-radius:6px;padding:0 6px;background:#fff}.cat-rn summary:hover .cat-pen{color:#111418;border-color:#111418}
+.cat-rn form{display:flex;gap:8px;align-items:center;margin:8px 0 2px}.cat-rn input{margin:0;max-width:320px;padding:6px 9px;font-size:13.5px}
+.cat-rn[open] summary{display:none}

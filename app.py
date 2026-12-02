@@ -2854,6 +2854,19 @@ def admin_steps():
     return render_template("admin/steps.html", wts=wts, techs=techs, cats=cats, units=STEP_UNITS)
 
 
+@app.route("/admin/etape/categorie", methods=["POST"])
+@perm_required("price_list")
+def admin_category_rename():
+    """Redenumește o categorie: se schimbă la toate lucrările din ea (și în lista de prețuri)."""
+    old, new = request.form.get("old", ""), request.form.get("new", "").strip()[:60]
+    if not new:
+        flash("Denumirea categoriei nu poate fi goală.", "error")
+    elif new != old:
+        n = ex("UPDATE work_types SET category=? WHERE division=? AND category=?", (new, cur_div(), old))
+        flash(f"Categoria „{old}” se numește acum „{new}”.", "ok")
+    return redirect(url_for("admin_steps"))
+
+
 @app.route("/admin/etape/sterge", methods=["POST"])
 @perm_required("price_list")
 def admin_work_types_delete():
