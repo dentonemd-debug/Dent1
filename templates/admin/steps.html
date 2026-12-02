@@ -50,7 +50,8 @@
         <td>{% if can('price_list') %}<input type="checkbox" class="bsel" form="delwt" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}">{% endif %}</td>
         <td><b>{{ w.name }}</b><div class="muted small">{{ w.n_steps }} etape</div></td>
         <td class="small">{{ w.flow or '—' }}</td>
-        <td class="right"><a class="btn sm" href="{{ url_for('admin_steps_edit', wt_id=w.id) }}">Editează</a></td>
+        <td class="right nowrap" id="wt{{ w.id }}">{% if can('price_list') %}{% set grp = wts|selectattr('category', 'equalto', w.category)|list %}<span class="wt-mv">{% for d, sym, off in (('up','↑',grp[0].id == w.id),('down','↓',grp[-1].id == w.id)) %}<form method="post" action="{{ url_for('admin_work_type_move') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ w.id }}"><button class="btn sm" name="dir" value="{{ d }}" title="{{ 'Mută mai sus' if d == 'up' else 'Mută mai jos' }}" {{ 'disabled' if off }}>{{ sym }}</button></form>{% endfor %}</span>{% endif %}
+          <a class="btn sm" href="{{ url_for('admin_steps_edit', wt_id=w.id) }}">Editează</a></td>
       </tr>
     {% else %}
       <tr><td colspan="4" class="muted" style="text-align:center;padding:28px">Nicio lucrare încă. Adaug-o mai sus.</td></tr>

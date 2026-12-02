@@ -221,7 +221,8 @@ MIGRATIONS = {
               ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
-                   ("deleted", "INTEGER NOT NULL DEFAULT 0")],   # șters din liste; rămâne doar pentru istoricul cazurilor
+                   ("deleted", "INTEGER NOT NULL DEFAULT 0"),    # șters din liste; rămâne doar pentru istoricul cazurilor
+                   ("pos", "INTEGER NOT NULL DEFAULT 0")],       # ordinea în categorie
     "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
@@ -2872,7 +2873,26 @@ def cat_sorted(rows, div):
         if r["category"] not in seen:
             seen.append(r["category"])
     rank = {c: i for i, c in enumerate([c for c in order if c in seen] + [c for c in seen if c not in order])}
-    return sorted(rows, key=lambda r: rank.get(r["category"], 999))
+    return sorted(rows, key=lambda r: (rank.get(r["category"], 999), r["pos"] if "pos" in r.keys() else 0))
+
+
+@app.route("/admin/etape/lucrare/muta", methods=["POST"])
+@perm_required("price_list")
+def admin_work_type_move():
+    """Mută o lucrare mai sus / mai jos în categoria ei (ordinea apare și în lista de prețuri și la comenzi noi)."""
+    wt = q("SELECT * FROM work_types WHERE id=? AND division=?", (request.form.get("id"), cur_div()), one=True)
+    if wt:
+        rows = cat_sorted(q("""SELECT * FROM work_types WHERE division=? AND deleted=0 AND category=?
+                               ORDER BY category = 'Colaborare laboratoare', category, active DESC, id""",
+                            (cur_div(), wt["category"])), cur_div())
+        ids = [r["id"] for r in rows]
+        i = ids.index(wt["id"])
+        j = i - 1 if request.form.get("dir") == "up" else i + 1
+        if 0 <= j < len(ids):
+            ids[i], ids[j] = ids[j], ids[i]
+            for n, x in enumerate(ids):
+                ex("UPDATE work_types SET pos=? WHERE id=?", (n, x))
+    return redirect(url_for("admin_steps") + f"#wt{request.form.get('id')}")
 
 
 @app.route("/admin/etape/categorie/muta", methods=["POST"])

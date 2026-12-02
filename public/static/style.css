@@ -475,3 +475,4 @@ button.wt-box{cursor:pointer}
 .cat-rn[open] summary{display:none}
 
 .cat-mv{float:right;display:inline-flex;gap:6px}.cat-mv form{margin:0}.cat-mv .btn{padding:2px 9px;min-height:0}
+.wt-mv{display:inline-flex;gap:4px;margin-right:8px;vertical-align:middle}.wt-mv form{margin:0}.wt-mv .btn{padding:2px 9px;min-height:0}.wt-mv .btn:disabled{opacity:.35}
