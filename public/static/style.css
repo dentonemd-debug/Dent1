@@ -473,3 +473,5 @@ button.wt-box{cursor:pointer}
 .cat-pen{font-size:13px;color:#8a929e;border:1px solid #d5d9df;border-radius:6px;padding:0 6px;background:#fff}.cat-rn summary:hover .cat-pen{color:#111418;border-color:#111418}
 .cat-rn form{display:flex;gap:8px;align-items:center;margin:8px 0 2px}.cat-rn input{margin:0;max-width:320px;padding:6px 9px;font-size:13.5px}
 .cat-rn[open] summary{display:none}
+
+.cat-mv{float:right;display:inline-flex;gap:6px}.cat-mv form{margin:0}.cat-mv .btn{padding:2px 9px;min-height:0}

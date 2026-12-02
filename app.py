@@ -1601,8 +1601,8 @@ def case_new():
     if g.user["role"] != "doctor" and not can("case_create"):
         abort(403)
     div = user_divs()[0] if g.user["role"] == "doctor" else cur_div()
-    work_types = q("""SELECT * FROM work_types WHERE active=1 AND division=?
-                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (div,))
+    work_types = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (div,)), div)
     doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 AND division=? ORDER BY name", (div,)) if g.user["role"] != "doctor" else []
     # Doctorul vede prețurile lui; administratorul vede lista generală (prețul clientului se aplică la salvare)
     prices = client_prices(g.user["id"]) if g.user["role"] == "doctor" else {}
@@ -1707,8 +1707,8 @@ def case_detail(case_id):
                   for e in events if not e["action"].startswith(hidden)]
     techs = q("SELECT id, name FROM users WHERE role IN ('tech','reception','admin') AND active=1 ORDER BY name") if is_lab() else []
     stock = q("SELECT * FROM stock_items ORDER BY name") if is_lab() else []
-    work_types = q("""SELECT * FROM work_types WHERE active=1 AND division=?
-                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (c["division"],)) if can("case_prices") else []
+    work_types = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (c["division"],)), c["division"]) if can("case_prices") else []
     models = [f for f in files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
     images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
     dicoms = [f for f in files if is_dicom_file(f)]
@@ -2305,8 +2305,8 @@ def my_statement_pdf():
 @roles_required("doctor")
 def my_prices():
     prices = client_prices(g.user["id"])
-    works = q("""SELECT * FROM work_types WHERE active=1 AND division=?
-                 ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (user_divs()[0],))
+    works = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
+                 ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (user_divs()[0],)), user_divs()[0])
     return render_template("my_prices.html", works=works, prices=prices,
                            discount=g.user["discount"] or 0)
 
@@ -2842,8 +2842,9 @@ def admin_steps():
     wts = q(f"""SELECT w.*, (SELECT COUNT(*) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) AS n_steps,
                       {STEP_FLOW_SQL} AS flow
                FROM work_types w WHERE w.division=? AND w.deleted=0
-               ORDER BY w.active DESC, w.category = 'Colaborare laboratoare', w.category, w.id""",
+               ORDER BY w.category = 'Colaborare laboratoare', w.category, w.active DESC, w.id""",
             (cur_div(),))
+    wts = cat_sorted(wts, cur_div())
     div = cur_div()
     techs = [t for t in q("""SELECT u.*, (SELECT COUNT(*) FROM step_rates r JOIN work_steps s ON s.id=r.step_id
                                             JOIN work_types w ON w.id=s.work_type_id
@@ -2854,6 +2855,45 @@ def admin_steps():
     return render_template("admin/steps.html", wts=wts, techs=techs, cats=cats, units=STEP_UNITS)
 
 
+# Ordinea categoriilor de lucrări (aleasă din „Etape și manopere”), pe fiecare parte (1LAB / 1LAB CAM)
+def cat_order(div):
+    row = q("SELECT v FROM app_meta WHERE k=?", (f"cat_order:{div}",), one=True)
+    try:
+        return json.loads(row["v"]) if row else []
+    except (ValueError, TypeError):
+        return []
+
+
+def cat_sorted(rows, div):
+    """Sortează lucrările după ordinea categoriilor; în interiorul categoriei rămâne ordinea primită."""
+    order = cat_order(div)
+    seen = []
+    for r in rows:
+        if r["category"] not in seen:
+            seen.append(r["category"])
+    rank = {c: i for i, c in enumerate([c for c in order if c in seen] + [c for c in seen if c not in order])}
+    return sorted(rows, key=lambda r: rank.get(r["category"], 999))
+
+
+@app.route("/admin/etape/categorie/muta", methods=["POST"])
+@perm_required("price_list")
+def admin_category_move():
+    div, cat, d = cur_div(), request.form.get("cat", ""), request.form.get("dir")
+    cats = []
+    for w in cat_sorted(q("""SELECT category FROM work_types WHERE division=? AND deleted=0
+                                ORDER BY category = 'Colaborare laboratoare', category, id""", (div,)), div):
+        if w["category"] not in cats:
+            cats.append(w["category"])
+    if cat in cats:
+        i = cats.index(cat)
+        j = i - 1 if d == "up" else i + 1
+        if 0 <= j < len(cats):
+            cats[i], cats[j] = cats[j], cats[i]
+            ex("DELETE FROM app_meta WHERE k=?", (f"cat_order:{div}",))
+            ex("INSERT INTO app_meta (k, v) VALUES (?,?)", (f"cat_order:{div}", json.dumps(cats, ensure_ascii=False)))
+    return redirect(url_for("admin_steps") + "#lista")
+
+
 @app.route("/admin/etape/categorie", methods=["POST"])
 @perm_required("price_list")
 def admin_category_rename():
@@ -2862,7 +2902,11 @@ def admin_category_rename():
     if not new:
         flash("Denumirea categoriei nu poate fi goală.", "error")
     elif new != old:
-        n = ex("UPDATE work_types SET category=? WHERE division=? AND category=?", (new, cur_div(), old))
+        ex("UPDATE work_types SET category=? WHERE division=? AND category=?", (new, cur_div(), old))
+        order = [new if c == old else c for c in cat_order(cur_div())]
+        order = [c for i, c in enumerate(order) if c not in order[:i]]
+        ex("DELETE FROM app_meta WHERE k=?", (f"cat_order:{cur_div()}",))
+        ex("INSERT INTO app_meta (k, v) VALUES (?,?)", (f"cat_order:{cur_div()}", json.dumps(order, ensure_ascii=False)))
         flash(f"Categoria „{old}” se numește acum „{new}”.", "ok")
     return redirect(url_for("admin_steps"))
 
@@ -3332,8 +3376,8 @@ def admin_client_prices(user_id):
     doc = q("SELECT * FROM users WHERE id=? AND role='doctor'", (user_id,), one=True)
     if not doc:
         abort(404)
-    items = q("""SELECT * FROM work_types WHERE division=? AND deleted=0 ORDER BY category = 'Colaborare laboratoare' DESC, category,
-                 active DESC, id""", (doc["division"],))
+    items = cat_sorted(q("""SELECT * FROM work_types WHERE division=? AND deleted=0 ORDER BY category = 'Colaborare laboratoare' DESC, category,
+                 active DESC, id""", (doc["division"],)), doc["division"])
     if request.method == "POST":
         f = request.form
         try:
@@ -3402,8 +3446,8 @@ def admin_prices():
             get_db().commit()
             flash("Lucrare adăugată în lista de prețuri, cu etapele de lucru propuse.", "ok")
         return redirect(url_for("admin_prices"))
-    items = q("""SELECT * FROM work_types WHERE division=? AND deleted=0 ORDER BY category = 'Colaborare laboratoare' DESC, category,
-                 active DESC, id""", (cur_div(),))
+    items = cat_sorted(q("""SELECT * FROM work_types WHERE division=? AND deleted=0 ORDER BY category = 'Colaborare laboratoare' DESC, category,
+                 active DESC, id""", (cur_div(),)), cur_div())
     groups = {}
     for w in items:
         groups.setdefault(w["category"] or "Fără categorie", []).append(w)

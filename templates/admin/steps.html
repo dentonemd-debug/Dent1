@@ -33,14 +33,16 @@
 </details>
 <form id="delwt" method="post" action="{{ url_for('admin_work_types_delete') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
 {% call bulk_bar('delwt', 'lucrări') %}Lucrările folosite deja pe cazuri dispar din liste și din comenzile noi, dar rămân în istoricul cazurilor vechi. Celelalte se șterg definitiv, cu etapele și tarifele lor.{% endcall %}
-<div class="card table-card">
+<div class="card table-card" id="lista">
+  {% set catlist = wts|map(attribute='category')|unique|list %}
   <table>
     <thead><tr><th style="width:36px">{% if can('price_list') %}<input type="checkbox" class="bsel-all" data-form="delwt" aria-label="Selectează tot">{% endif %}</th><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
     <tbody>
     {% set ns = namespace(cat=None) %}
     {% for w in wts %}
       {% if w.category != ns.cat %}{% set ns.cat = w.category %}<tr><td colspan="4" class="muted small" style="background:var(--bg-soft,#f6f7f9);font-weight:600">
-        {% if can('price_list') %}<details class="cat-rn"><summary>{{ w.category or '—' }} <span class="cat-pen" title="Redenumește categoria">✎</span></summary>
+        {% if can('price_list') %}<span class="cat-mv">{% for d, sym, off in (('up','↑',loop.first or w.category == catlist[0]),('down','↓',w.category == catlist[-1])) %}<form method="post" action="{{ url_for('admin_category_move') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cat" value="{{ w.category }}"><button class="btn sm" name="dir" value="{{ d }}" title="{{ 'Mută categoria mai sus' if d == 'up' else 'Mută categoria mai jos' }}" {{ 'disabled' if off }}>{{ sym }}</button></form>{% endfor %}</span>
+        <details class="cat-rn"><summary>{{ w.category or '—' }} <span class="cat-pen" title="Redenumește categoria">✎</span></summary>
           <form method="post" action="{{ url_for('admin_category_rename') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="old" value="{{ w.category }}">
             <input name="new" value="{{ w.category }}" maxlength="60" required aria-label="Denumirea categoriei"><button class="btn sm">Salvează</button></form></details>
         {% else %}{{ w.category or '—' }}{% endif %}</td></tr>{% endif %}
