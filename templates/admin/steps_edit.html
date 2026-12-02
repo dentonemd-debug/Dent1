@@ -3,7 +3,16 @@
 {% from '_bulkdel.html' import bulk_bar, bulk_js %}
 {% block content %}
 <div class="head"><div><p class="muted small" style="margin:0"><a href="{{ url_for('admin_steps') }}">← Etape și manopere</a></p>
-  <h1>{{ wt.name }}</h1>
+  <form method="post" class="wt-rename">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="rename">
+    <input name="wt_name" value="{{ wt.name }}" maxlength="120" required class="wt-title" aria-label="Denumirea lucrării" title="Click ca să schimbi denumirea">
+    <div class="wt-meta">
+      <label>Categorie <input name="wt_category" value="{{ wt.category }}" list="wt-cats" maxlength="60"></label>
+      <label>Unitate <input name="wt_unit" value="{{ wt.unit }}" maxlength="30" style="width:110px"></label>
+      <button class="btn sm">Salvează denumirea</button>
+    </div>
+    <datalist id="wt-cats">{% for c in cats %}<option value="{{ c }}">{% endfor %}</datalist>
+  </form>
   <p class="muted" style="margin:0">Ordinea de aici e ordinea de pe fișa QR. <b>Tariful de bază</b> se înmulțește cu coeficientul fiecărui tehnician (sau se folosește tariful lui personal). Lasă tariful gol pentru etapele fără cost.</p></div></div>
 
 <form id="delst" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete_many"></form>

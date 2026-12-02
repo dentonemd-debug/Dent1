@@ -2894,6 +2894,18 @@ def admin_steps_edit(wt_id):
         steps = q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
         price = parse_price(f.get("price"))
         unit = f.get("unit") if f.get("unit") in OP_UNITS else "dinte"
+        if action == "rename":
+            name = f.get("wt_name", "").strip()[:120]
+            if not name:
+                flash("Denumirea nu poate fi goală.", "error")
+            else:
+                ex("UPDATE work_types SET name=?, category=?, unit=? WHERE id=?",
+                   (name, f.get("wt_category", "").strip()[:60], f.get("wt_unit", "").strip()[:30] or wt["unit"], wt_id))
+                if name != wt["name"]:
+                    flash(f"Denumirea a fost schimbată: „{wt['name']}” → „{name}”. Cazurile vechi o arată pe cea nouă.", "ok")
+                else:
+                    flash("Salvat.", "ok")
+            return redirect(url_for("admin_steps_edit", wt_id=wt_id))
         if action == "add" and f.get("name", "").strip():
             pos = (steps[-1]["pos"] + 1) if steps else 0
             ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,?,?)",
@@ -2940,7 +2952,9 @@ def admin_steps_edit(wt_id):
     steps = q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
     others = q("""SELECT w.id, w.name FROM work_types w WHERE w.id!=? AND w.active=1 AND w.division=?
                   AND EXISTS (SELECT 1 FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1) ORDER BY w.name""", (wt_id, wt["division"]))
-    return render_template("admin/steps_edit.html", wt=wt, steps=steps, others=others, units=STEP_UNITS)
+    cats = [r["category"] for r in q("SELECT DISTINCT category FROM work_types WHERE division=? AND category<>'' ORDER BY category",
+                                     (wt["division"],))]
+    return render_template("admin/steps_edit.html", wt=wt, steps=steps, others=others, units=STEP_UNITS, cats=cats)
 
 
 @app.route("/admin/etape/tehnician/<int:tech_id>", methods=["GET", "POST"])
