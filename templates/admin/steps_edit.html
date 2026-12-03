@@ -18,18 +18,16 @@
 <form id="delst" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete_many"></form>
 {% call bulk_bar('delst', 'etape') %}Etapele dispar din flux și de pe fișa QR. Cazurile care le-au bifat deja le păstrează în istoric.{% endcall %}
 <div class="card">
-  <div class="step-edit step-hd muted small"><input type="checkbox" class="bsel-all" data-form="delst" aria-label="Selectează tot" style="width:16px;height:16px;margin:0;flex:none"><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 110px">Tarif de bază, MDL</span><span style="flex:1 1 150px">Se plătește</span><span style="width:84px"></span></div><span style="width:118px"></span></div>
+  <div class="step-edit step-hd muted small"><input type="checkbox" class="bsel-all" data-form="delst" aria-label="Selectează tot" style="width:16px;height:16px;margin:0;flex:none"><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 110px">Tarif de bază, MDL</span><span style="flex:1 1 150px">Se plătește</span></div><span style="width:118px"></span></div>
   {% for s in steps %}
   <div class="step-edit">
     <input type="checkbox" class="bsel" form="delst" name="ids" value="{{ s.id }}" data-name="{{ s.name }}" aria-label="Selectează {{ s.name }}" style="width:16px;height:16px;margin:0;flex:none">
     <span class="step-n">{{ loop.index }}</span>
-    <form method="post" class="step-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit"><input type="hidden" name="id" value="{{ s.id }}">
-      <input name="name" value="{{ s.name }}" maxlength="80" aria-label="Denumirea etapei">
-      <input name="price" value="{{ '%g'|format(s.price) if s.price is not none else '' }}" placeholder="fără cost" inputmode="decimal" class="step-price" aria-label="Tarif de bază">
-      <select name="unit" aria-label="Se plătește">{% for k, l in units.items() %}<option value="{{ k }}" {{ 'selected' if k == s.unit }}>{{ l }}</option>{% endfor %}</select>
-      <button class="btn sm">Salvează</button>
-    </form>
+    <div class="step-form">
+      <input form="saveall" name="name_{{ s.id }}" value="{{ s.name }}" maxlength="80" aria-label="Denumirea etapei">
+      <input form="saveall" name="price_{{ s.id }}" value="{{ '%g'|format(s.price) if s.price is not none else '' }}" placeholder="fără cost" inputmode="decimal" class="step-price" aria-label="Tarif de bază">
+      <select form="saveall" name="unit_{{ s.id }}" aria-label="Se plătește">{% for k, l in units.items() %}<option value="{{ k }}" {{ 'selected' if k == s.unit }}>{{ l }}</option>{% endfor %}</select>
+    </div>
     <form method="post" class="step-tools">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ s.id }}">
       <button class="btn sm" name="action" value="up" title="Mută sus" {{ 'disabled' if loop.first }}>↑</button>
@@ -41,16 +39,27 @@
   <p class="muted">Lucrarea nu are încă etape.</p>
   {% endfor %}
 
-  <form method="post" class="step-edit step-add">
+  <div class="step-edit step-add">
     <span class="step-n">+</span>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
     <div class="step-form">
-      <input name="name" placeholder="Etapă nouă, ex. Stratificare ceramică" maxlength="80" required>
-      <input name="price" placeholder="fără cost" inputmode="decimal" class="step-price">
-      <select name="unit">{% for k, l in units.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
-      <button class="btn sm primary">Adaugă</button>
+      <input form="saveall" name="new_name" placeholder="Etapă nouă, ex. Stratificare ceramică" maxlength="80">
+      <input form="saveall" name="new_price" placeholder="fără cost" inputmode="decimal" class="step-price">
+      <select form="saveall" name="new_unit">{% for k, l in units.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
     </div>
+  </div>
+  <form method="post" id="saveall" class="saveall">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="saveall">
+    <span class="muted small sa-hint">Modificările (și etapa nouă, dacă ai scris-o) se salvează toate odată.</span>
+    <button class="btn primary">Salvează</button>
   </form>
+  <script>
+  (function(){var dirty=false,f=document.getElementById('saveall');
+    document.querySelectorAll('[form="saveall"]').forEach(function(el){el.addEventListener('input',function(){dirty=true;f.classList.add('dirty')});el.addEventListener('change',function(){dirty=true;f.classList.add('dirty')})});
+    f.addEventListener('submit',function(){dirty=false});
+    window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue=''}});
+    document.querySelectorAll('.step-tools button,.bulkdlg button[type=submit]').forEach(function(b){b.addEventListener('click',function(e){if(dirty&&!confirm('Ai modificări nesalvate la etape. Continui fără să le salvezi?')){e.preventDefault()}else{dirty=false}})});
+  })();
+  </script>
 </div>
 
 <div class="card">

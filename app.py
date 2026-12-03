@@ -2983,6 +2983,25 @@ def admin_steps_edit(wt_id):
                 else:
                     flash("Salvat.", "ok")
             return redirect(url_for("admin_steps_edit", wt_id=wt_id))
+        if action == "saveall":
+            changed = 0
+            for st in steps:
+                if f"name_{st['id']}" not in f:
+                    continue
+                nm = f.get(f"name_{st['id']}", "").strip()[:80] or st["name"]
+                pr = parse_price(f.get(f"price_{st['id']}"))
+                un = f.get(f"unit_{st['id']}") if f.get(f"unit_{st['id']}") in OP_UNITS else st["unit"]
+                if (nm, pr, un) != (st["name"], st["price"], st["unit"]):
+                    ex("UPDATE work_steps SET name=?, price=?, unit=? WHERE id=? AND work_type_id=?", (nm, pr, un, st["id"], wt_id))
+                    changed += 1
+            added = f.get("new_name", "").strip()[:80]
+            if added:
+                ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,?,?)",
+                   (wt_id, added, (steps[-1]["pos"] + 1) if steps else 0, parse_price(f.get("new_price")),
+                    f.get("new_unit") if f.get("new_unit") in OP_UNITS else "dinte"))
+            msg = [f"{changed} etape modificate" if changed else "", f"etapa „{added}” adăugată" if added else ""]
+            flash("Salvat: " + ", ".join(m for m in msg if m) + "." if any(msg) else "Nimic de schimbat.", "ok")
+            return redirect(url_for("admin_steps_edit", wt_id=wt_id))
         if action == "add" and f.get("name", "").strip():
             pos = (steps[-1]["pos"] + 1) if steps else 0
             ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,?,?)",

@@ -429,7 +429,7 @@ button.wt-box{cursor:pointer}
 .step-edit:first-child{border-top:0}
 .step-n{width:26px;height:26px;display:grid;place-items:center;background:#f6e9ec;color:var(--accent,#800020);font-weight:700;font-size:13px;flex:none}
 .step-form{display:flex;gap:8px;flex:1;flex-wrap:wrap;margin:0}
-.step-form input[name=name]{flex:2 1 200px}.step-form select{flex:1 1 200px}
+.step-form input[name=name],.step-form input[name^=name_],.step-form input[name=new_name]{flex:2 1 200px}.step-form select{flex:1 1 200px}
 .step-tools{display:flex;gap:4px;margin:0}
 .step-add{border-top:1px dashed #d5d9df;margin-top:6px;padding-top:12px}
 @media (max-width:640px){.step-edit{flex-wrap:wrap}.step-tools{margin-left:36px}}
@@ -476,3 +476,5 @@ button.wt-box{cursor:pointer}
 
 .cat-mv{float:right;display:inline-flex;gap:6px}.cat-mv form{margin:0}.cat-mv .btn{padding:2px 9px;min-height:0}
 .wt-mv{display:inline-flex;gap:4px;margin-right:8px;vertical-align:middle}.wt-mv form{margin:0}.wt-mv .btn{padding:2px 9px;min-height:0}.wt-mv .btn:disabled{opacity:.35}
+.saveall{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid #eceef1}
+.saveall .btn{min-width:140px}.saveall.dirty .sa-hint{color:#800020;font-weight:600}.saveall.dirty .sa-hint::before{content:"Ai modificări nesalvate · "}
