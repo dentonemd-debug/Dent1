@@ -6,13 +6,15 @@
 {% for cat, items in works|groupby('category') %}
 <div class="card table-card" style="margin-bottom:16px">
   <table>
-    <thead><tr><th>{{ cat or 'Lucrări' }}</th><th>Unitate</th><th class="right">Doar producție (STL)</th><th class="right">Design + producție (CAD)</th></tr></thead>
+    {% if cadcol %}<thead><tr><th>{{ cat or 'Lucrări' }}</th><th>Unitate</th><th class="right">Doar producție (STL)</th><th class="right">Design + producție (CAD)</th></tr></thead>
+    {% else %}<thead><tr><th>{{ cat or 'Lucrări' }}</th><th>Unitate</th><th class="right">Preț / unitate</th></tr></thead>{% endif %}
     <tbody>
     {% for w in items %}{% set e = prices.get(w.id) %}
       <tr><td><b>{{ w.name }}</b>{% if e and e.custom %} <span class="badge" title="Preț negociat pentru dumneavoastră">prețul dvs.</span>{% endif %}</td>
         <td class="muted">{{ w.unit }}</td>
-        <td class="right nowrap">{% if w.price_cad is not none %}{{ e.price|money(w.currency) }}{% else %}<span class="muted">—</span>{% endif %}</td>
-        <td class="right nowrap"><b>{{ (e.price_cad if w.price_cad is not none else e.price)|money(w.currency) }}</b></td></tr>
+        {% if cadcol %}<td class="right nowrap">{% if w.price_cad is not none %}{{ e.price|money(w.currency) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="right nowrap"><b>{{ (e.price_cad if w.price_cad is not none else e.price)|money(w.currency) }}</b></td>
+        {% else %}<td class="right nowrap"><b>{{ e.price|money(w.currency) }}</b></td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table>

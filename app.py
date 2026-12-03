@@ -473,6 +473,9 @@ def migrate():
         changed = True
     if seed_cam_steps(db):
         changed = True
+    # la 1LAB lucrările finale au un singur preț pe unitate (element / arcadă); STL/CAD rămâne doar la 1LAB CAM
+    if db.execute("UPDATE work_types SET price_cad=NULL WHERE division='lab' AND price_cad IS NOT NULL").rowcount:
+        changed = True
     if cam_single_step(db):
         changed = True
     if not DEMO_MODE and seed_lab_popular(db):
@@ -2335,7 +2338,7 @@ def my_prices():
     prices = client_prices(g.user["id"])
     works = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
                  ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (user_divs()[0],)), user_divs()[0])
-    return render_template("my_prices.html", works=works, prices=prices,
+    return render_template("my_prices.html", works=works, prices=prices, cadcol=user_divs()[0] == "cam",
                            discount=g.user["discount"] or 0)
 
 

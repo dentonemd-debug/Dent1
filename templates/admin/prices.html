@@ -1,20 +1,22 @@
 {% extends 'base.html' %}
 {% block title %}Listă de prețuri{% endblock %}
 {% block content %}
+{% set cadcol = DIV().key == 'cam' %}
 <div class="head"><div><h1>Listă de prețuri · {{ DIV().name }}</h1>
-  <p class="muted" style="margin:0">Prețul unui caz = preț × cantitate. <b>STL</b>: clientul trimite designul gata, laboratorul doar produce. <b>CAD</b>: laboratorul face și designul.</p></div></div>
+  <p class="muted" style="margin:0">{% if cadcol %}Prețul unui caz = preț × cantitate. <b>STL</b>: clientul trimite designul gata, laboratorul doar produce. <b>CAD</b>: laboratorul face și designul.{% else %}Prețul unui caz = preț pe unitate × cantitate (câte elemente sau arcade).{% endif %}</p></div></div>
 <div class="card" style="margin-bottom:16px">
   <h2>Adaugă lucrare</h2>
   <form method="post" class="row">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="field" style="flex:1.4"><label>Categorie</label><input name="category" list="cats" placeholder="ex. Clinici"></div>
     <div class="field" style="flex:3"><label>Denumire</label><input name="name" required placeholder="ex. Coroană zirconiu monolit"></div>
-    <div class="field"><label>Unitate</label><input name="unit" value="element"></div>
-    <div class="field"><label>Preț STL / unic</label><input name="price" required inputmode="decimal"></div>
-    <div class="field"><label>Preț CAD</label><input name="price_cad" inputmode="decimal" placeholder="opțional"></div>
+    <div class="field"><label>Unitate</label><input name="unit" value="element" list="units"></div>
+    <div class="field"><label>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</label><input name="price" required inputmode="decimal"></div>
+    {% if cadcol %}<div class="field"><label>Preț CAD</label><input name="price_cad" inputmode="decimal" placeholder="opțional"></div>{% endif %}
     <div class="field" style="flex:0 0 105px"><label>Monedă</label><select name="currency">{% for c in CURRENCIES %}<option>{{ c }}</option>{% endfor %}</select></div>
     <div class="field shrink"><button class="btn primary">Adaugă</button></div>
   </form>
+  <datalist id="units"><option>element</option><option>arcadă</option><option>bucată</option><option>lucrare</option><option>model</option></datalist>
   <datalist id="cats">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</datalist>
 </div>
 {% for cat, items in groups.items() %}
@@ -24,14 +26,14 @@
   <div class="card table-card" style="margin-bottom:16px">
     <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }} <span class="muted small" style="font-weight:400">· {{ items|length }} lucrări</span></h2></div>
     <table>
-      <thead><tr><th>Denumire</th><th>Unitate</th><th>Preț STL / unic</th><th>Preț CAD</th><th>Monedă</th><th>Activ</th><th></th></tr></thead>
+      <thead><tr><th>Denumire</th><th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th><th></th></tr></thead>
       <tbody>
       {% for w in items %}
         <tr style="{{ 'opacity:.55' if not w.active }}">
           <td><input form="w{{ w.id }}" name="name" value="{{ w.name }}"></td>
-          <td style="width:110px"><input form="w{{ w.id }}" name="unit" value="{{ w.unit }}"></td>
+          <td style="width:110px"><input form="w{{ w.id }}" name="unit" value="{{ w.unit }}" list="units"></td>
           <td style="width:120px"><input form="w{{ w.id }}" name="price" value="{{ '%.2f'|format(w.price) }}"></td>
-          <td style="width:120px"><input form="w{{ w.id }}" name="price_cad" value="{{ '%.2f'|format(w.price_cad) if w.price_cad is not none else '' }}" placeholder="—"></td>
+          {% if cadcol %}<td style="width:120px"><input form="w{{ w.id }}" name="price_cad" value="{{ '%.2f'|format(w.price_cad) if w.price_cad is not none else '' }}" placeholder="—"></td>{% endif %}
           <td style="width:110px"><select form="w{{ w.id }}" name="currency">{% for c in CURRENCIES %}<option {{ 'selected' if c == w.currency }}>{{ c }}</option>{% endfor %}</select></td>
           <td style="width:60px"><input form="w{{ w.id }}" type="checkbox" name="active" value="1" {{ 'checked' if w.active }} style="width:auto"></td>
           <td style="width:100px" class="right"><button form="w{{ w.id }}" class="btn sm">Salvează</button></td>
