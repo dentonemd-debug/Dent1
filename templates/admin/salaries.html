@@ -8,19 +8,27 @@
 {% with endpoint='admin_salaries', ep_args={}, rate=None, show_balance_toggle=false %}{% include 'admin/_period.html' %}{% endwith %}
 <div class="card table-card">
   <table>
-    <thead><tr><th>Tehnician</th><th class="right">Cazuri</th><th class="right">Manopere</th><th class="right">De plată</th><th></th></tr></thead>
+    <thead><tr><th>Tehnician</th><th style="width:250px">Salariu fix / lună</th><th class="right">Cazuri</th><th class="right">Manopere</th><th class="right">De plată</th><th></th></tr></thead>
     <tbody>
     {% for t in techs %}
       <tr class="click" data-href="{{ url_for('salary_view', tech_id=t.id, de=p.start, pana=p.end) }}">
         <td><b>{{ t.name }}</b>{% if t.role == 'admin' %} <span class="muted small">· administrator</span>{% endif %}</td>
+        <td onclick="event.stopPropagation()" style="cursor:default">
+          <form method="post" action="{{ url_for('admin_fixed_salary', tech_id=t.id) }}" class="fixsal">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}">
+            <input name="fixed_salary" value="{{ '%g'|format(t.fixed_salary) if t.fixed_salary and t.salaried else '' }}" placeholder="pe etape" inputmode="decimal" aria-label="Salariu fix lunar">
+            <select name="fixed_currency" aria-label="Moneda">{% for cu in currencies %}<option {{ 'selected' if cu == (t.fixed_currency or 'MDL') }}>{{ cu }}</option>{% endfor %}</select>
+            <button class="btn sm" title="Salvează salariul fix">✓</button>
+          </form></td>
         <td class="right">{{ t.n_cases or '—' }}</td><td class="right">{{ t.n or '—' }}</td>
         <td class="right nowrap">{% if t.edited %}<span class="badge" title="Raport editat manual">editat</span> {% endif %}<b>{% for k, v in t.totals.items() %}{{ v|money(k) }}{{ '<br>'|safe if not loop.last }}{% else %}{{ 0|money('MDL') }}{% endfor %}</b></td>
         <td class="right nowrap"><a class="btn sm" href="{{ url_for('salary_view', tech_id=t.id, de=p.start, pana=p.end) }}">Raport</a>
-          {% if t.n %}<a class="btn sm" href="{{ url_for('salary_file', tech_id=t.id, fmt='pdf', de=p.start, pana=p.end) }}">PDF</a>{% endif %}</td>
+          {% if t.n or t.totals %}<a class="btn sm" href="{{ url_for('salary_file', tech_id=t.id, fmt='pdf', de=p.start, pana=p.end) }}">PDF</a>{% endif %}</td>
       </tr>
     {% endfor %}
-    <tr class="tot"><td><b>Total</b></td><td></td><td></td><td class="right nowrap"><b>{% for k, v in grand.items() %}{{ v|money(k) }}{{ '<br>'|safe if not loop.last }}{% else %}{{ 0|money('MDL') }}{% endfor %}</b></td><td></td></tr>
+    <tr class="tot"><td><b>Total</b></td><td></td><td></td><td></td><td class="right nowrap"><b>{% for k, v in grand.items() %}{{ v|money(k) }}{{ '<br>'|safe if not loop.last }}{% else %}{{ 0|money('MDL') }}{% endfor %}</b></td><td></td></tr>
     </tbody>
   </table>
+  <p class="muted small" style="margin:12px 16px">Salariul fix se adaugă la „De plată” pentru perioada aleasă{% if p_months != 1 %} ({{ '%g'|format(p_months) }} luni){% endif %}. Cine are salariu fix nu primește bani separat pe etapele bifate; lasă câmpul gol ca tehnicianul să fie plătit pe etape.</p>
 </div>
 {% endblock %}

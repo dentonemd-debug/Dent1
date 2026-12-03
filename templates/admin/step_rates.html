@@ -11,6 +11,7 @@
   <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end">
     <div class="field" style="margin:0;max-width:180px"><label>Coeficient</label><input name="coef" id="coef" value="{{ '%g'|format(tech.step_coef if tech.step_coef is not none else 1) }}" inputmode="decimal"></div>
     <label style="display:flex;gap:10px;align-items:center;padding-bottom:12px;width:auto;margin:0;font-size:14.5px"><input type="checkbox" name="salaried" id="salaried" value="1" {{ 'checked' if tech.salaried }} style="width:18px;height:18px;flex:none;margin:0"> <span style="font-weight:400"><b>La salariu fix</b> · etapele bifate nu se plătesc separat</span></label>
+    <div class="field" style="margin:0;max-width:240px"><label>Salariu fix pe lună</label><div style="display:flex;gap:6px"><input name="fixed_salary" value="{{ '%g'|format(tech.fixed_salary) if tech.fixed_salary else '' }}" placeholder="—" inputmode="decimal" style="min-width:0"><select name="fixed_currency" style="width:84px;flex:none">{% for cu in ('MDL','EUR') %}<option {{ 'selected' if cu == (tech.fixed_currency or 'MDL') }}>{{ cu }}</option>{% endfor %}</select></div></div>
   </div>
   <p class="muted small" style="margin:10px 0 0">Ex.: coeficient 1,2 → o etapă cu tariful de bază 100 MDL înseamnă 120 MDL pentru {{ tech.name }}.</p>
 </div>

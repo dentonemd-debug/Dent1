@@ -217,6 +217,7 @@ MIGRATIONS = {
               ("tg_chat_id", "TEXT"), ("tg_token", "TEXT"),
               ("step_coef", "REAL NOT NULL DEFAULT 1"),   # coeficientul tehnicianului la tarifele etapelor
               ("salaried", "INTEGER NOT NULL DEFAULT 0"),
+              ("fixed_salary", "REAL"), ("fixed_currency", "TEXT NOT NULL DEFAULT 'MDL'"),   # salariul fix lunar
               ("division", "TEXT NOT NULL DEFAULT 'lab'"),   # clienți: partea căreia îi aparțin (lab | cam)
               ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
@@ -2626,7 +2627,33 @@ def salary_base_rows(tech_id, period):
                  qty=r["qty"], rate=r["rate"], currency=r["currency"], hidden=False) for r in rows]
     out = base + salary_step_rows(tech_id, period)
     out.sort(key=lambda r: (r["date"][6:10], r["date"][3:5], r["date"][:2]))  # dd.mm.yyyy → cronologic
-    return out
+    return fixed_salary_rows(tech_id, period) + out
+
+
+def fixed_salary_months(period):
+    """Câte luni de salariu intră în perioadă: o lună întreagă = 1; o bucată de lună = zilele ei / zilele lunii."""
+    import calendar
+    start, end = period["start"], period["end"]
+    start = start if isinstance(start, date) else datetime.strptime(str(start), "%Y-%m-%d").date()
+    end = end if isinstance(end, date) else datetime.strptime(str(end), "%Y-%m-%d").date()
+    total, y, m = 0.0, start.year, start.month
+    while (y, m) <= (end.year, end.month):
+        dim = calendar.monthrange(y, m)[1]
+        a = max(start, date(y, m, 1))
+        b = min(end, date(y, m, dim))
+        total += ((b - a).days + 1) / dim
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return round(total, 2)
+
+
+def fixed_salary_rows(tech_id, period):
+    t = q("SELECT salaried, fixed_salary, fixed_currency FROM users WHERE id=?", (tech_id,), one=True)
+    if not t or not t["salaried"] or not t["fixed_salary"]:
+        return []
+    months = fixed_salary_months(period)
+    return [dict(work_id="fix", case_id=None, date=fmt_d(str(period["start"])), code="", patient="", client="",
+                 work="Salariu fix" + ("" if months == 1 else f" ({months:g} luni)"), teeth="",
+                 qty=months, rate=float(t["fixed_salary"]), currency=t["fixed_currency"] or "MDL", hidden=False, fixed=True)]
 
 
 def salary_step_rows(tech_id, period):
@@ -2749,11 +2776,14 @@ def salary_edit_view(tech_id):
 @perm_required("salaries")
 def admin_salaries():
     p = report_period()
-    techs = q("""SELECT u.id, u.name, u.role, u.active, COUNT(w.id) AS n, COUNT(DISTINCT w.case_id) AS n_cases,
+    techs = q("""SELECT u.id, u.name, u.role, u.active, u.salaried, u.fixed_salary, u.fixed_currency,
+                        COUNT(w.id) AS n, COUNT(DISTINCT w.case_id) AS n_cases,
                         COALESCE(SUM(w.amount),0) AS total
                  FROM users u LEFT JOIN tech_work w ON w.tech_id=u.id AND w.done_on BETWEEN ? AND ?
-                 WHERE u.role IN ('tech','reception','admin') GROUP BY u.id
+                 WHERE u.role IN ('tech','reception','admin')
+                 GROUP BY u.id, u.name, u.role, u.active, u.salaried, u.fixed_salary, u.fixed_currency
                  HAVING u.active=1 OR COUNT(w.id)>0 ORDER BY u.role='admin', u.name""", (p["start"], p["end"]))
+    p_months = fixed_salary_months(p)
     techs = [dict(t) for t in techs]
     for t in techs:  # totalul din raport, inclusiv modificările manuale (bonusuri, rețineri)
         d = salary_data(t["id"], p)
@@ -2762,7 +2792,26 @@ def admin_salaries():
     for t in techs:
         for k, v in t["totals"].items():
             grand[k] = round(grand.get(k, 0) + v, 2)
-    return render_template("admin/salaries.html", p=p, techs=techs, presets=report_presets(), grand=grand)
+    return render_template("admin/salaries.html", p=p, techs=techs, presets=report_presets(), grand=grand,
+                           currencies=CURRENCIES, p_months=p_months)
+
+
+@app.route("/admin/salarizare/fix/<int:tech_id>", methods=["POST"])
+@perm_required("salaries")
+def admin_fixed_salary(tech_id):
+    """Salariul fix lunar, pus direct din „Salarizare tehnicieni”. Gol = fără salariu fix (plătit pe etape)."""
+    t = q("SELECT * FROM users WHERE id=? AND role IN ('tech','reception','admin')", (tech_id,), one=True)
+    if not t:
+        abort(404)
+    if t["is_owner"] and not g.user["is_owner"]:
+        abort(403)
+    amount = parse_price(request.form.get("fixed_salary"))
+    ex("UPDATE users SET fixed_salary=?, fixed_currency=?, salaried=? WHERE id=?",
+       (amount, request.form.get("fixed_currency") if request.form.get("fixed_currency") in CURRENCIES else "MDL",
+        1 if amount else 0, tech_id))
+    flash(f"{t['name']}: " + (f"salariu fix {fmt_money(amount, request.form.get('fixed_currency') or 'MDL')} pe lună. Etapele bifate nu se mai plătesc separat."
+                              if amount else "fără salariu fix, plătit pe etape."), "ok")
+    return redirect(request.form.get("next") or url_for("admin_salaries"))
 
 
 @app.route("/salarizare/<int:tech_id>")
@@ -3080,7 +3129,9 @@ def admin_step_rates(tech_id):
         coef = max(0.0, min(coef, 10.0))
         if tech["role"] == "admin" and not is_owner() and tech_id != g.user["id"]:
             abort(403)  # tarifele altor administratori le schimbă doar administratorul principal
-        ex("UPDATE users SET step_coef=?, salaried=? WHERE id=?", (coef, 1 if f.get("salaried") else 0, tech_id))
+        ex("UPDATE users SET step_coef=?, salaried=?, fixed_salary=?, fixed_currency=? WHERE id=?",
+           (coef, 1 if f.get("salaried") else 0, parse_price(f.get("fixed_salary")),
+            f.get("fixed_currency") if f.get("fixed_currency") in CURRENCIES else "MDL", tech_id))
         n = 0
         for st in steps:
             v = parse_price(f.get(f"p_{st['id']}"))

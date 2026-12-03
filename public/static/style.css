@@ -479,3 +479,4 @@ button.wt-box{cursor:pointer}
 .saveall{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid #eceef1}
 .saveall .btn{min-width:140px}.saveall.dirty .sa-hint{color:#800020;font-weight:600}.saveall.dirty .sa-hint::before{content:"Ai modificări nesalvate · "}
 .step-form .step-cur{flex:0 0 76px;padding-left:8px;padding-right:4px}
+.fixsal{display:flex;gap:6px;align-items:center;margin:0}.fixsal input{width:100px;margin:0;padding:6px 8px;text-align:right}.fixsal select{width:74px;margin:0;padding:6px 4px}
