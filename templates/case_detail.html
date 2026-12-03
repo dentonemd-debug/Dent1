@@ -213,6 +213,17 @@
     <div class="card" id="etape">
       <h2>Etape de lucru</h2>
       {{ steps_block(tracks, c, request.path ~ '#etape', interactive=is_lab()) }}
+      {% set tr = tracks|selectattr('n')|list %}
+      {% if can('production') and tr and (tr|rejectattr('finished')|list|length == 0) and c.status not in ('gata','livrat','anulat') %}
+      <div class="alldone">
+        <b>✓ Toate etapele sunt finalizate.</b> Marchează lucrarea:
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          {% for st, lbl, cls in (('gata','Gata de livrare','btn primary'),('livrat','Livrată','btn')) %}
+          <form method="post" action="{{ url_for('case_stage', case_id=c.id) }}" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ request.path }}"><button class="{{ cls }}" name="stage" value="{{ st }}">{{ lbl }}</button></form>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
     </div>
     {% endif %}
     <div class="card">
