@@ -48,6 +48,7 @@
       <select form="saveall" name="new_cur" class="step-cur" aria-label="Moneda">{% for cu in currencies %}<option>{{ cu }}</option>{% endfor %}</select>
       <select form="saveall" name="new_unit">{% for k, l in units.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
     </div>
+    <button form="saveall" class="btn sm primary" style="flex:none">+ Adaugă</button>
   </div>
   <form method="post" id="saveall" class="saveall">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="saveall">
