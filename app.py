@@ -224,7 +224,8 @@ MIGRATIONS = {
                    ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
                    ("deleted", "INTEGER NOT NULL DEFAULT 0"),    # șters din liste; rămâne doar pentru istoricul cazurilor
                    ("pos", "INTEGER NOT NULL DEFAULT 0")],       # ordinea în categorie
-    "cases": [("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
+    "cases": [("created_by", "INTEGER"),   # cine a creat cazul (un doctor poate trimite în numele unui coleg de clinică)
+              ("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
               ("work_summary", "TEXT NOT NULL DEFAULT ''"),
@@ -975,8 +976,8 @@ def get_case_or_404(case_id):
              WHERE c.id=?""", (case_id,), one=True)
     if c is None:
         abort(404)
-    if g.user["role"] == "doctor" and c["doctor_id"] != g.user["id"]:
-        abort(404)  # doctorii nu văd cazurile altor doctori
+    if g.user["role"] == "doctor" and c["doctor_id"] != g.user["id"] and c["created_by"] != g.user["id"]:
+        abort(404)  # doctorii nu văd cazurile altor doctori (doar pe ale lor și pe cele trimise de ei pentru un coleg)
     if is_lab():
         if c["division"] not in user_divs():
             abort(404)  # angajatul nu are acces la partea respectivă
@@ -1405,8 +1406,8 @@ def cases():
              LEFT JOIN work_types w ON w.id=c.work_type_id WHERE 1=1"""
     args = []
     if g.user["role"] == "doctor":
-        sql += " AND c.doctor_id=?"
-        args.append(g.user["id"])
+        sql += " AND (c.doctor_id=? OR c.created_by=?)"
+        args += [g.user["id"], g.user["id"]]
     elif search:
         # căutarea găsește lucrarea în ambele părți la care are acces utilizatorul (1LAB și 1LAB CAM)
         divs = user_divs()
@@ -1605,32 +1606,56 @@ def case_new():
     div = user_divs()[0] if g.user["role"] == "doctor" else cur_div()
     work_types = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
                       ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (div,)), div)
-    doctors = q("SELECT * FROM users WHERE role='doctor' AND active=1 AND division=? ORDER BY name", (div,)) if g.user["role"] != "doctor" else []
+    # Clinica întâi, apoi doctorul ei. Laboratorul alege din toate clinicile; un doctor vede doar clinica lui,
+    # cu el primul și colegii lui de clinică după (poate trimite o lucrare și în numele unui coleg).
+    if g.user["role"] != "doctor":
+        doctors = q("""SELECT u.*, COALESCE(u.clinic_id, -u.id) AS ckey,
+                              COALESCE(NULLIF(cl.name,''), NULLIF(u.clinic,''), u.name) AS cname
+                       FROM users u LEFT JOIN clinics cl ON cl.id=u.clinic_id
+                       WHERE u.role='doctor' AND u.active=1 AND u.division=? ORDER BY lower(u.name)""", (div,))
+    elif g.user["clinic_id"]:
+        doctors = q("""SELECT u.*, u.clinic_id AS ckey, COALESCE(NULLIF(cl.name,''), u.clinic) AS cname
+                       FROM users u LEFT JOIN clinics cl ON cl.id=u.clinic_id
+                       WHERE u.role='doctor' AND u.active=1 AND u.clinic_id=?
+                       ORDER BY u.id<>?, lower(u.name)""", (g.user["clinic_id"], g.user["id"]))
+        doctors = doctors if len(doctors) > 1 else []
+    else:
+        doctors = []
+    clinics = []
+    for d in doctors:
+        if (d["ckey"], d["cname"]) not in clinics:
+            clinics.append((d["ckey"], d["cname"]))
+    clinics.sort(key=lambda x: x[1].lower())
     # Doctorul vede prețurile lui; administratorul vede lista generală (prețul clientului se aplică la salvare)
     prices = client_prices(g.user["id"]) if g.user["role"] == "doctor" else {}
     if request.method == "POST":
         f = request.form
-        doctor_id = int(f.get("doctor_id") or 0) if g.user["role"] != "doctor" else g.user["id"]
+        if g.user["role"] != "doctor":
+            doctor_id = int(f.get("doctor_id") or 0)
+        else:  # doctorul: el sau un coleg din aceeași clinică
+            doctor_id = int(f.get("doctor_id") or g.user["id"])
+            if doctor_id not in [d["id"] for d in doctors]:
+                doctor_id = g.user["id"]
         if g.user["role"] != "doctor" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor' AND division=?", (doctor_id, div), one=True):
-            flash("Alege doctorul.", "error")
-            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
+            flash("Alege clinica și doctorul.", "error")
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
         patient = f.get("patient_code", "").strip()
         if not patient:
             flash("Codul pacientului este obligatoriu.", "error")
-            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
         if not f.get("confirm_new"):
             dup = q("""SELECT id, code FROM cases WHERE doctor_id=? AND lower(patient_code)=lower(?)
                        AND status NOT IN ('livrat','anulat') ORDER BY id DESC""", (doctor_id, patient), one=True)
             if dup:
-                return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices, dup=dup)
+                return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices, dup=dup)
         urgent = 1 if f.get("urgent") == "1" else 0
         if urgent and not f.get("due_date"):
             flash("Pentru un caz urgent alege și termenul dorit.", "error")
-            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
         items, err = parse_items(f.get("items", ""), doctor_id)
         if err:
             flash(err, "error")
-            return render_template("case_new.html", work_types=work_types, doctors=doctors, form=f, prices=prices)
+            return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
         code = next_case_code(div)
         implant = ""
         if f.get("on_implant"):
@@ -1645,13 +1670,13 @@ def case_new():
         first = items[0]
         case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity,
                         due_date, notes, price_total, variant, currency, stage, implant, work_summary, connectors,
-                        urgent, urgent_note, due_time, division)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?,?,?)""",
+                        urgent, urgent_note, due_time, division, created_by)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?,?,?,?)""",
                      (code, doctor_id, patient, first["wt"]["id"], all_teeth, shade,
                       sum(it["qty"] for it in items), f.get("due_date") or None, f.get("notes", "").strip(),
                       round(sum(it["price"] for it in items), 2), first["variant"], first["wt"]["currency"], implant,
                       items_summary(items), connectors, urgent, f.get("urgent_note", "").strip()[:200] if urgent else "",
-                      clean_time(f.get("due_time")) if f.get("due_date") else "", div))
+                      clean_time(f.get("due_time")) if f.get("due_date") else "", div, g.user["id"]))
         for pos, it in enumerate(items):
             ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                   VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
@@ -1667,12 +1692,13 @@ def case_new():
         if g.user["role"] == "doctor":
             c = get_case_or_404(case_id)
             notify_lab(c, ("🔴 URGENT · " if urgent else "") + f"Lucrare nouă: {code}", [case_line(c), f"Doctor: {c['doctor_name']}"
-                       + (f" · {c['clinic']}" if c["clinic"] else ""),
+                       + (f" · {c['clinic']}" if c["clinic"] else "")
+                       + (f" (trimis de {g.user['name']})" if doctor_id != g.user["id"] else ""),
                        due_text(c)] + (["🎙 Are un mesaj vocal atașat"] if voice_id else [])
                        + ([f"Motiv urgență: {c['urgent_note']}"] if urgent and c["urgent_note"] else []))
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
-    return render_template("case_new.html", work_types=work_types, doctors=doctors, form={}, prices=prices)
+    return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form={}, prices=prices)
 
 
 @app.context_processor

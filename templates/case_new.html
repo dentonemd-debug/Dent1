@@ -19,10 +19,31 @@
     <div class="card step">
       <h2><span class="num">1</span> Pacient</h2>
       {% if doctors %}
-      <div class="field"><label>{{ 'Client *' if cam else 'Doctor *' }}</label>
-        <select name="doctor_id" required><option value="">— alege —</option>
-          {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if form.get('doctor_id')|string == d.id|string }}>{{ d.name }}{% if d.clinic %} · {{ d.clinic }}{% endif %}</option>{% endfor %}
-        </select></div>
+      {% set sel_doc = (form.get('doctor_id') or (g.user.id if g.user.role == 'doctor' else ''))|string %}
+      {% set sel_cl = (doctors|selectattr('id', 'equalto', sel_doc|int)|map(attribute='ckey')|first)|default('') %}
+      <div class="docpick">
+        <div class="field"><label>{{ 'Firmă *' if cam else 'Clinică *' }}</label>
+          {% if g.user.role == 'doctor' %}<input value="{{ clinics[0][1] }}" disabled>
+          {% else %}<select id="clinic-pick" required><option value="">— alege —</option>
+            {% for k, n in clinics %}<option value="{{ k }}" {{ 'selected' if k|string == sel_cl|string }}>{{ n }}</option>{% endfor %}
+          </select>{% endif %}</div>
+        <div class="field"><label>{{ 'Client *' if cam else 'Doctor *' }}</label>
+          <select name="doctor_id" id="doctor-pick" required>
+            {% if g.user.role != 'doctor' %}<option value="">— alege clinica întâi —</option>{% endif %}
+            {% for d in doctors %}<option value="{{ d.id }}" data-clinic="{{ d.ckey }}" {{ 'selected' if sel_doc == d.id|string }}>{{ d.name }}{% if g.user.role == 'doctor' and d.id == g.user.id %} (eu){% endif %}</option>{% endfor %}
+          </select></div>
+      </div>
+      {% if g.user.role != 'doctor' %}
+      <script>
+      (function(){var c=document.getElementById('clinic-pick'),d=document.getElementById('doctor-pick');
+        var all=Array.from(d.options).filter(o=>o.value);
+        function sync(keep){var k=c.value,opts=all.filter(o=>o.dataset.clinic===k);
+          d.innerHTML='';var ph=document.createElement('option');ph.value='';ph.textContent=k?'— alege doctorul —':'— alege clinica întâi —';d.appendChild(ph);
+          opts.forEach(o=>d.appendChild(o));
+          if(!keep||!opts.some(o=>o.selected)){d.value=opts.length===1?opts[0].value:''}}
+        c.addEventListener('change',function(){sync(false)});sync(true);})();
+      </script>
+      {% endif %}
       {% endif %}
       <div class="field" style="max-width:440px"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
         <div class="muted small">Fără numele complet al pacientului.</div></div>
