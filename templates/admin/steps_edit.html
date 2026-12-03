@@ -13,12 +13,12 @@
     </div>
     <datalist id="wt-cats">{% for c in cats %}<option value="{{ c }}">{% endfor %}</datalist>
   </form>
-  <p class="muted" style="margin:0">Ordinea de aici e ordinea de pe fișa QR. <b>Tariful de bază</b> se înmulțește cu coeficientul fiecărui tehnician (sau se folosește tariful lui personal). Lasă tariful gol pentru etapele fără cost.</p></div></div>
+  <p class="muted" style="margin:0">Ordinea de aici e ordinea de pe fișa QR. <b>Tariful de bază</b> (în MDL sau EUR) se înmulțește cu coeficientul fiecărui tehnician (sau se folosește tariful lui personal). Lasă tariful gol pentru etapele fără cost.</p></div></div>
 
 <form id="delst" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete_many"></form>
 {% call bulk_bar('delst', 'etape') %}Etapele dispar din flux și de pe fișa QR. Cazurile care le-au bifat deja le păstrează în istoric.{% endcall %}
 <div class="card">
-  <div class="step-edit step-hd muted small"><input type="checkbox" class="bsel-all" data-form="delst" aria-label="Selectează tot" style="width:16px;height:16px;margin:0;flex:none"><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 110px">Tarif de bază, MDL</span><span style="flex:1 1 150px">Se plătește</span></div><span style="width:118px"></span></div>
+  <div class="step-edit step-hd muted small"><input type="checkbox" class="bsel-all" data-form="delst" aria-label="Selectează tot" style="width:16px;height:16px;margin:0;flex:none"><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 178px">Tarif de bază</span><span style="flex:1 1 150px">Se plătește</span></div><span style="width:118px"></span></div>
   {% for s in steps %}
   <div class="step-edit">
     <input type="checkbox" class="bsel" form="delst" name="ids" value="{{ s.id }}" data-name="{{ s.name }}" aria-label="Selectează {{ s.name }}" style="width:16px;height:16px;margin:0;flex:none">
@@ -26,6 +26,7 @@
     <div class="step-form">
       <input form="saveall" name="name_{{ s.id }}" value="{{ s.name }}" maxlength="80" aria-label="Denumirea etapei">
       <input form="saveall" name="price_{{ s.id }}" value="{{ '%g'|format(s.price) if s.price is not none else '' }}" placeholder="fără cost" inputmode="decimal" class="step-price" aria-label="Tarif de bază">
+      <select form="saveall" name="cur_{{ s.id }}" class="step-cur" aria-label="Moneda">{% for cu in currencies %}<option {{ 'selected' if cu == s.currency }}>{{ cu }}</option>{% endfor %}</select>
       <select form="saveall" name="unit_{{ s.id }}" aria-label="Se plătește">{% for k, l in units.items() %}<option value="{{ k }}" {{ 'selected' if k == s.unit }}>{{ l }}</option>{% endfor %}</select>
     </div>
     <form method="post" class="step-tools">
@@ -44,6 +45,7 @@
     <div class="step-form">
       <input form="saveall" name="new_name" placeholder="Etapă nouă, ex. Stratificare ceramică" maxlength="80">
       <input form="saveall" name="new_price" placeholder="fără cost" inputmode="decimal" class="step-price">
+      <select form="saveall" name="new_cur" class="step-cur" aria-label="Moneda">{% for cu in currencies %}<option>{{ cu }}</option>{% endfor %}</select>
       <select form="saveall" name="new_unit">{% for k, l in units.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
     </div>
   </div>

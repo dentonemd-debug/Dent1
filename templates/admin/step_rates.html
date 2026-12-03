@@ -24,9 +24,9 @@
       {% if s.work_type_id != ns.wt %}{% set ns.wt = s.work_type_id %}<tr><td colspan="4" style="background:#f6f7f9;font-weight:650">{{ s.wt_name }}</td></tr>{% endif %}
       <tr>
         <td>{{ s.name }} <span class="muted small">· {{ units[s.unit] }}</span></td>
-        <td class="right nowrap muted">{{ '%g'|format(s.price) if s.price else '—' }}</td>
-        <td class="right nowrap"><b class="calc" data-base="{{ s.price or 0 }}">{{ '%g'|format(((s.price or 0) * (tech.step_coef or 1))|round(2)) if s.price else '—' }}</b></td>
-        <td class="right"><input name="p_{{ s.id }}" value="{{ '%g'|format(custom[s.id]) if s.id in custom else '' }}" placeholder="—" inputmode="decimal" style="width:110px;text-align:right"></td>
+        <td class="right nowrap muted">{{ ('%g'|format(s.price) ~ ' ' ~ s.currency) if s.price else '—' }}</td>
+        <td class="right nowrap"><b class="calc" data-base="{{ s.price or 0 }}">{{ '%g'|format(((s.price or 0) * (tech.step_coef or 1))|round(2)) if s.price else '—' }}</b>{% if s.price %} <span class="muted small">{{ s.currency }}</span>{% endif %}</td>
+        <td class="right"><input name="p_{{ s.id }}" value="{{ '%g'|format(custom[s.id]) if s.id in custom else '' }}" placeholder="—" inputmode="decimal" style="width:110px;text-align:right"> <span class="muted small">{{ s.currency }}</span></td>
       </tr>
     {% endfor %}
     </tbody>

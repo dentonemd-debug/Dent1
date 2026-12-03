@@ -14,12 +14,12 @@
       <tr class="click" data-href="{{ url_for('salary_view', tech_id=t.id, de=p.start, pana=p.end) }}">
         <td><b>{{ t.name }}</b>{% if t.role == 'admin' %} <span class="muted small">· administrator</span>{% endif %}</td>
         <td class="right">{{ t.n_cases or '—' }}</td><td class="right">{{ t.n or '—' }}</td>
-        <td class="right nowrap">{% if t.edited %}<span class="badge" title="Raport editat manual">editat</span> {% endif %}<b>{{ t.total|money('MDL') }}</b></td>
+        <td class="right nowrap">{% if t.edited %}<span class="badge" title="Raport editat manual">editat</span> {% endif %}<b>{% for k, v in t.totals.items() %}{{ v|money(k) }}{{ '<br>'|safe if not loop.last }}{% else %}{{ 0|money('MDL') }}{% endfor %}</b></td>
         <td class="right nowrap"><a class="btn sm" href="{{ url_for('salary_view', tech_id=t.id, de=p.start, pana=p.end) }}">Raport</a>
           {% if t.n %}<a class="btn sm" href="{{ url_for('salary_file', tech_id=t.id, fmt='pdf', de=p.start, pana=p.end) }}">PDF</a>{% endif %}</td>
       </tr>
     {% endfor %}
-    <tr class="tot"><td><b>Total</b></td><td></td><td></td><td class="right nowrap"><b>{{ grand|money('MDL') }}</b></td><td></td></tr>
+    <tr class="tot"><td><b>Total</b></td><td></td><td></td><td class="right nowrap"><b>{% for k, v in grand.items() %}{{ v|money(k) }}{{ '<br>'|safe if not loop.last }}{% else %}{{ 0|money('MDL') }}{% endfor %}</b></td><td></td></tr>
     </tbody>
   </table>
 </div>
