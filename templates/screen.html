@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<meta name="robots" content="noindex">
+<title>{{ D.name }} · Producție</title>
+<link rel="icon" href="/favicon.ico?v=2">
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#0b0b0c;color:#f2f2f3;font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{padding:2vw 2.4vw;min-height:100vh}
+.top{display:flex;align-items:center;gap:2vw;margin-bottom:1.6vw}
+.top img{height:3.2vw;min-height:34px}.top .tag{font-size:max(1vw,12px);letter-spacing:.22em;color:#8a8e96;font-weight:600}
+.clock{margin-left:auto;text-align:right}.clock b{font-size:max(3vw,30px);font-weight:700;letter-spacing:-.03em;display:block;line-height:1}
+.clock span{color:#8a8e96;font-size:max(1.05vw,13px)}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:1vw;margin-bottom:1.4vw}
+.st{background:#16171a;border:1px solid #26282d;border-radius:14px;padding:1vw 1.2vw}
+.st b{font-size:max(2.6vw,26px);display:block;line-height:1.05;font-weight:750;letter-spacing:-.03em}.st span{color:#9aa0a8;font-size:max(1vw,12px)}
+.st.red b{color:#ff5c6c}.st.amb b{color:#ffb020}.st.bor b{color:#e0607a}
+table{width:100%;border-collapse:separate;border-spacing:0 .45vw;font-size:max(1.2vw,14px)}
+th{text-align:left;color:#7d838c;font-weight:600;font-size:max(.85vw,11px);letter-spacing:.12em;text-transform:uppercase;padding:0 1vw}
+td{background:#16171a;padding:.85vw 1vw;border-top:1px solid #24262b;border-bottom:1px solid #24262b;vertical-align:middle}
+td:first-child{border-left:1px solid #24262b;border-radius:12px 0 0 12px}td:last-child{border-right:1px solid #24262b;border-radius:0 12px 12px 0}
+tr.urg td:first-child{box-shadow:inset .35vw 0 0 #A8213F}
+.code{font-weight:750;letter-spacing:-.01em;white-space:nowrap}.sub{color:#8a8e96;font-size:.82em;margin-top:2px}
+.step{display:inline-flex;align-items:center;gap:.5em;font-weight:650}.dot{width:.7em;height:.7em;border-radius:50%;background:#55595f;flex:none}
+.step.work .dot{background:#3ddc84;box-shadow:0 0 0 .25em rgba(61,220,132,.18)}.step.wait .dot{background:#ffb020}
+.bar{height:5px;border-radius:5px;background:#2a2c31;margin-top:.45em;overflow:hidden;max-width:220px}.bar i{display:block;height:100%;background:#d7d9dd}
+.due{white-space:nowrap;font-weight:650}.due.late{color:#ff5c6c}.due.today{color:#ffb020}.due.none{color:#6b6f76;font-weight:400}
+.urgb{display:inline-block;background:#A8213F;color:#fff;border-radius:6px;font-size:.7em;font-weight:800;padding:.15em .5em;margin-left:.5em;vertical-align:middle;letter-spacing:.04em}
+.empty{text-align:center;color:#8a8e96;padding:8vw 0;font-size:max(1.6vw,18px)}
+.foot{color:#55595f;font-size:max(.8vw,11px);margin-top:1vw;display:flex;justify-content:space-between}
+</style></head>
+<body>
+<div class="top">
+  <img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB">
+  <span class="tag">{{ 'PRODUCȚIE' if D.key == 'lab' else 'CAM CENTER · PRODUCȚIE' }}</span>
+  <div class="clock"><b id="clk">--:--</b><span id="day"></span></div>
+</div>
+<div class="stats">
+  <div class="st"><b>{{ stats.total }}</b><span>lucrări în lucru</span></div>
+  <div class="st bor"><b>{{ stats.urgent }}</b><span>urgente</span></div>
+  <div class="st red"><b>{{ stats.late }}</b><span>cu termenul depășit</span></div>
+  <div class="st amb"><b>{{ stats.today }}</b><span>termen azi</span></div>
+  <div class="st"><b>{{ stats.wait }}</b><span>așteaptă preluarea</span></div>
+</div>
+{% if rows %}
+<table>
+  <thead><tr><th>Cod</th><th>Lucrare</th><th>Clinică · pacient</th><th>Etapa acum</th><th>Termen</th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set c = r.c %}
+    {% set late = c.due_date and c.due_date < today_s %}
+    <tr class="{{ 'urg' if c.urgent }}">
+      <td><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}</td>
+      <td>{{ c.work_name or 'Lucrare' }}{% if c.teeth %}<div class="sub">{{ c.teeth }}</div>{% endif %}</td>
+      <td>{{ c.clinic or c.doctor_name }}<div class="sub">{{ c.patient_code }}</div></td>
+      <td>{% if r.cur %}<span class="step {{ 'work' if r.cur.working else 'wait' }}"><span class="dot"></span>{{ r.cur.step }}</span>
+            <div class="sub">{% if r.cur.working %}în lucru{% if r.cur.who %} · {{ r.cur.who }}{% endif %}{% else %}așteaptă preluarea{% endif %}</div>
+          {% elif r.n %}<span class="step work"><span class="dot"></span>Toate etapele gata</span>
+          {% else %}<span class="step"><span class="dot"></span>{{ STATUS_LABEL[c.status] }}</span>{% endif %}
+          {% if r.n %}<div class="bar"><i style="width:{{ (100 * r.n_done / r.n)|round|int }}%"></i></div>{% endif %}</td>
+      <td><span class="due {{ 'late' if late }}{{ ' today' if c.due_date == today_s }}{{ ' none' if not c.due_date }}">{% if c.due_date %}{{ 'Azi' if c.due_date == today_s else ('Mâine' if c.due_date == tomorrow_s else c.due_date|d) }}{% if c.due_time %} · {{ c.due_time }}{% endif %}{% else %}fără termen{% endif %}</span>
+          {% if late %}<div class="sub" style="color:#ff5c6c">depășit</div>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">Nicio lucrare în lucru acum.</div>{% endif %}
+<div class="foot"><span>{{ D.name }} · 1lab.md</span><span>Se actualizează singur în fiecare minut</span></div>
+<script>
+function t(){var d=new Date();document.getElementById('clk').textContent=d.toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'});
+document.getElementById('day').textContent=d.toLocaleDateString('ro-RO',{weekday:'long',day:'numeric',month:'long'})}t();setInterval(t,10000);
+</script>
+</body></html>

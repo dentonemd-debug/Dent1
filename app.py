@@ -2193,6 +2193,71 @@ def production():
                            soon=date.fromordinal(soon).isoformat())
 
 
+
+# ---------------------------------------------------------------- Ecranul din laborator (TV)
+def screen_token(new=False):
+    row = q("SELECT v FROM app_meta WHERE k='screen_token'", one=True)
+    if row and not new:
+        return row["v"]
+    tok = secrets.token_urlsafe(18)
+    ex("DELETE FROM app_meta WHERE k='screen_token'")
+    ex("INSERT INTO app_meta (k, v) VALUES ('screen_token', ?)", (tok,))
+    return tok
+
+
+def screen_rows(div):
+    """Lucrările active, fiecare cu etapa la care se află acum (și cine lucrează la ea)."""
+    rows = q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division=?"
+             " ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.due_time, c.id", (div,))
+    out = []
+    for c in rows:
+        lines = [(r["id"], r["work_type_id"]) for r in q("SELECT id, work_type_id FROM case_items WHERE case_id=? ORDER BY pos", (c["id"],))] \
+            or [(0, c["work_type_id"])]
+        done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
+        taken = {(r["item_id"], r["step_id"]): r for r in q(
+            "SELECT d.item_id, d.step_id, u.name FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?", (c["id"],))}
+        cur, n, n_done = None, 0, 0
+        for item_id, wt_id in lines:
+            for st in q("SELECT id, name FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,)):
+                n += 1
+                if (item_id, st["id"]) in done:
+                    n_done += 1
+                elif cur is None:
+                    t = taken.get((item_id, st["id"]))
+                    cur = dict(step=st["name"], who=(t["name"] if t else None), working=bool(t))
+        out.append(dict(c=c, cur=cur, n=n, n_done=n_done))
+    return out
+
+
+@app.route("/ecran/<token>")
+def lab_screen(token):
+    if not secrets.compare_digest(token, screen_token()):
+        abort(404)
+    div = request.args.get("parte") if request.args.get("parte") in DIVISIONS else "lab"
+    rows = screen_rows(div)
+    today_s = date.today().isoformat()
+    stats = dict(total=len(rows), urgent=sum(1 for r in rows if r["c"]["urgent"]),
+                 late=sum(1 for r in rows if r["c"]["due_date"] and r["c"]["due_date"] < today_s),
+                 today=sum(1 for r in rows if r["c"]["due_date"] == today_s),
+                 wait=sum(1 for r in rows if r["cur"] and not r["cur"]["working"]))
+    return render_template("screen.html", rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div],
+                           tomorrow_s=date.fromordinal(date.today().toordinal() + 1).isoformat())
+
+
+@app.route("/admin/ecran", methods=["GET", "POST"])
+@perm_required("users")
+def admin_screen():
+    if request.method == "POST":
+        screen_token(new=True)
+        flash("Am făcut un link nou. Cel vechi nu mai funcționează: deschide-l pe cel nou pe televizor.", "ok")
+        return redirect(url_for("admin_screen"))
+    base = (os.environ.get("PUBLIC_URL") or request.url_root).rstrip("/")
+    tok = screen_token()
+    links = [(DIVISIONS[k]["name"], f"{base}{url_for('lab_screen', token=tok)}" + ("" if k == "lab" else f"?parte={k}"))
+             for k in DIVISIONS]
+    return render_template("admin/screen.html", links=links)
+
+
 @app.route("/cazuri/<int:case_id>/eticheta")
 @perm_required("production")
 def case_label(case_id):

@@ -5,6 +5,7 @@
   <div><h1>{{ DIV().prod }} · {{ DIV().name }}</h1><p class="muted" style="margin:0">Fiecare lucrare, în etapa în care se află. Scanează eticheta de pe lădiță ca s-o muți mai departe.</p></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a class="btn" href="{{ url_for('scanner') }}">Scanează</a>
+    {% if can('users') %}<a class="btn" href="{{ url_for('admin_screen') }}" title="Link pentru televizorul din laborator">📺 Ecran laborator</a>{% endif %}
     <a class="btn" href="{{ url_for('labels_bulk') }}" target="_blank" title="Fișe QR pentru lucrările noi și primite">Fișe QR pentru lucrările noi</a>
   </div>
 </div>
