@@ -2230,9 +2230,10 @@ def screen_rows(div):
 
 
 @app.route("/ecran/<token>")
+@app.route("/tv/<token>", endpoint="lab_screen_short")
 def lab_screen(token):
-    env_tok = os.environ.get("SCREEN_TOKEN", "")
-    if not (secrets.compare_digest(token, screen_token()) or (env_tok and secrets.compare_digest(token, env_tok))):
+    ok = [screen_token(), os.environ.get("SCREEN_TOKEN", ""), os.environ.get("SCREEN_SHORT", "")]
+    if not any(t and secrets.compare_digest(token, t) for t in ok):
         abort(404)
     div = request.args.get("parte") if request.args.get("parte") in DIVISIONS else "lab"
     rows = screen_rows(div)
