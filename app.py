@@ -19,7 +19,7 @@ from functools import wraps
 
 import click
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
-                   request, send_file, session, url_for)
+                   jsonify, request, send_file, send_from_directory, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -1361,6 +1361,23 @@ def account():
 # --------------------------------------------------------------------------
 # Cazuri
 # --------------------------------------------------------------------------
+@app.route("/favicon.ico")
+def favicon():
+    # Safari și browserele vechi caută iconița aici, nu în SVG
+    return send_from_directory(os.path.join(app.static_folder, "brand"), "favicon.ico", mimetype="image/x-icon",
+                               max_age=86400)
+
+
+@app.route("/manifest.webmanifest")
+def web_manifest():
+    """Pentru „Adaugă pe ecranul principal”: iconița 1LAB în loc de o captură a paginii."""
+    icon = lambda n, sz: {"src": url_for("static", filename=f"brand/{n}"), "sizes": sz, "type": "image/png"}
+    return jsonify(name="1LAB", short_name="1LAB", start_url="/", display="standalone",
+                   background_color="#0b0b0c", theme_color="#0b0b0c",
+                   icons=[icon("icon-192.png", "192x192"), icon("icon-512.png", "512x512"),
+                          dict(icon("icon-512.png", "512x512"), purpose="maskable")]), 200, {"Content-Type": "application/manifest+json"}
+
+
 @app.route("/")
 @app.route("/ru", endpoint="index_ru")
 def index():
