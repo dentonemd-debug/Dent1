@@ -18,9 +18,11 @@
 <form id="delst" method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete_many"></form>
 {% call bulk_bar('delst', 'etape') %}Etapele dispar din flux și de pe fișa QR. Cazurile care le-au bifat deja le păstrează în istoric.{% endcall %}
 <div class="card">
-  <div class="step-edit step-hd muted small"><input type="checkbox" class="bsel-all" data-form="delst" aria-label="Selectează tot" style="width:16px;height:16px;margin:0;flex:none"><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 178px">Tarif de bază</span><span style="flex:1 1 150px">Se plătește</span></div><span style="width:118px"></span></div>
+  <div class="step-edit step-hd muted small"><input type="checkbox" class="bsel-all" data-form="delst" aria-label="Selectează tot" style="width:16px;height:16px;margin:0;flex:none"><span class="drag-h" style="visibility:hidden">⠿</span><span class="step-n" style="visibility:hidden">0</span><div class="step-form"><span style="flex:2 1 200px">Etapa</span><span style="flex:0 0 178px">Tarif de bază</span><span style="flex:1 1 150px">Se plătește</span></div><span style="width:40px"></span></div>
+  <div id="steplist" data-url="{{ request.path }}" data-csrf="{{ csrf_token() }}">
   {% for s in steps %}
-  <div class="step-edit">
+  <div class="step-edit step-row" data-id="{{ s.id }}">
+    <span class="drag-h" title="Trage ca să muți etapa" aria-label="Mută etapa {{ s.name }}">⠿</span>
     <input type="checkbox" class="bsel" form="delst" name="ids" value="{{ s.id }}" data-name="{{ s.name }}" aria-label="Selectează {{ s.name }}" style="width:16px;height:16px;margin:0;flex:none">
     <span class="step-n">{{ loop.index }}</span>
     <div class="step-form">
@@ -31,16 +33,16 @@
     </div>
     <form method="post" class="step-tools">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ s.id }}">
-      <button class="btn sm" name="action" value="up" title="Mută sus" {{ 'disabled' if loop.first }}>↑</button>
-      <button class="btn sm" name="action" value="down" title="Mută jos" {{ 'disabled' if loop.last }}>↓</button>
       <button class="btn sm danger" name="action" value="delete" title="Scoate etapa" onclick="return confirm('Scoți etapa „{{ s.name }}”? Cazurile care au bifat-o o păstrează în istoric.')">✕</button>
     </form>
   </div>
   {% else %}
   <p class="muted">Lucrarea nu are încă etape.</p>
   {% endfor %}
+  </div>
 
   <div class="step-edit step-add">
+    <span class="drag-h" style="visibility:hidden">⠿</span>
     <span class="step-n">+</span>
     <div class="step-form">
       <input form="saveall" name="new_name" placeholder="Etapă nouă, ex. Stratificare ceramică" maxlength="80">
@@ -81,4 +83,49 @@
   </div>
 </div>
 {{ bulk_js() }}
+<script>
+(function(){
+  var list=document.getElementById('steplist'); if(!list) return;
+  var drag=null, ph=null, startY=0, offY=0, before=null;
+  function rows(){return Array.from(list.querySelectorAll('.step-row'))}
+  function renumber(){rows().forEach(function(r,i){r.querySelector('.step-n').textContent=i+1})}
+  function save(){
+    var order=rows().map(function(r){return r.dataset.id}).join(',');
+    if(order===before) return;
+    var fd=new FormData(); fd.append('csrf_token',list.dataset.csrf); fd.append('action','reorder'); fd.append('order',order);
+    fetch(list.dataset.url,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'fetch'}})
+      .then(function(r){return r.json().catch(function(){return {ok:false}})})
+      .then(function(j){ if(j.ok){toast('Ordinea a fost salvată')} else {alert(j.error||'Ordinea nu s-a salvat. Reîncarcă pagina.')} })
+      .catch(function(){alert('Ordinea nu s-a salvat (fără conexiune). Reîncarcă pagina.')});
+  }
+  function toast(t){var el=document.getElementById('dnd-toast'); if(!el){el=document.createElement('div');el.id='dnd-toast';document.body.appendChild(el)}
+    el.textContent='✓ '+t; el.classList.add('on'); clearTimeout(el._t); el._t=setTimeout(function(){el.classList.remove('on')},1600)}
+  list.addEventListener('pointerdown',function(e){
+    var h=e.target.closest('.drag-h'); if(!h) return;
+    drag=h.closest('.step-row'); if(!drag) return;
+    e.preventDefault(); before=rows().map(function(r){return r.dataset.id}).join(',');
+    var rc=drag.getBoundingClientRect(); offY=e.clientY-rc.top;
+    ph=document.createElement('div'); ph.className='drag-ph'; ph.style.height=rc.height+'px';
+    drag.parentNode.insertBefore(ph,drag);
+    drag.classList.add('dragging'); drag.style.width=rc.width+'px'; drag.style.left=rc.left+'px'; drag.style.top=rc.top+'px';
+    document.body.appendChild(drag); h.setPointerCapture&&h.setPointerCapture(e.pointerId);
+  });
+  window.addEventListener('pointermove',function(e){
+    if(!drag) return; e.preventDefault();
+    drag.style.top=(e.clientY-offY)+'px';
+    var y=e.clientY, placed=false;
+    rows().forEach(function(r){ if(placed) return; var b=r.getBoundingClientRect(); if(y<b.top+b.height/2){list.insertBefore(ph,r);placed=true} });
+    if(!placed) list.appendChild(ph);
+    if(e.clientY<60) window.scrollBy(0,-12); else if(e.clientY>window.innerHeight-60) window.scrollBy(0,12);
+  },{passive:false});
+  function end(){
+    if(!drag) return;
+    drag.classList.remove('dragging'); drag.style.width=drag.style.left=drag.style.top='';
+    list.insertBefore(drag,ph); ph.remove(); ph=null;
+    drag.classList.add('dropped'); var d=drag; setTimeout(function(){d.classList.remove('dropped')},700);
+    drag=null; renumber(); save();
+  }
+  window.addEventListener('pointerup',end); window.addEventListener('pointercancel',end);
+})();
+</script>
 {% endblock %}

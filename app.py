@@ -3150,6 +3150,15 @@ def admin_steps_edit(wt_id):
                 else:
                     flash("Salvat.", "ok")
             return redirect(url_for("admin_steps_edit", wt_id=wt_id))
+        if action == "reorder":
+            # ordinea nouă, trimisă la tragerea unei etape de mâner (⠿); răspuns JSON, pagina nu se reîncarcă
+            ids = [int(x) for x in f.get("order", "").split(",") if x.strip().isdigit()]
+            mine = {st["id"] for st in steps}
+            if set(ids) != mine:
+                return jsonify(ok=False, error="Lista s-a schimbat între timp. Reîncarcă pagina."), 409
+            for n, i in enumerate(ids):
+                ex("UPDATE work_steps SET pos=? WHERE id=? AND work_type_id=?", (n, i, wt_id))
+            return jsonify(ok=True)
         if action == "saveall":
             changed = 0
             for st in steps:
