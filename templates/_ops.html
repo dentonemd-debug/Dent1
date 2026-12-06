@@ -15,7 +15,7 @@
 <label class="opk">
   <span class="opk-row"><input type="checkbox" name="op" value="{{ o.id }}"><span class="opk-name">{{ o.name }}</span>
     {% if show_rate %}<span class="opk-rate">{{ o.rate|money(o.currency) }}/{{ o.unit }}</span>{% endif %}</span>
-  <span class="opk-q"><span class="muted">{{ 'Dinți' if o.unit == 'dinte' else 'Cantitate' }}</span>
+  <span class="opk-q"><span class="muted">{{ 'Dinți' if o.unit == 'dinte' else ('Platforme' if o.unit == 'platforma' else 'Cantitate') }}</span>
     {% if o.locked %}<b class="opk-fixed" title="Cantitatea vine din lucrare și nu se poate schimba">{{ '%g'|format(o.qty) }}</b>
     {% else %}<input name="qty_{{ o.id }}" type="number" min="0.5" step="0.5" value="{{ o.qty }}" inputmode="decimal">{% endif %}</span>
 </label>

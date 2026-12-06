@@ -112,6 +112,9 @@ if (order) {
       const auto = o && ['element', 'dinte'].includes(o.dataset.unit) && it.teeth.length;
       if (auto) it.qty = it.teeth.length;
       qt.value = it.qty || 1; qt.readOnly = !!auto; qt.title = auto ? 'Calculată după dinții marcați' : 'Cantitate';
+      const plat = o && /platform/i.test(o.dataset.unit || '');
+      el.querySelector('.item-unit').textContent = plat ? 'platforme' : '';
+      if (plat) qt.title = 'Câte platforme (implanturi) are bara';
       const tt = ORDER.filter(t => it.teeth.includes(t));
       el.querySelector('.item-teeth').textContent = tt.length ? 'Dinți: ' + tt.join(', ') : (i === active ? 'Atinge dinții pe schemă ↓' : 'Fără dinți marcați');
       el.querySelector('.item-del').hidden = items.length === 1;

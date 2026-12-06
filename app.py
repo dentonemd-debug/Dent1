@@ -267,8 +267,8 @@ DEFAULT_OPERATIONS = [
     ("Montare dinți proteză", "caz", "finisare", 300),
     ("Model / soclare", "caz", "primit", 40),
 ]
-OP_UNITS = {"dinte": "dinte", "caz": "caz"}
-STEP_UNITS = {"dinte": "pe dinte / element", "caz": "pe lucrare"}
+OP_UNITS = {"dinte": "dinte", "caz": "caz", "platforma": "platformă"}
+STEP_UNITS = {"dinte": "pe dinte / element", "platforma": "pe platformă (bară pe implanturi)", "caz": "pe lucrare"}
 
 
 def parse_price(raw):
@@ -2625,7 +2625,7 @@ def case_teeth_count(c):
     return len(teeth_set(normalize_teeth(c["teeth"]))) or c["quantity"] or 1
 
 
-LOCKED_UNITS = ("dinte", "caz")  # cantitate fixă pentru tehnician (o poate corecta doar cine face salarizarea)
+LOCKED_UNITS = ("dinte", "caz", "platforma")  # cantitate fixă pentru tehnician (o poate corecta doar cine face salarizarea)
 
 
 def ops_for_case(c, tech_id):
@@ -2633,7 +2633,7 @@ def ops_for_case(c, tech_id):
     n = case_teeth_count(c)
     ops = []
     for o in q("SELECT * FROM operations WHERE active=1 ORDER BY pos, id"):
-        ops.append(dict(o, rate=tech_rate(tech_id, o), qty=n if o["unit"] == "dinte" else 1,
+        ops.append(dict(o, rate=tech_rate(tech_id, o), qty=n if o["unit"] == "dinte" else (c["quantity"] or 1) if o["unit"] == "platforma" else 1,
                         here=o["stage"] == (c["stage"] or ""),
                         locked=o["unit"] in LOCKED_UNITS and not can("salaries")))
     ops.sort(key=lambda o: not o["here"])
@@ -2649,7 +2649,7 @@ def record_work(c, tech_id, form):
             continue
         if o["unit"] in LOCKED_UNITS and not can("salaries"):
             # Tehnicianul nu poate schimba cantitatea: dinții din lucrare, respectiv 1 caz
-            qty = float(case_teeth_count(c)) if o["unit"] == "dinte" else 1.0
+            qty = float(case_teeth_count(c)) if o["unit"] == "dinte" else float(c["quantity"] or 1) if o["unit"] == "platforma" else 1.0
         else:
             try:
                 qty = float((form.get(f"qty_{o['id']}") or "1").replace(",", "."))
@@ -3038,10 +3038,12 @@ def _case_step(case_id):
         if not redo["paid"]:
             rate = 0  # refacerea nu se plătește a doua oară
     if rate > 0:
+        it = next((i for i in case_items(case_id) if i["id"] == item_id), None)
         if st["unit"] == "dinte":
-            it = next((i for i in case_items(case_id) if i["id"] == item_id), None)
             raw = it["teeth"] if it else c["teeth"]
             qty = float(len(teeth_set(normalize_teeth(raw))) or (it["quantity"] if it else c["quantity"]) or 1)
+        elif st["unit"] == "platforma":   # bară: câte platforme (implanturi) are, din cantitatea comenzii
+            qty = float((it["quantity"] if it else c["quantity"]) or 1)
         else:
             qty = 1.0
         work_id = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by)
@@ -3141,7 +3143,8 @@ def salary_step_rows(tech_id, period):
                (tech_id, period["start"], period["end"])):
         teeth = normalize_teeth(d["item_teeth"] if d["item_id"] else d["case_teeth"])
         per_tooth = (d["unit"] or "dinte") == "dinte"
-        qty = (len(teeth_set(teeth)) or (d["item_qty"] if d["item_id"] else d["case_qty"]) or 1) if per_tooth else 1
+        qty = (len(teeth_set(teeth)) or (d["item_qty"] if d["item_id"] else d["case_qty"]) or 1) if per_tooth else \
+            (((d["item_qty"] if d["item_id"] else d["case_qty"]) or 1) if d["unit"] == "platforma" else 1)
         out.append(dict(work_id=-d["id"], case_id=d["case_id"], date=fmt_d(d["done_at"][:10]), code=d["code"],
                         patient=d["patient_code"], client=d["client"], work=f"{d['wt_name']}: {d['step_name']}",
                         teeth=teeth if per_tooth else "", qty=float(qty), rate=0.0, currency="MDL", hidden=False))
