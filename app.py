@@ -3520,7 +3520,8 @@ def admin_work_types_delete():
             gone += 1
     if gone or hidden:
         flash(f"Șterse: {gone + hidden}." + (f" {hidden} erau folosite pe cazuri: rămân doar în istoricul acelor cazuri." if hidden else ""), "ok")
-    return redirect(url_for("admin_steps"))
+    nxt = request.form.get("next", "")
+    return redirect(nxt if nxt.startswith("/admin/") else url_for("admin_steps"))
 
 
 @app.route("/admin/etape/<int:wt_id>", methods=["GET", "POST"])
@@ -4038,6 +4039,8 @@ def admin_client_prices(user_id):
 @app.route("/admin/preturi", methods=["GET", "POST"])
 @perm_required("price_list")
 def admin_prices():
+    if request.method == "POST" and request.form.get("action") == "saveall":
+        return prices_saveall(request.form)
     if request.method == "POST":
         f = request.form
 
@@ -4075,6 +4078,43 @@ def admin_prices():
         groups.setdefault(w["category"] or "Fără categorie", []).append(w)
     return render_template("admin/prices.html", groups=groups,
                            categories=sorted({w["category"] for w in items if w["category"]}))
+
+
+def prices_saveall(f):
+    """Toată lista de prețuri salvată odată (un singur buton „Salvează”)."""
+    def num(v):
+        v = (v or "").replace(",", ".").strip()
+        if not v:
+            return None
+        try:
+            x = float(v)
+        except ValueError:
+            return -1
+        return x
+    changed, bad = 0, []
+    for wid in [int(x) for x in f.getlist("row") if x.isdigit()]:
+        w = q("SELECT * FROM work_types WHERE id=? AND division=?", (wid, cur_div()), one=True)
+        if not w:
+            continue
+        name = (f.get(f"name_{wid}") or "").strip()
+        price, price_cad = num(f.get(f"price_{wid}")), num(f.get(f"price_cad_{wid}"))
+        if f"price_cad_{wid}" not in f:
+            price_cad = w["price_cad"]
+        if not name or price is None or price < 0 or (price_cad is not None and price_cad < 0):
+            bad.append(w["name"])
+            continue
+        unit = (f.get(f"unit_{wid}") or "").strip() or w["unit"]
+        cur = f.get(f"cur_{wid}") if f.get(f"cur_{wid}") in CURRENCIES else w["currency"]
+        active = 1 if f.get(f"active_{wid}") else 0
+        new = (name, unit, round(price, 2), None if price_cad is None else round(price_cad, 2), cur, active)
+        old = (w["name"], w["unit"], round(w["price"] or 0, 2), None if w["price_cad"] is None else round(w["price_cad"], 2), w["currency"], w["active"])
+        if new != old:
+            ex("UPDATE work_types SET name=?, unit=?, price=?, price_cad=?, currency=?, active=? WHERE id=?", (*new, wid))
+            changed += 1
+    if bad:
+        flash("Nu am salvat (denumire sau preț invalid): " + ", ".join(bad[:5]) + ("…" if len(bad) > 5 else ""), "error")
+    flash(f"Salvat: {changed} {'lucrare modificată' if changed == 1 else 'lucrări modificate'}." if changed else "Nicio modificare de salvat.", "ok")
+    return redirect(url_for("admin_prices"))
 
 
 @app.route("/admin/finante")

@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_bulkdel.html' import bulk_bar, bulk_js %}
 {% block title %}Listă de prețuri{% endblock %}
 {% block content %}
 {% set cadcol = DIV().key == 'cam' %}
@@ -19,28 +20,47 @@
   <datalist id="units"><option>element</option><option>arcadă</option><option>bucată</option><option>lucrare</option><option>model</option></datalist>
   <datalist id="cats">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</datalist>
 </div>
+<form id="delprices" method="post" action="{{ url_for('admin_work_types_delete') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.path }}"></form>
+{% call bulk_bar('delprices', 'lucrări') %}Lucrările folosite deja pe cazuri dispar din listă și din comenzile noi, dar rămân în istoricul cazurilor vechi. Se șterg și etapele lor.{% endcall %}
+<form method="post" id="saveall"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="saveall"></form>
 {% for cat, items in groups.items() %}
-  {% for w in items %}
-  <form method="post" id="w{{ w.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ w.id }}"><input type="hidden" name="category" value="{{ w.category }}"></form>
-  {% endfor %}
   <div class="card table-card" style="margin-bottom:16px">
     <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }} <span class="muted small" style="font-weight:400">· {{ items|length }} lucrări</span></h2></div>
-    <table>
-      <thead><tr><th>Denumire</th><th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th><th></th></tr></thead>
+    <table class="pricetbl">
+      <thead><tr><th style="width:34px"><input type="checkbox" class="bsel-cat" aria-label="Selectează toată categoria" style="width:16px;height:16px;margin:0"></th><th>Denumire</th><th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th></tr></thead>
       <tbody>
       {% for w in items %}
         <tr style="{{ 'opacity:.55' if not w.active }}">
-          <td><input form="w{{ w.id }}" name="name" value="{{ w.name }}"></td>
-          <td style="width:110px"><input form="w{{ w.id }}" name="unit" value="{{ w.unit }}" list="units"></td>
-          <td style="width:120px"><input form="w{{ w.id }}" name="price" value="{{ '%.2f'|format(w.price) }}"></td>
-          {% if cadcol %}<td style="width:120px"><input form="w{{ w.id }}" name="price_cad" value="{{ '%.2f'|format(w.price_cad) if w.price_cad is not none else '' }}" placeholder="—"></td>{% endif %}
-          <td style="width:110px"><select form="w{{ w.id }}" name="currency">{% for c in CURRENCIES %}<option {{ 'selected' if c == w.currency }}>{{ c }}</option>{% endfor %}</select></td>
-          <td style="width:60px"><input form="w{{ w.id }}" type="checkbox" name="active" value="1" {{ 'checked' if w.active }} style="width:auto"></td>
-          <td style="width:100px" class="right"><button form="w{{ w.id }}" class="btn sm">Salvează</button></td>
+          <td><input type="checkbox" class="bsel" form="delprices" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}" style="width:16px;height:16px;margin:0">
+              <input type="hidden" form="saveall" name="row" value="{{ w.id }}"></td>
+          <td><input form="saveall" name="name_{{ w.id }}" value="{{ w.name }}" required></td>
+          <td style="width:120px"><input form="saveall" name="unit_{{ w.id }}" value="{{ w.unit }}" list="units"></td>
+          <td style="width:120px"><input form="saveall" name="price_{{ w.id }}" value="{{ '%.2f'|format(w.price) }}" inputmode="decimal"></td>
+          {% if cadcol %}<td style="width:120px"><input form="saveall" name="price_cad_{{ w.id }}" value="{{ '%.2f'|format(w.price_cad) if w.price_cad is not none else '' }}" placeholder="—" inputmode="decimal"></td>{% endif %}
+          <td style="width:110px"><select form="saveall" name="cur_{{ w.id }}">{% for c in CURRENCIES %}<option {{ 'selected' if c == w.currency }}>{{ c }}</option>{% endfor %}</select></td>
+          <td style="width:60px"><input form="saveall" type="checkbox" name="active_{{ w.id }}" value="1" {{ 'checked' if w.active }} style="width:auto"></td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
 {% else %}<div class="card muted">Lista e goală.</div>{% endfor %}
+{% if groups %}
+<div class="saveall sticky-save" id="savebar">
+  <span class="muted small sa-hint">Toate modificările de prețuri se salvează odată.</span>
+  <button class="btn primary" form="saveall">Salvează</button>
+</div>
+{% endif %}
+{{ bulk_js() }}
+<script>
+(function(){var dirty=false,bar=document.getElementById('savebar'),f=document.getElementById('saveall');if(!bar)return;
+  var mark=function(){dirty=true;bar.classList.add('dirty')};
+  document.querySelectorAll('[form="saveall"]').forEach(function(el){el.addEventListener('input',mark);el.addEventListener('change',mark)});
+  f.addEventListener('submit',function(){dirty=false});
+  window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue=''}});
+  document.querySelectorAll('.bulkdlg button[type=submit]').forEach(function(b){b.addEventListener('click',function(e){if(dirty&&!confirm('Ai prețuri modificate nesalvate. Continui fără să le salvezi?')){e.preventDefault()}else{dirty=false}})});
+  document.querySelectorAll('.bsel-cat').forEach(function(c){c.addEventListener('change',function(){
+    c.closest('table').querySelectorAll('.bsel').forEach(function(b){b.checked=c.checked});bulkSync('delprices')})});
+})();
+</script>
 {% endblock %}
