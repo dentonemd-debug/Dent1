@@ -221,7 +221,8 @@ MIGRATIONS = {
               ("depts", "TEXT NOT NULL DEFAULT ''"),   # departamentele tehnicianului (id-uri, „1,3”)
               ("division", "TEXT NOT NULL DEFAULT 'lab'"),   # clienți: partea căreia îi aparțin (lab | cam)
               ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
-    "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
+    # gate: lucrare care se face prima (ex. separare în Blender la 1LAB); celelalte lucrări din caz o așteaptă
+    "work_types": [("gate", "INTEGER NOT NULL DEFAULT 0"), ("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
                    ("deleted", "INTEGER NOT NULL DEFAULT 0"),    # șters din liste; rămâne doar pentru istoricul cazurilor
                    ("pos", "INTEGER NOT NULL DEFAULT 0")],       # ordinea în categorie
@@ -497,6 +498,8 @@ def migrate():
         changed = True
     if DEMO_MODE and seed_demo_cam(db):
         changed = True
+    if seed_separation(db):
+        changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
     if db.execute("""UPDATE cases SET stage = CASE status WHEN 'productie' THEN 'frezare' WHEN 'corecturi' THEN 'design'
                      WHEN 'anulat' THEN 'nou' ELSE status END WHERE stage IS NULL""").rowcount:
@@ -696,6 +699,64 @@ DEPT_GUESS = [  # (cuvinte din denumirea etapei, departament) — primul care se
     (("protez", "montare dinți", "montare dinti", "lingur", "șablon", "sablon", "polimeriz", "gutier", "acrilic"), "Departament Proteze"),
     (("model", "ghips", "soclare", "analog"), "Ghipsare"),
 ]
+
+
+SEPARATION_NAME = "Separare structură în Blender"
+DEMO_SEP_EMAIL = "demo-separare@1lab.md"
+
+
+def seed_separation(db):
+    """O singură dată: serviciul „Separare structură în Blender” la 1LAB CAM (îl face un tehnician 1LAB, se face primul:
+    frezarea din același caz îl așteaptă) și un caz demo cu separare + bară titan + zirconiu, la un client DEMO."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='separation_seed'").fetchone():
+        return False
+    wt = db.execute("SELECT id FROM work_types WHERE division='cam' AND name=? AND deleted=0", (SEPARATION_NAME,)).fetchone()
+    if wt:
+        sep_id = wt["id"]
+        db.execute("UPDATE work_types SET gate=1 WHERE id=?", (sep_id,))
+    else:
+        pos = (db.execute("SELECT MAX(pos) AS m FROM work_types WHERE division='cam'").fetchone()["m"] or 0) + 1
+        sep_id = db.execute("""INSERT INTO work_types (name, unit, price, currency, category, division, gate, pos)
+                               VALUES (?, 'lucrare', 20, 'EUR', 'Colaborare laboratoare', 'cam', 1, ?)""", (SEPARATION_NAME, pos)).lastrowid
+        db.execute("""INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency)
+                      VALUES (?, 'Separare Blender', 0, 8, 'caz', 'EUR')""", (sep_id,))
+    # cazul demo
+    bar = db.execute("""SELECT id, name, price, currency FROM work_types WHERE division='cam' AND deleted=0 AND active=1
+                        AND lower(name) LIKE '%titan%' AND lower(name) LIKE '%bar%' ORDER BY (lower(name) LIKE '%platform%') DESC, id LIMIT 1""").fetchone()
+    zr = db.execute("""SELECT id, name, price, currency FROM work_types WHERE division='cam' AND deleted=0 AND active=1
+                       AND lower(name) LIKE '%zirconiu%' ORDER BY (lower(name) LIKE '%multilayer%') DESC, id LIMIT 1""").fetchone()
+    cli = db.execute("SELECT * FROM users WHERE email=?", (DEMO_SEP_EMAIL,)).fetchone()
+    if not cli:
+        uid = db.execute("""INSERT INTO users (email, name, role, clinic, password_hash, division, notify_email, notify_telegram)
+                            VALUES (?, 'Tehnician DEMO', 'doctor', 'Laborator DEMO (test)', '!', 'cam', 0, 0)""", (DEMO_SEP_EMAIL,)).lastrowid
+        cli = db.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        try:
+            crm_sync_client(db, cli)
+        except Exception:
+            pass
+    lines = [(sep_id, 1, 20.0, "EUR")]
+    if bar:
+        lines.append((bar["id"], 6, round((bar["price"] or 0) * 6, 2), bar["currency"] or "EUR"))
+    if zr:
+        lines.append((zr["id"], 12, round((zr["price"] or 0) * 12, 2), zr["currency"] or "EUR"))
+    px, year = DIVISIONS["cam"]["prefix"], date.today().year
+    n = db.execute("SELECT COUNT(*) AS n FROM cases WHERE code LIKE ?", (f"{px}-{year}-%",)).fetchone()["n"] + 1
+    while db.execute("SELECT 1 FROM cases WHERE code=?", (f"{px}-{year}-{n:04d}",)).fetchone():
+        n += 1
+    names = [SEPARATION_NAME] + ([bar["name"]] if bar else []) + ([zr["name"]] if zr else [])
+    cid = db.execute("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, quantity, due_date, notes,
+                        price_total, variant, currency, stage, work_summary, division)
+                        VALUES (?,?,?,?,?,?,?,?,?,'stl','EUR','nou',?, 'cam')""",
+                     (f"{px}-{year}-{n:04d}", cli["id"], "DEMO-ALLONX", sep_id, "17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27",
+                      sum(l[1] for l in lines), (date.today() + timedelta(days=4)).isoformat(),
+                      "CAZ DEMO pentru test: All-on-X superior, STL gata modelat. Se cere separare în Blender, bară de titan pe 6 platforme și structură de zirconiu.",
+                      round(sum(l[2] for l in lines), 2), " + ".join(names))).lastrowid
+    for pos, (wid, qty, price, cur) in enumerate(lines):
+        db.execute("INSERT INTO case_items (case_id, pos, work_type_id, quantity, variant, price, currency) VALUES (?,?,?,?,?,?,?)",
+                   (cid, pos, wid, qty, "stl", price, cur))
+    db.execute("INSERT INTO events (case_id, action) VALUES (?, 'Caz demo creat (separare Blender + frezare)')", (cid,))
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('separation_seed', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
 
 
 def reset_cam_step_prices(db):
@@ -2327,18 +2388,24 @@ def screen_token(new=False):
 
 
 def screen_rows(div):
-    """Lucrările active, fiecare cu etapa la care se află acum (și cine lucrează la ea)."""
+    """Lucrările active, fiecare cu etapa la care se află acum (și cine lucrează la ea).
+    Pe ecranul 1LAB apar și cazurile 1LAB CAM care așteaptă o lucrare făcută la 1LAB (ex. separare în Blender)."""
     rows = q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division=?"
              " ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.due_time, c.id", (div,))
+    if div == "lab":
+        rows = list(rows) + list(q(BOARD_SQL + """ WHERE c.status NOT IN ('livrat','anulat') AND c.division='cam'
+                 AND EXISTS (SELECT 1 FROM case_items i JOIN work_types w2 ON w2.id=i.work_type_id WHERE i.case_id=c.id AND w2.gate=1)
+                 ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"""))
     out = []
     for c in rows:
-        lines = [(r["id"], r["work_type_id"]) for r in q("SELECT id, work_type_id FROM case_items WHERE case_id=? ORDER BY pos", (c["id"],))] \
-            or [(0, c["work_type_id"])]
+        lines = [(r["id"], r["work_type_id"], r["gate"]) for r in q(
+            "SELECT i.id, i.work_type_id, COALESCE(w.gate,0) AS gate FROM case_items i LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos",
+            (c["id"],))] or [(0, c["work_type_id"], 0)]
         done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
         taken = {(r["item_id"], r["step_id"]): r for r in q(
             "SELECT d.item_id, d.step_id, u.name FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?", (c["id"],))}
         cur, n, n_done = None, 0, 0
-        for item_id, wt_id in lines:
+        for item_id, wt_id, gate in lines:
             for st in q("""SELECT s.id, s.name, dp.name AS dept FROM work_steps s LEFT JOIN departments dp ON dp.id=s.dept_id
                            WHERE s.work_type_id=? AND s.active=1 ORDER BY s.pos, s.id""", (wt_id,)):
                 n += 1
@@ -2346,8 +2413,12 @@ def screen_rows(div):
                     n_done += 1
                 elif cur is None:
                     t = taken.get((item_id, st["id"]))
-                    cur = dict(step=st["name"], dept=st["dept"], who=(t["name"] if t else None), working=bool(t))
-        out.append(dict(c=c, cur=cur, n=n, n_done=n_done))
+                    cur = dict(step=st["name"], dept=st["dept"], who=(t["name"] if t else None), working=bool(t),
+                               gate=bool(gate), rest=len(lines) > 1)
+        for_cam = c["division"] == "cam" and div == "lab"
+        if for_cam and not (cur and cur["gate"]):
+            continue   # pe ecranul 1LAB: doar cât timp lucrarea de la 1LAB nu e gata
+        out.append(dict(c=c, cur=cur, n=n, n_done=n_done, for_cam=for_cam))
     return out
 
 
@@ -2369,42 +2440,73 @@ def screen_board(div):
                 tomorrow_s=date.fromordinal(date.today().toordinal() + 1).isoformat())
 
 
-def screen_arrivals(div, after_case, after_reopen):
-    """Lucrările intrate după ultimele id-uri văzute de ecran: cazuri noi și cazuri redeschise pentru refacere."""
+def case_lines(case_id):
+    return q("""SELECT i.id, i.pos, i.work_type_id, COALESCE(w.gate,0) AS gate, w.name FROM case_items i
+                LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos""", (case_id,))
+
+
+def screen_arrivals(div, after_case, after_reopen, after_done):
+    """Lucrările intrate după ultimele id-uri văzute de ecran: cazuri noi, refaceri și lucrări deblocate
+    (la 1LAB CAM: frezarea devine activă când 1LAB predă separarea)."""
     out = []
-    for c in q(BOARD_SQL + " WHERE c.id>? AND c.division=? AND c.status!='anulat' ORDER BY c.id", (after_case, div)):
-        out.append(dict(kind="nou", id=c["id"], code=c["code"], work=c["work_name"] or "lucrare",
-                        clinic=c["clinic"] or c["doctor_name"] or "", urgent=bool(c["urgent"]), due=c["due_date"] or ""))
-    for r in q("""SELECT r.id AS rid, c.* FROM case_reopens r JOIN cases c ON c.id=r.case_id
+    pack = lambda c, kind, work: dict(kind=kind, id=c["id"], code=c["code"], work=work or "lucrare",
+                                      clinic=c["clinic"] or c["doctor_name"] or "", urgent=bool(c["urgent"]), due=c["due_date"] or "")
+    for c in q(BOARD_SQL + " WHERE c.id>? AND c.status!='anulat' AND c.division IN ('lab','cam') ORDER BY c.id", (after_case,)):
+        lines = case_lines(c["id"])
+        gate_first = bool(lines and lines[0]["gate"])
+        if c["division"] == div and not gate_first:
+            out.append(pack(c, "nou", c["work_name"]))
+        elif div == "lab" and c["division"] == "cam" and gate_first:
+            out.append(pack(c, "nou", lines[0]["name"] + " (pentru 1LAB CAM)"))
+    for r in q("""SELECT r.id AS rid, c.id FROM case_reopens r JOIN cases c ON c.id=r.case_id
                   WHERE r.id>? AND c.division=? ORDER BY r.id""", (after_reopen, div)):
         c = q(BOARD_SQL + " WHERE c.id=?", (r["id"],), one=True)
-        out.append(dict(kind="refacere", id=c["id"], code=c["code"], work=c["work_name"] or "lucrare",
-                        clinic=c["clinic"] or c["doctor_name"] or "", urgent=bool(c["urgent"]), due=c["due_date"] or ""))
+        out.append(pack(c, "refacere", c["work_name"]))
+    if div == "cam":
+        seen = set()
+        for d in q("""SELECT d.case_id, d.item_id FROM step_done d JOIN work_steps s ON s.id=d.step_id
+                      JOIN work_types w ON w.id=s.work_type_id JOIN cases c ON c.id=d.case_id
+                      WHERE d.id>? AND w.gate=1 AND c.division='cam' ORDER BY d.id""", (after_done,)):
+            if (d["case_id"], d["item_id"]) in seen:
+                continue
+            seen.add((d["case_id"], d["item_id"]))
+            lines = case_lines(d["case_id"])
+            gate_line = next((l for l in lines if l["id"] == d["item_id"]), None)
+            if not gate_line:
+                continue
+            steps = {r["id"] for r in q("SELECT id FROM work_steps WHERE work_type_id=? AND active=1", (gate_line["work_type_id"],))}
+            got = {r["step_id"] for r in q("SELECT step_id FROM step_done WHERE case_id=? AND item_id=?", (d["case_id"], d["item_id"]))}
+            rest = [l["name"] for l in lines if l["pos"] > gate_line["pos"] and not l["gate"]]
+            if steps <= got and rest:
+                c = q(BOARD_SQL + " WHERE c.id=?", (d["case_id"],), one=True)
+                out.append(pack(c, "deblocat", " și ".join(rest)))
     return out
 
 
 def screen_marks(div):
     mc = q("SELECT MAX(id) AS m FROM cases", one=True)["m"] or 0
     mr = q("SELECT MAX(id) AS m FROM case_reopens", one=True)["m"] or 0
-    return mc, mr
+    md = q("SELECT MAX(id) AS m FROM step_done", one=True)["m"] or 0
+    return mc, mr, md
 
 
 @app.route("/ecran/<token>")
 @app.route("/tv/<token>", endpoint="lab_screen_short")
 def lab_screen(token):
     div = screen_auth(token)
-    mc, mr = screen_marks(div)
-    return render_template("screen.html", token=token, div=div, mark_case=mc, mark_reopen=mr, **screen_board(div))
+    mc, mr, md = screen_marks(div)
+    return render_template("screen.html", token=token, div=div, mark_case=mc, mark_reopen=mr, mark_done=md, **screen_board(div))
 
 
 @app.route("/tv/<token>/date")
 def lab_screen_data(token):
     """Ecranul întreabă la câteva secunde: tabloul actualizat + lucrările intrate între timp."""
     div = screen_auth(token)
-    after_c, after_r = request.args.get("c", 0, type=int), request.args.get("r", 0, type=int)
-    arrivals = screen_arrivals(div, after_c, after_r)
-    mc, mr = screen_marks(div)
-    out = dict(board=render_template("_screen_board.html", **screen_board(div)), arrivals=arrivals, c=max(mc, after_c), r=max(mr, after_r))
+    after_c, after_r, after_d = (request.args.get(k, 0, type=int) for k in ("c", "r", "d"))
+    mc, mr, md = screen_marks(div)
+    arrivals = screen_arrivals(div, after_c, after_r, after_d if "d" in request.args else md)
+    out = dict(board=render_template("_screen_board.html", **screen_board(div)), arrivals=arrivals,
+               c=max(mc, after_c), r=max(mr, after_r), d=max(md, after_d))
     # Rezumatul de dimineață: câte lucrări au intrat între două momente (ecranul trimite orele în UTC)
     frm, to = request.args.get("from", ""), request.args.get("to", "")
     if re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", frm) and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", to):
@@ -2419,7 +2521,7 @@ def lab_screen_data(token):
 def lab_screen_case(token, case_id):
     """Fișa cazului deschisă prin atingere pe ecran (doar vizualizare)."""
     div = screen_auth(token)
-    c = q(BOARD_SQL + " WHERE c.id=? AND c.division=?", (case_id, div), one=True)
+    c = q(BOARD_SQL + " WHERE c.id=? AND c.division IN (?,?)", (case_id, div, "cam" if div == "lab" else div), one=True)
     if not c:
         abort(404)
     g.user = {"id": 0, "role": "tech", "depts": "", "name": "Ecran"}   # ecranul vede ca laboratorul (cine, când)
@@ -2437,7 +2539,8 @@ def lab_screen_case(token, case_id):
 @app.route("/tv/<token>/poza/<int:file_id>")
 def lab_screen_photo(token, file_id):
     div = screen_auth(token)
-    f = q("SELECT f.* FROM files f JOIN cases c ON c.id=f.case_id WHERE f.id=? AND c.division=?", (file_id, div), one=True)
+    f = q("SELECT f.* FROM files f JOIN cases c ON c.id=f.case_id WHERE f.id=? AND c.division IN (?,?)",
+          (file_id, div, "cam" if div == "lab" else div), one=True)
     if not f or os.path.splitext(f["filename"])[1].lower() not in IMAGE_EXT:
         abort(404)
     path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
@@ -2760,6 +2863,15 @@ def case_tracks(c, items=None):
                        "added_by": extras[item_id]["added_by"] if item_id in extras else None,
                        "removable": item_id in extras and not any(x["taken"] and not x["skipped"] for x in steps)
                                     and bool(me) and (extras[item_id]["added_by"] == me or g.user["role"] == "admin")})
+    # O lucrare „care se face prima” (ex. separarea în Blender la 1LAB) blochează lucrările de după ea până e gata
+    gates = {r["id"] for r in q(f"SELECT id FROM work_types WHERE gate=1 AND id IN ({','.join('?' * len(tracks)) or 'NULL'})",
+                                tuple(t["work_type_id"] for t in tracks))} if tracks else set()
+    waiting = None
+    for t in tracks:
+        t["gate"] = t["work_type_id"] in gates
+        t["blocked_by"] = waiting if not t["gate"] else None
+        if t["gate"] and t["n"] and not t["finished"] and waiting is None:
+            waiting = t["name"]
     return tracks
 
 
@@ -2989,6 +3101,9 @@ def _case_step(case_id):
         ex("DELETE FROM step_done WHERE id=?", (existing["id"],))
         existing, unskipped = None, True
         log_event(case_id, f"Etapa nu mai e sărită: {st['name']} ({label})")
+    if action in ("take", "done", "skip") and not existing and track.get("blocked_by"):
+        flash(f"„{track['name']}” așteaptă să fie gata „{track['blocked_by']}”. Se poate prelua după ce aceea e predată.", "error")
+        return redirect(dest)
     # ordinea departamentelor: se preia / se predă doar etapa la care a ajuns lucrarea (administratorul poate corecta oricare)
     if action in ("take", "done", "skip") and not existing and not unskipped and track["current_id"] != step_id \
             and g.user["role"] != "admin":
@@ -3104,12 +3219,15 @@ def work_delete(work_id):
 
 
 def salary_base_rows(tech_id, period):
-    rows = q("""SELECT w.*, c.code, c.patient_code, c.teeth, COALESCE(NULLIF(d.clinic,''), d.name) AS client
+    tu = q("SELECT * FROM users WHERE id=?", (tech_id,), one=True)
+    cross = "lab" in user_divs(tu) if tu else False   # tehnician 1LAB care lucrează și pe cazuri 1LAB CAM
+    tag = lambda div: "pentru 1LAB CAM · " if cross and div == "cam" else ""
+    rows = q("""SELECT w.*, c.code, c.patient_code, c.teeth, c.division, COALESCE(NULLIF(d.clinic,''), d.name) AS client
                 FROM tech_work w JOIN cases c ON c.id=w.case_id JOIN users d ON d.id=c.doctor_id
                 WHERE w.tech_id=? AND w.done_on BETWEEN ? AND ? ORDER BY w.done_on, w.id""",
              (tech_id, period["start"], period["end"]))
     base = [dict(work_id=r["id"], case_id=r["case_id"], date=fmt_d(r["done_on"]), code=r["code"], patient=r["patient_code"],
-                 client=r["client"], work=r["op_name"], teeth=normalize_teeth(r["teeth"]) if r["unit"] == "dinte" else "",
+                 client=r["client"], work=tag(r["division"]) + r["op_name"], teeth=normalize_teeth(r["teeth"]) if r["unit"] == "dinte" else "",
                  qty=r["qty"], rate=r["rate"], currency=r["currency"], hidden=False) for r in rows]
     out = base + salary_step_rows(tech_id, period)
     out.sort(key=lambda r: (r["date"][6:10], r["date"][3:5], r["date"][:2]))  # dd.mm.yyyy → cronologic
@@ -3541,8 +3659,9 @@ def admin_steps_edit(wt_id):
             if not name:
                 flash("Denumirea nu poate fi goală.", "error")
             else:
-                ex("UPDATE work_types SET name=?, category=?, unit=? WHERE id=?",
-                   (name, f.get("wt_category", "").strip()[:60], f.get("wt_unit", "").strip()[:30] or wt["unit"], wt_id))
+                ex("UPDATE work_types SET name=?, category=?, unit=?, gate=? WHERE id=?",
+                   (name, f.get("wt_category", "").strip()[:60], f.get("wt_unit", "").strip()[:30] or wt["unit"],
+                    1 if f.get("wt_gate") else 0, wt_id))
                 if name != wt["name"]:
                     flash(f"Denumirea a fost schimbată: „{wt['name']}” → „{name}”. Cazurile vechi o arată pe cea nouă.", "ok")
                 else:

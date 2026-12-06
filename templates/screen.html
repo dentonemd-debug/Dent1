@@ -76,7 +76,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
 (() => {
   const TOKEN = {{ token|tojson }}, DIV = {{ div|tojson }};
   const BASE = '/tv/' + encodeURIComponent(TOKEN), Q = DIV === 'lab' ? '' : '&parte=' + DIV;
-  let markC = {{ mark_case }}, markR = {{ mark_reopen }};
+  let markC = {{ mark_case }}, markR = {{ mark_reopen }}, markD = {{ mark_done }};
   const $ = id => document.getElementById(id);
   const clock = () => { const d = new Date(); $('clk').textContent = d.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
     $('day').textContent = d.toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' }); };
@@ -122,7 +122,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
     if (!pending.length) { $('toast').classList.remove('show'); return; }
     const a = pending[pending.length - 1];
     $('toast').className = 'toast show' + (a.kind === 'refacere' ? ' redo' : '') + (a.urgent ? ' urg' : '');
-    $('tk').textContent = (a.urgent ? 'URGENT · ' : '') + (a.kind === 'refacere' ? 'REFACERE' : 'LUCRARE NOUĂ');
+    $('tk').textContent = (a.urgent ? 'URGENT · ' : '') + (a.kind === 'refacere' ? 'REFACERE' : a.kind === 'deblocat' ? 'LUCRARE NOUĂ · SEPARAREA E GATA' : 'LUCRARE NOUĂ');
     $('tw').textContent = a.work;
     $('tc').textContent = (a.clinic ? 'de la ' + a.clinic + ' · ' : '') + a.code + (a.due ? ' · termen ' + a.due.split('-').reverse().slice(0, 2).join('.') : '');
     $('tm').textContent = pending.length > 1 ? '+ încă ' + (pending.length - 1) + ' lucrări intrate acum' : '';
@@ -156,7 +156,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
   const iso = d => d.toISOString().slice(0, 19).replace('T', ' ');
   const nightKey = () => 'tv-night-' + new Date().toISOString().slice(0, 10);
   const poll = async () => {
-    let url = BASE + '/date?c=' + markC + '&r=' + markR + Q;
+    let url = BASE + '/date?c=' + markC + '&r=' + markR + '&d=' + markD + Q;
     const now = new Date();
     const wantNight = soundOn && !quiet(now) && now.getHours() < 12 && !localStorage.getItem(nightKey());
     if (wantNight) {
@@ -167,7 +167,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
     try {
       const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw 0;
       const d = await r.json();
-      $('board').innerHTML = d.board; markC = d.c; markR = d.r;
+      $('board').innerHTML = d.board; markC = d.c; markR = d.r; markD = d.d;
       $('live').textContent = 'Actualizat ' + now.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('live').className = '';
       if (wantNight && 'night' in d) {
         try { localStorage.setItem(nightKey(), '1'); } catch (_) {}
@@ -175,7 +175,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
       }
       d.arrivals.forEach(a => {
         fresh.set(a.id, Date.now() + 5 * 60000); pending.push(a);
-        announce((a.urgent ? 'Atenție, urgent! ' : '') + (a.kind === 'refacere' ? 'Refacere' : 'Lucrare nouă') + (a.clinic ? ' de la ' + a.clinic : '') + ': ' + low(a.work) + '.');
+        announce((a.urgent ? 'Atenție, urgent! ' : '') + (a.kind === 'refacere' ? 'Refacere' : 'Lucrare nouă') + (a.clinic ? ' de la ' + a.clinic : '') + ': ' + low(a.work) + '.' + (a.kind === 'deblocat' ? ' Separarea este gata.' : ''));
         if (a.urgent) announce('Repet: ' + (a.kind === 'refacere' ? 'refacere' : 'lucrare nouă') + ', ' + low(a.work) + '.');
       });
       if (d.arrivals.length) showToast();

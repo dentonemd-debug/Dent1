@@ -607,3 +607,6 @@ button.wt-box{cursor:pointer}
 .item-unit{margin-left:4px;white-space:nowrap}
 .sticky-save{position:sticky;bottom:0;z-index:5;background:var(--bg,#f5f6f8);padding:12px 0;margin-top:0;border-top:1px solid #e3e6ea}
 .pricetbl td input:not([type=checkbox]),.pricetbl td select{min-width:0}
+.wt-wait{display:inline-block;background:#f2f4f7;color:#5b626b;border-radius:7px;padding:2px 8px;font-size:12px;font-weight:700}
+.wt-gate{display:inline-block;background:#f3e8ff;color:#6b21a8;border-radius:6px;font-size:11px;font-weight:700;padding:1px 6px;vertical-align:1px}
+.wt-gate-l{display:flex;align-items:center;gap:6px;font-weight:500}.wt-gate-l input{width:auto;margin:0}

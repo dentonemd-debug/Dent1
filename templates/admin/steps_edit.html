@@ -9,6 +9,7 @@
     <div class="wt-meta">
       <label>Categorie <input name="wt_category" value="{{ wt.category }}" list="wt-cats" maxlength="60"></label>
       <label>Unitate <input name="wt_unit" value="{{ wt.unit }}" maxlength="30" style="width:110px"></label>
+      <label class="wt-gate-l" title="Ex. separare în Blender: frezarea din același caz așteaptă până se predă aceasta"><input type="checkbox" name="wt_gate" value="1" {{ 'checked' if wt.gate }}> Se face prima (celelalte lucrări din caz o așteaptă)</label>
       <button class="btn sm">Salvează denumirea</button>
     </div>
     <datalist id="wt-cats">{% for c in cats %}<option value="{{ c }}">{% endfor %}</datalist>
