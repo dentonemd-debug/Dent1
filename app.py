@@ -3198,7 +3198,7 @@ def admin_salaries_zip():
 
 
 # Etapele unei lucrări într-un rând („Creare model → Design CAD · 60 → …”)
-STEP_FLOW_SQL = ("""(SELECT string_agg(s.name || CASE WHEN s.price > 0 THEN ' · ' || trim(to_char(s.price, 'FM999999990.##'), '.') || CASE WHEN s.currency='EUR' THEN ' €' ELSE '' END ELSE '' END,
+STEP_FLOW_SQL = ("""(SELECT string_agg(s.name || CASE WHEN s.price > 0 THEN ' · ' || rtrim(to_char(s.price, 'FM999999990.99'), '.') || CASE WHEN s.currency='EUR' THEN ' €' ELSE '' END ELSE '' END,
                      ' → ' ORDER BY s.pos, s.id) FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1)""" if dbmod.IS_PG else
                  """(SELECT GROUP_CONCAT(name, ' → ') FROM (SELECT name || CASE WHEN s.price > 0 THEN ' · ' || printf('%g', s.price) || CASE WHEN s.currency='EUR' THEN ' €' ELSE '' END ELSE '' END AS name
                      FROM work_steps s WHERE s.work_type_id=w.id AND s.active=1 ORDER BY pos, id))""")
