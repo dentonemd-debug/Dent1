@@ -65,13 +65,16 @@
 
     <div class="card step">
       <h2><span class="num">2</span> Lucrările</h2>
-      <p class="muted small" style="margin:-6px 0 12px">Adaugă fiecare tip de lucrare, apoi marchează pe schemă dinții pentru ea. Fiecare lucrare are culoarea ei.</p>
+      {% set nocam = DIV().key == 'cam' %}
+      <p class="muted small" style="margin:-6px 0 12px">{% if nocam %}Adaugă fiecare serviciu și scrie cantitatea (elemente, platforme, arcade…).{% else %}Adaugă fiecare tip de lucrare, apoi marchează pe schemă dinții pentru ea. Fiecare lucrare are culoarea ei.{% endif %}</p>
       <input type="hidden" name="items" value="{{ form.get('items','') }}" data-items>
       <div class="items" data-item-list></div>
       <button type="button" class="btn sm" data-add-item style="margin:4px 0 14px">+ Adaugă altă lucrare</button>
       <input type="hidden" name="connectors" value="{{ form.get('connectors','') }}" data-conns>
+      <div {% if nocam %}hidden data-no-odo{% endif %}>
       {{ odo(live=true) }}
       <div class="odo-tools"><span class="muted">Shift + clic: toți dinții dintre două. Bara neagră: unește coroanele; punctul dintre doi dinți: unite / separate doar acolo. Pentru lucrarea selectată:</span> <button type="button" class="btn link" data-arch="up">toată arcada sus</button> · <button type="button" class="btn link" data-arch="down">toată arcada jos</button> · <button type="button" class="btn link" data-arch="none">șterge dinții</button></div>
+      </div>
       <template data-item-tpl>
         <div class="item">
           <span class="item-dot"></span>
@@ -90,7 +93,7 @@
 
     <div class="card step">
       <h2><span class="num">3</span> Culoare</h2>
-      <p class="muted small" style="margin:-6px 0 10px">Alege culoarea o dată — se aplică pe toți dinții lucrării.</p>
+      <p class="muted small" style="margin:-6px 0 10px">{% if DIV().key == 'cam' %}Culoarea (discului / blank-ului) pentru lucrare.{% else %}Alege culoarea o dată — se aplică pe toți dinții lucrării.{% endif %}</p>
       <div class="chips">
         {% for s in VITA_SHADES %}<label><input type="radio" name="shade" value="{{ s }}" {{ 'checked' if form.get('shade') == s }}><span>{{ s }}</span></label>{% endfor %}
         <label><input type="radio" name="shade" value="__other" {{ 'checked' if form.get('shade') == '__other' }} data-shade-other><span>Altă</span></label>
@@ -98,7 +101,7 @@
       </div>
       <input name="shade_custom" value="{{ form.get('shade_custom','') }}" placeholder="ex. A2 cervical / A1 incizal, 3D-Master 2M2" data-shade-custom hidden style="margin-top:10px">
       <input type="hidden" name="tooth_shades" value="{{ form.get('tooth_shades','') }}" data-tooth-shades>
-      <div class="shade-map" data-shade-map>
+      <div class="shade-map" data-shade-map {% if DIV().key == 'cam' %}hidden style="display:none"{% endif %}>
         <div class="shade-map-head"><b>Pe dinți</b> <span class="muted small" data-shade-hint>Un dinte are altă culoare? Apasă pe el.</span></div>
         <div class="shade-teeth" data-shade-teeth></div>
         <div class="shade-pick" data-shade-pick hidden>

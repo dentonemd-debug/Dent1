@@ -98,6 +98,7 @@ if (order) {
   try { items = JSON.parse(hidden.value || '[]'); } catch (e) { items = []; }
   if (!items.length) items = [{ work_type_id: '', variant: 'cad', qty: 1, teeth: [] }];
 
+  const NOODO = !!order.querySelector('[data-no-odo]');   // 1LAB CAM: fără schemă dentară, doar cantitatea
   const render = () => {
     list.innerHTML = '';
     items.forEach((it, i) => {
@@ -113,7 +114,8 @@ if (order) {
       if (auto) it.qty = it.teeth.length;
       qt.value = it.qty || 1; qt.readOnly = !!auto; qt.title = auto ? 'Calculată după dinții marcați' : 'Cantitate';
       const plat = o && /platform/i.test(o.dataset.unit || '');
-      el.querySelector('.item-unit').textContent = plat ? 'platforme' : '';
+      el.querySelector('.item-unit').textContent = plat ? 'platforme' : (NOODO && o && o.value ? (o.dataset.unit || '') : '');
+      if (NOODO) el.querySelector('.item-teeth').hidden = true;
       if (plat) qt.title = 'Câte platforme (implanturi) are bara';
       const tt = ORDER.filter(t => it.teeth.includes(t));
       el.querySelector('.item-teeth').textContent = tt.length ? 'Dinți: ' + tt.join(', ') : (i === active ? 'Atinge dinții pe schemă ↓' : 'Fără dinți marcați');
