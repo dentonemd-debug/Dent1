@@ -13,9 +13,16 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+{% set D = DIV() %}{% set divs = user_divs() %}
+<header class="mtop">
+  <button type="button" class="mtop-hb" aria-label="Meniu" aria-controls="sidenav" aria-expanded="false" data-nav-open><span></span><span></span><span></span></button>
+  <a class="mtop-brand" href="{{ url_for('index') }}"><img src="{{ url_for('static', filename='brand/wordmark-dark.svg') }}" alt="1LAB"></a>
+  {% if divs|length > 1 %}<div class="mtop-sw">{% for k in divs %}<a href="{{ url_for('switch_div', div=k) }}" class="{{ 'on' if k == D.key }}">{{ DIVISIONS[k].name }}</a>{% endfor %}</div>{% endif %}
+</header>
+<div class="nav-dim" data-nav-close></div>
 <div class="shell">
-  <aside class="side">
-    {% set D = DIV() %}{% set divs = user_divs() %}
+  <aside class="side" id="sidenav">
+    <button type="button" class="side-x" aria-label="Închide meniul" data-nav-close>✕</button>
     <a class="brand brand-div" href="{{ url_for('index') }}" aria-label="{{ D.name }}"><img src="{{ url_for('static', filename='brand/wordmark-dark.svg') }}" alt="1LAB"><span class="brand-tag">{{ D.tag }}</span></a>
     {% if divs|length > 1 %}
     <div class="divsw" role="tablist" aria-label="Partea laboratorului">

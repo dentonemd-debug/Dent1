@@ -147,7 +147,13 @@ textarea{min-height:90px;resize:vertical}
 
 @media (max-width:1000px){
   .case-grid,.g2,.g3,.g4{grid-template-columns:1fr}
-  .side{position:static;width:auto}
+  .side{width:min(84vw,300px);transform:translateX(-100%);transition:transform .22s ease;z-index:60;overflow:hidden;padding-top:14px;box-shadow:none}
+  body.nav-open .side{transform:none;box-shadow:14px 0 40px rgba(0,0,0,.35)}
+  body.nav-open{overflow:hidden}
+  .side-x{display:block}
+  .nav-dim{display:block;position:fixed;inset:0;background:rgba(11,11,12,.45);z-index:55;opacity:0;pointer-events:none;transition:opacity .2s}
+  body.nav-open .nav-dim{opacity:1;pointer-events:auto}
+  .mtop{display:flex}
   .shell{flex-direction:column}
   .main{margin-left:0;padding:18px}
   .login{grid-template-columns:1fr}.login .art{display:none}
@@ -517,3 +523,14 @@ button.wt-box{cursor:pointer}
 .wt-skipbtn:hover{background:#ffe9c2}
 .wsteps li form{display:contents}
 @media (max-width:600px){.wt-skipbtn{padding:0 7px;font-size:12px}}
+
+/* Meniu glisant pe telefon */
+.mtop{display:none;position:sticky;top:0;z-index:50;height:54px;background:#111418;color:#fff;align-items:center;gap:10px;padding:0 12px;padding-top:env(safe-area-inset-top)}
+.mtop-hb{width:40px;height:40px;border:0;border-radius:9px;background:#232a33;display:grid;place-content:center;gap:4px;cursor:pointer;padding:0;flex:none}
+.mtop-hb span{display:block;width:18px;height:2px;border-radius:2px;background:#fff}
+.mtop-brand{flex:1;min-width:0;display:flex;align-items:center}.mtop-brand img{height:26px;width:auto;display:block}
+.mtop-sw{display:flex;border:1px solid #2f353e;border-radius:9px;overflow:hidden;flex:none}
+.mtop-sw a{padding:7px 10px;font-size:12px;font-weight:800;color:#9aa0a8;text-decoration:none}.mtop-sw a.on{background:#fff;color:#111418}
+.nav-dim{display:none}
+.side-x{display:none;position:absolute;top:12px;right:10px;width:36px;height:36px;border:0;background:none;color:#9aa0a8;font-size:18px;cursor:pointer;z-index:2}
+@media (max-width:1000px){.mtop{display:flex}.nav-dim{display:block}.side-x{display:block}}

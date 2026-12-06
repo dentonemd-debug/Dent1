@@ -1,3 +1,15 @@
+// Meniu glisant (telefon)
+(() => {
+  const hb = document.querySelector('[data-nav-open]');
+  if (!hb) return;
+  const set = on => { document.body.classList.toggle('nav-open', on); hb.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  hb.addEventListener('click', () => set(true));
+  document.querySelectorAll('[data-nav-close]').forEach(el => el.addEventListener('click', () => set(false)));
+  document.querySelectorAll('#sidenav a').forEach(a => a.addEventListener('click', () => set(false)));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
+  window.addEventListener('pageshow', () => set(false));
+})();
+
 // Rânduri de tabel clicabile
 document.querySelectorAll('tr[data-href]').forEach(tr => {
   tr.addEventListener('click', e => { if (!e.target.closest('a,button,form')) location.href = tr.dataset.href; });
