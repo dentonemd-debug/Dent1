@@ -1778,13 +1778,13 @@ def case_new():
             if doctor_id not in [d["id"] for d in doctors]:
                 doctor_id = g.user["id"]
         if g.user["role"] != "doctor" and not q("SELECT 1 FROM users WHERE id=? AND role='doctor' AND division=?", (doctor_id, div), one=True):
-            flash("Alege clinica și doctorul.", "error")
+            flash("Alege laboratorul și tehnicianul." if div == "cam" else "Alege clinica și doctorul.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
-        patient = f.get("patient_code", "").strip()
-        if not patient:
+        patient = f.get("patient_code", "").strip()[:80]
+        if not patient and div != "cam":   # la 1LAB CAM e doar referința clientului, opțională
             flash("Codul pacientului este obligatoriu.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
-        if not f.get("confirm_new"):
+        if patient and not f.get("confirm_new"):
             dup = q("""SELECT id, code FROM cases WHERE doctor_id=? AND lower(patient_code)=lower(?)
                        AND status NOT IN ('livrat','anulat') ORDER BY id DESC""", (doctor_id, patient), one=True)
             if dup:

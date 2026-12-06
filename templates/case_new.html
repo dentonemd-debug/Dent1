@@ -17,19 +17,19 @@
   <div class="stack">
 
     <div class="card step">
-      <h2><span class="num">1</span> Pacient</h2>
+      <h2><span class="num">1</span> {{ 'Client' if cam else 'Pacient' }}</h2>
       {% if doctors %}
       {% set sel_doc = (form.get('doctor_id') or (g.user.id if g.user.role == 'doctor' else ''))|string %}
       {% set sel_cl = (doctors|selectattr('id', 'equalto', sel_doc|int)|map(attribute='ckey')|first)|default('') %}
       <div class="docpick">
-        <div class="field"><label>{{ 'Firmă *' if cam else 'Clinică *' }}</label>
+        <div class="field"><label>{{ 'Laborator *' if cam else 'Clinică *' }}</label>
           {% if g.user.role == 'doctor' %}<input value="{{ clinics[0][1] }}" disabled>
           {% else %}<select id="clinic-pick" required><option value="">— alege —</option>
             {% for k, n in clinics %}<option value="{{ k }}" {{ 'selected' if k|string == sel_cl|string }}>{{ n }}</option>{% endfor %}
           </select>{% endif %}</div>
-        <div class="field"><label>{{ 'Client *' if cam else 'Doctor *' }}</label>
+        <div class="field"><label>{{ 'Tehnician *' if cam else 'Doctor *' }}</label>
           <select name="doctor_id" id="doctor-pick" required>
-            {% if g.user.role != 'doctor' %}<option value="">— alege clinica întâi —</option>{% endif %}
+            {% if g.user.role != 'doctor' %}<option value="">{{ '— alege laboratorul întâi —' if cam else '— alege clinica întâi —' }}</option>{% endif %}
             {% for d in doctors %}<option value="{{ d.id }}" data-clinic="{{ d.ckey }}" {{ 'selected' if sel_doc == d.id|string }}>{{ d.name }}{% if g.user.role == 'doctor' and d.id == g.user.id %} (eu){% endif %}</option>{% endfor %}
           </select></div>
       </div>
@@ -38,27 +38,32 @@
       (function(){var c=document.getElementById('clinic-pick'),d=document.getElementById('doctor-pick');
         var all=Array.from(d.options).filter(o=>o.value);
         function sync(keep){var k=c.value,opts=all.filter(o=>o.dataset.clinic===k);
-          d.innerHTML='';var ph=document.createElement('option');ph.value='';ph.textContent=k?'— alege doctorul —':'— alege clinica întâi —';d.appendChild(ph);
+          d.innerHTML='';var ph=document.createElement('option');ph.value='';ph.textContent=k?{{ ('— alege tehnicianul —' if cam else '— alege doctorul —')|tojson }}:{{ ('— alege laboratorul întâi —' if cam else '— alege clinica întâi —')|tojson }};d.appendChild(ph);
           opts.forEach(o=>d.appendChild(o));
           if(!keep||!opts.some(o=>o.selected)){d.value=opts.length===1?opts[0].value:''}}
         c.addEventListener('change',function(){sync(false)});sync(true);})();
       </script>
       {% endif %}
       {% endif %}
+      {% if cam %}
+      <div class="field" style="max-width:440px"><label>Referința clientului <span class="muted" style="font-weight:400">· opțional</span></label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. codul pacientului sau nr. comenzii la laborator">
+        <div class="muted small">Codul intern al laboratorului, ca să recunoască lucrarea.</div></div>
+      {% else %}
       <div class="field" style="max-width:440px"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
         <div class="muted small">Fără numele complet al pacientului.</div></div>
-      <div class="field" style="max-width:440px"><label>Termen dorit · ora fixării la pacient</label>
+      {% endif %}
+      <div class="field" style="max-width:440px"><label>{{ 'Termen de livrare · ora' if cam else 'Termen dorit · ora fixării la pacient' }}</label>
           <div style="display:flex;gap:8px">
             <input type="date" name="due_date" min="{{ today }}" value="{{ form.get('due_date','') }}" data-due style="flex:1;min-width:0">
-            <input type="time" name="due_time" step="900" value="{{ form.get('due_time','') }}" data-due-time style="flex:none;width:9.2em" aria-label="Ora fixării la pacient">
+            <input type="time" name="due_time" step="900" value="{{ form.get('due_time','') }}" data-due-time style="flex:none;width:9.2em" aria-label="{{ 'Ora livrării' if cam else 'Ora fixării la pacient' }}">
           </div>
-          <div class="muted small">Ora la care pacientul vine la fixare (opțional).</div></div>
+          <div class="muted small">{{ 'Când trebuie să ajungă lucrarea la client (ora e opțională).' if cam else 'Ora la care pacientul vine la fixare (opțional).' }}</div></div>
       <div class="seg-radio prio" style="margin-top:4px">
         <label><input type="radio" name="urgent" value="0" {{ 'checked' if form.get('urgent') != '1' }}><span>Normal</span></label>
         <label class="urg"><input type="radio" name="urgent" value="1" {{ 'checked' if form.get('urgent') == '1' }} data-urgent><span>⚡ Urgent</span></label>
       </div>
       <div data-urgent-box hidden style="margin-top:10px">
-        <input name="urgent_note" value="{{ form.get('urgent_note','') }}" maxlength="200" placeholder="Motiv (opțional), ex. pacientul pleacă vineri">
+        <input name="urgent_note" value="{{ form.get('urgent_note','') }}" maxlength="200" placeholder="{{ 'Motiv (opțional), ex. clientul are pacientul vineri' if cam else 'Motiv (opțional), ex. pacientul pleacă vineri' }}">
         <div class="muted small" style="margin-top:4px">Cazul urgent apare primul la laborator, marcat cu roșu. Alege și termenul.</div>
       </div>
     </div>
@@ -116,7 +121,7 @@
       </div>
     </div>
 
-    <div class="card step">
+    <div class="card step" {% if cam %}hidden style="display:none"{% endif %}>
       <h2><span class="num">4</span> Implanturi <span class="muted" style="font-weight:400">· dacă e cazul</span></h2>
       <label class="check"><input type="checkbox" name="on_implant" value="1" data-implant-toggle {{ 'checked' if form.get('on_implant') }}> Lucrare pe implanturi (inclusiv All-on-4 / All-on-6)</label>
       <div data-implant hidden style="margin-top:12px">
@@ -135,7 +140,7 @@
     </div>
 
     <div class="card step">
-      <h2><span class="num">5</span> Observații</h2>
+      <h2><span class="num">{{ 4 if cam else 5 }}</span> Observații</h2>
       <textarea name="notes" placeholder="Formă, preferințe estetice, ce să urmărim, urgență…">{{ form.get('notes','') }}</textarea>
       {% from '_voice.html' import voice_recorder %}
       <div style="margin-top:10px">{{ voice_recorder('Adaugă mesaj vocal') }}
