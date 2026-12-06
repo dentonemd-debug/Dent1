@@ -1,0 +1,29 @@
+<div class="stats">
+  <div class="st"><b>{{ stats.total }}</b><span>lucrări în lucru</span></div>
+  <div class="st bor"><b>{{ stats.urgent }}</b><span>urgente</span></div>
+  <div class="st red"><b>{{ stats.late }}</b><span>cu termenul depășit</span></div>
+  <div class="st amb"><b>{{ stats.today }}</b><span>termen azi</span></div>
+  <div class="st"><b>{{ stats.wait }}</b><span>așteaptă preluarea</span></div>
+</div>
+{% if rows %}
+<table>
+  <thead><tr><th>Cod</th><th>Lucrare</th><th>Clinică · pacient</th><th>Etapa acum</th><th>Termen</th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set c = r.c %}
+    {% set late = c.due_date and c.due_date < today_s %}
+    <tr class="{{ 'urg' if c.urgent }}" data-id="{{ c.id }}">
+      <td><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}</td>
+      <td>{{ c.work_name or 'Lucrare' }}{% if c.teeth %}<div class="sub">{{ c.teeth }}</div>{% endif %}</td>
+      <td>{{ c.clinic or c.doctor_name }}<div class="sub">{{ c.patient_code }}</div></td>
+      <td>{% if r.cur %}{% if r.cur.dept %}<div class="sub" style="margin:0 0 3px;text-transform:uppercase;letter-spacing:.08em;font-size:.68em;font-weight:700">{{ r.cur.dept }}</div>{% endif %}<span class="step {{ 'work' if r.cur.working else 'wait' }}"><span class="dot"></span>{{ r.cur.step }}</span>
+            <div class="sub">{% if r.cur.working %}în lucru{% if r.cur.who %} · {{ r.cur.who }}{% endif %}{% else %}așteaptă preluarea{% endif %}</div>
+          {% elif r.n %}<span class="step work"><span class="dot"></span>Toate etapele gata</span>
+          {% else %}<span class="step"><span class="dot"></span>{{ STATUS_LABEL[c.status] }}</span>{% endif %}
+          {% if r.n %}<div class="bar"><i style="width:{{ (100 * r.n_done / r.n)|round|int }}%"></i></div>{% endif %}</td>
+      <td><span class="due {{ 'late' if late }}{{ ' today' if c.due_date == today_s }}{{ ' none' if not c.due_date }}">{% if c.due_date %}{{ 'Azi' if c.due_date == today_s else ('Mâine' if c.due_date == tomorrow_s else c.due_date|d) }}{% if c.due_time %} · {{ c.due_time }}{% endif %}{% else %}fără termen{% endif %}</span>
+          {% if late %}<div class="sub" style="color:#ff5c6c">depășit</div>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<div class="empty">Nicio lucrare în lucru acum.</div>{% endif %}

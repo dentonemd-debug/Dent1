@@ -2338,21 +2338,99 @@ def screen_rows(div):
     return out
 
 
-@app.route("/ecran/<token>")
-@app.route("/tv/<token>", endpoint="lab_screen_short")
-def lab_screen(token):
+def screen_auth(token):
     ok = [screen_token(), os.environ.get("SCREEN_TOKEN", ""), os.environ.get("SCREEN_SHORT", "")]
     if not any(t and secrets.compare_digest(token, t) for t in ok):
         abort(404)
-    div = request.args.get("parte") if request.args.get("parte") in DIVISIONS else "lab"
+    return request.args.get("parte") if request.args.get("parte") in DIVISIONS else "lab"
+
+
+def screen_board(div):
     rows = screen_rows(div)
     today_s = date.today().isoformat()
     stats = dict(total=len(rows), urgent=sum(1 for r in rows if r["c"]["urgent"]),
                  late=sum(1 for r in rows if r["c"]["due_date"] and r["c"]["due_date"] < today_s),
                  today=sum(1 for r in rows if r["c"]["due_date"] == today_s),
                  wait=sum(1 for r in rows if r["cur"] and not r["cur"]["working"]))
-    return render_template("screen.html", rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div],
-                           tomorrow_s=date.fromordinal(date.today().toordinal() + 1).isoformat())
+    return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div],
+                tomorrow_s=date.fromordinal(date.today().toordinal() + 1).isoformat())
+
+
+def screen_arrivals(div, after_case, after_reopen):
+    """Lucrările intrate după ultimele id-uri văzute de ecran: cazuri noi și cazuri redeschise pentru refacere."""
+    out = []
+    for c in q(BOARD_SQL + " WHERE c.id>? AND c.division=? AND c.status!='anulat' ORDER BY c.id", (after_case, div)):
+        out.append(dict(kind="nou", id=c["id"], code=c["code"], work=c["work_name"] or "lucrare",
+                        clinic=c["clinic"] or c["doctor_name"] or "", urgent=bool(c["urgent"]), due=c["due_date"] or ""))
+    for r in q("""SELECT r.id AS rid, c.* FROM case_reopens r JOIN cases c ON c.id=r.case_id
+                  WHERE r.id>? AND c.division=? ORDER BY r.id""", (after_reopen, div)):
+        c = q(BOARD_SQL + " WHERE c.id=?", (r["id"],), one=True)
+        out.append(dict(kind="refacere", id=c["id"], code=c["code"], work=c["work_name"] or "lucrare",
+                        clinic=c["clinic"] or c["doctor_name"] or "", urgent=bool(c["urgent"]), due=c["due_date"] or ""))
+    return out
+
+
+def screen_marks(div):
+    mc = q("SELECT MAX(id) AS m FROM cases", one=True)["m"] or 0
+    mr = q("SELECT MAX(id) AS m FROM case_reopens", one=True)["m"] or 0
+    return mc, mr
+
+
+@app.route("/ecran/<token>")
+@app.route("/tv/<token>", endpoint="lab_screen_short")
+def lab_screen(token):
+    div = screen_auth(token)
+    mc, mr = screen_marks(div)
+    return render_template("screen.html", token=token, div=div, mark_case=mc, mark_reopen=mr, **screen_board(div))
+
+
+@app.route("/tv/<token>/date")
+def lab_screen_data(token):
+    """Ecranul întreabă la câteva secunde: tabloul actualizat + lucrările intrate între timp."""
+    div = screen_auth(token)
+    after_c, after_r = request.args.get("c", 0, type=int), request.args.get("r", 0, type=int)
+    arrivals = screen_arrivals(div, after_c, after_r)
+    mc, mr = screen_marks(div)
+    out = dict(board=render_template("_screen_board.html", **screen_board(div)), arrivals=arrivals, c=max(mc, after_c), r=max(mr, after_r))
+    # Rezumatul de dimineață: câte lucrări au intrat între două momente (ecranul trimite orele în UTC)
+    frm, to = request.args.get("from", ""), request.args.get("to", "")
+    if re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", frm) and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", to):
+        n = q("SELECT COUNT(*) AS n FROM cases WHERE division=? AND status!='anulat' AND created_at>=? AND created_at<?", (div, frm, to), one=True)["n"]
+        n += q("""SELECT COUNT(*) AS n FROM case_reopens r JOIN cases c ON c.id=r.case_id
+                  WHERE c.division=? AND r.created_at>=? AND r.created_at<?""", (div, frm, to), one=True)["n"]
+        out["night"] = n
+    return jsonify(out)
+
+
+@app.route("/tv/<token>/caz/<int:case_id>")
+def lab_screen_case(token, case_id):
+    """Fișa cazului deschisă prin atingere pe ecran (doar vizualizare)."""
+    div = screen_auth(token)
+    c = q(BOARD_SQL + " WHERE c.id=? AND c.division=?", (case_id, div), one=True)
+    if not c:
+        abort(404)
+    g.user = {"id": 0, "role": "tech", "depts": "", "name": "Ecran"}   # ecranul vede ca laboratorul (cine, când)
+    try:
+        tracks = case_tracks(c)
+    finally:
+        g.user = None
+    photos = [p for p in q("SELECT id, filename, step_label, note FROM files WHERE case_id=? ORDER BY id DESC", (case_id,))
+              if os.path.splitext(p["filename"])[1].lower() in IMAGE_EXT][:9]
+    notes = q("""SELECT note, step_label FROM files WHERE case_id=? AND note!='' ORDER BY id DESC LIMIT 3""", (case_id,))
+    return render_template("_screen_case.html", c=c, tracks=tracks, photos=photos, notes=notes, token=token,
+                           today_s=date.today().isoformat(), reopens=q("SELECT * FROM case_reopens WHERE case_id=? ORDER BY id", (case_id,)))
+
+
+@app.route("/tv/<token>/poza/<int:file_id>")
+def lab_screen_photo(token, file_id):
+    div = screen_auth(token)
+    f = q("SELECT f.* FROM files f JOIN cases c ON c.id=f.case_id WHERE f.id=? AND c.division=?", (file_id, div), one=True)
+    if not f or os.path.splitext(f["filename"])[1].lower() not in IMAGE_EXT:
+        abort(404)
+    path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
+    if not storage.ensure_local_file(f["case_id"], f["stored_name"], path):
+        abort(404)
+    return send_file(path, conditional=True, max_age=3600)
 
 
 @app.route("/admin/ecran", methods=["GET", "POST"])

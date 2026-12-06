@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="ro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
 <meta name="robots" content="noindex">
 <title>{{ D.name }} · Producție</title>
 <link rel="icon" href="/favicon.ico?v=3">
@@ -29,45 +28,175 @@ tr.urg td:first-child{box-shadow:inset .35vw 0 0 #A8213F}
 .urgb{display:inline-block;background:#A8213F;color:#fff;border-radius:6px;font-size:.7em;font-weight:800;padding:.15em .5em;margin-left:.5em;vertical-align:middle;letter-spacing:.04em}
 .empty{text-align:center;color:#8a8e96;padding:8vw 0;font-size:max(1.6vw,18px)}
 .foot{color:#55595f;font-size:max(.8vw,11px);margin-top:1vw;display:flex;justify-content:space-between}
+tr[data-id]{cursor:pointer}tr[data-id]:active td{background:#23262c}
+tr.fresh td{background:#17281d;border-color:#2f8f55}
+.sndchip{border:1px solid #2a2c31;border-radius:10px;padding:.5em .9em;color:#9aa0a8;font-size:max(.95vw,13px);background:none;font:inherit;cursor:pointer}
+.sndchip.on{color:#3ddc84;border-color:#24563a}.sndchip.quiet{color:#ffb020;border-color:#5a4415}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:20;display:none}.ov.show{display:block}
+.start{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:#16171a;border:1px solid #2f3238;border-radius:22px;padding:2.4vw 3vw;text-align:center;width:min(640px,90vw)}
+.start .ic{font-size:max(3.6vw,44px)}.start button{display:block;width:100%;background:#fff;color:#111;border:0;border-radius:16px;padding:1.4vw;font:inherit;font-size:max(1.8vw,22px);font-weight:800;margin:1.2vw 0 .8vw;cursor:pointer}
+.start p{color:#9aa0a8;font-size:max(1vw,14px);margin:.3vw 0}
+.toast{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:25;background:#f2f2f3;color:#111;border-radius:20px;padding:1.4vw 2.2vw;display:none;align-items:center;gap:1.4vw;box-shadow:0 20px 60px rgba(0,0,0,.6);min-width:min(820px,90vw);cursor:pointer}
+.toast.show{display:flex}.toast .ic{font-size:max(3vw,38px)}.toast small{display:block;color:#6b6f76;font-size:max(.9vw,12px);letter-spacing:.14em;font-weight:800}
+.toast b{font-size:max(2.2vw,26px);display:block;line-height:1.15}.toast span{font-size:max(1.15vw,15px);color:#3d434b}.toast.redo small{color:#9a5b00}.toast.urg small{color:#A8213F}
+.toast .more{display:block;margin-top:.3em;color:#6b6f76;font-size:max(.95vw,13px)}
+.modal{position:fixed;left:5vw;right:5vw;top:5vh;bottom:5vh;z-index:40;background:#131417;border:1px solid #2f3238;border-radius:22px;padding:2vw 2.4vw;display:none;grid-template-columns:1.15fr 1fr;gap:2.2vw;overflow:auto}
+.modal.show{display:grid}
+.mx{position:fixed;right:6.2vw;top:6.4vh;z-index:41;width:max(3.6vw,48px);height:max(3.6vw,48px);border-radius:50%;background:#26282d;color:#fff;border:0;font-size:max(1.6vw,22px);display:none;cursor:pointer}.mx.show{display:block}
+.mtimer{position:fixed;left:7.6vw;bottom:6.6vh;z-index:41;color:#6b6f76;font-size:max(.85vw,12px);display:none}.mtimer.show{display:block}
+.mc-h b{font-size:max(2.4vw,28px)}.mc-sub{color:#9aa0a8;font-size:max(1.15vw,15px);margin-top:.3em}.mc-sub .late{color:#ff5c6c}.mc-sub .today{color:#ffb020}
+.mc-steps{margin-top:1.2vw}.mc-tr{color:#8a8e96;font-size:max(.85vw,12px);letter-spacing:.1em;text-transform:uppercase;font-weight:700;margin:1vw 0 .2vw;display:flex;justify-content:space-between}
+.mc-st{display:flex;align-items:center;gap:.9vw;padding:.7vw 0;border-bottom:1px solid #222429;font-size:max(1.25vw,16px)}
+.mc-c{width:1.6em;height:1.6em;border-radius:50%;border:2px solid #4a4e55;display:grid;place-items:center;font-size:.7em;flex:none}
+.mc-c.ok{background:#3ddc84;border-color:#3ddc84;color:#0b0b0c}.mc-c.now{border-color:#ffb020;box-shadow:0 0 0 .3em rgba(255,176,32,.2)}
+.mc-st.cur{color:#ffb020;font-weight:700}.mc-st.skip{color:#7d838c}.mc-n em{font-style:normal;font-size:.75em;color:#e0a040;margin-left:.5em}
+.mc-w{margin-left:auto;color:#8a8e96;font-size:.75em;text-align:right}.mc-st.cur .mc-w{color:#ffb020}
+.mc-k{color:#8a8e96;font-size:max(.85vw,12px);letter-spacing:.14em;font-weight:700;margin-top:.4vw}
+.mc-gal{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6vw;margin-top:.6vw}.mc-gal div{position:relative;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:#1d1f23}
+.mc-gal img{width:100%;height:100%;object-fit:cover;display:block}.mc-gal i{position:absolute;left:6px;bottom:6px;background:#fff4e0;color:#8a5300;font-size:max(.7vw,11px);font-weight:700;border-radius:6px;padding:1px 6px;font-style:normal}
+.mc-box{background:#181a1e;border:1px solid #26282d;border-radius:14px;padding:.9vw 1.1vw;margin-top:.9vw;font-size:max(1vw,14px);color:#c9ccd1}.mc-box b{color:#fff}
+.offline{color:#ff5c6c}
 </style></head>
 <body>
 <div class="top">
   <img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB">
   <span class="tag">{{ 'PRODUCȚIE' if D.key == 'lab' else 'CAM CENTER · PRODUCȚIE' }}</span>
+  <button type="button" class="sndchip" id="sndchip">🔇 Sunet oprit</button>
   <div class="clock"><b id="clk">--:--</b><span id="day"></span></div>
 </div>
-<div class="stats">
-  <div class="st"><b>{{ stats.total }}</b><span>lucrări în lucru</span></div>
-  <div class="st bor"><b>{{ stats.urgent }}</b><span>urgente</span></div>
-  <div class="st red"><b>{{ stats.late }}</b><span>cu termenul depășit</span></div>
-  <div class="st amb"><b>{{ stats.today }}</b><span>termen azi</span></div>
-  <div class="st"><b>{{ stats.wait }}</b><span>așteaptă preluarea</span></div>
-</div>
-{% if rows %}
-<table>
-  <thead><tr><th>Cod</th><th>Lucrare</th><th>Clinică · pacient</th><th>Etapa acum</th><th>Termen</th></tr></thead>
-  <tbody>
-  {% for r in rows %}{% set c = r.c %}
-    {% set late = c.due_date and c.due_date < today_s %}
-    <tr class="{{ 'urg' if c.urgent }}">
-      <td><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}</td>
-      <td>{{ c.work_name or 'Lucrare' }}{% if c.teeth %}<div class="sub">{{ c.teeth }}</div>{% endif %}</td>
-      <td>{{ c.clinic or c.doctor_name }}<div class="sub">{{ c.patient_code }}</div></td>
-      <td>{% if r.cur %}{% if r.cur.dept %}<div class="sub" style="margin:0 0 3px;text-transform:uppercase;letter-spacing:.08em;font-size:.68em;font-weight:700">{{ r.cur.dept }}</div>{% endif %}<span class="step {{ 'work' if r.cur.working else 'wait' }}"><span class="dot"></span>{{ r.cur.step }}</span>
-            <div class="sub">{% if r.cur.working %}în lucru{% if r.cur.who %} · {{ r.cur.who }}{% endif %}{% else %}așteaptă preluarea{% endif %}</div>
-          {% elif r.n %}<span class="step work"><span class="dot"></span>Toate etapele gata</span>
-          {% else %}<span class="step"><span class="dot"></span>{{ STATUS_LABEL[c.status] }}</span>{% endif %}
-          {% if r.n %}<div class="bar"><i style="width:{{ (100 * r.n_done / r.n)|round|int }}%"></i></div>{% endif %}</td>
-      <td><span class="due {{ 'late' if late }}{{ ' today' if c.due_date == today_s }}{{ ' none' if not c.due_date }}">{% if c.due_date %}{{ 'Azi' if c.due_date == today_s else ('Mâine' if c.due_date == tomorrow_s else c.due_date|d) }}{% if c.due_time %} · {{ c.due_time }}{% endif %}{% else %}fără termen{% endif %}</span>
-          {% if late %}<div class="sub" style="color:#ff5c6c">depășit</div>{% endif %}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% else %}<div class="empty">Nicio lucrare în lucru acum.</div>{% endif %}
-<div class="foot"><span>{{ D.name }} · 1lab.md</span><span>Se actualizează singur în fiecare minut</span></div>
+<div id="board">{% include "_screen_board.html" %}</div>
+<div class="foot"><span>{{ D.name }} · 1lab.md</span><span id="live">Se actualizează singur</span></div>
+<div class="ov" id="ov"></div>
+<div class="start" id="start"><div class="ic">🔊</div><button type="button" id="go">Pornește anunțurile sonore</button>
+  <p>Anunță fiecare lucrare nouă și fiecare refacere.</p><p>Liniște între 21:00 și 06:00; la 06:00 anunță ce a intrat peste noapte.</p>
+  <p><a href="#" id="nosound" style="color:#8a8e96">Continuă fără sunet</a></p></div>
+<div class="toast" id="toast"><div class="ic">🔔</div><div><small id="tk"></small><b id="tw"></b><span id="tc"></span><span class="more" id="tm"></span></div></div>
+<div class="modal" id="modal"></div><button type="button" class="mx" id="mx">✕</button><div class="mtimer" id="mtimer"></div>
 <script>
-function t(){var d=new Date();document.getElementById('clk').textContent=d.toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'});
-document.getElementById('day').textContent=d.toLocaleDateString('ro-RO',{weekday:'long',day:'numeric',month:'long'})}t();setInterval(t,10000);
+(() => {
+  const TOKEN = {{ token|tojson }}, DIV = {{ div|tojson }};
+  const BASE = '/tv/' + encodeURIComponent(TOKEN), Q = DIV === 'lab' ? '' : '&parte=' + DIV;
+  let markC = {{ mark_case }}, markR = {{ mark_reopen }};
+  const $ = id => document.getElementById(id);
+  const clock = () => { const d = new Date(); $('clk').textContent = d.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
+    $('day').textContent = d.toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  clock(); setInterval(clock, 10000);
+
+  // ---- sunet ----
+  let soundOn = false, ctx = null, voice = null;
+  const quiet = (d = new Date()) => d.getHours() >= 21 || d.getHours() < 6;
+  const pickVoice = () => {
+    const vs = speechSynthesis.getVoices().filter(v => /^ro/i.test(v.lang));
+    voice = vs.find(v => /natural|online/i.test(v.name)) || vs[0] || null;
+  };
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  const chip = () => { const c = $('sndchip');
+    c.className = 'sndchip' + (soundOn ? (quiet() ? ' quiet' : ' on') : '');
+    c.textContent = !soundOn ? '🔇 Sunet oprit' : quiet() ? '🌙 Liniște până la 06:00' : '🔊 Anunțuri pornite'; };
+  const ding = () => new Promise(res => {
+    if (!ctx) return res();
+    const t = ctx.currentTime;
+    [[880, 0], [1320, .18]].forEach(([f, d]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.5, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + .9);
+      o.connect(g).connect(ctx.destination); o.start(t + d); o.stop(t + d + 1);
+    });
+    setTimeout(res, 1000);
+  });
+  const say = text => new Promise(res => {
+    if (!('speechSynthesis' in window)) return res();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ro-RO'; if (voice) u.voice = voice; u.rate = .95;
+    u.onend = u.onerror = () => res();
+    speechSynthesis.speak(u);
+    setTimeout(res, 20000);
+  });
+  let queue = Promise.resolve();
+  const announce = text => { if (!soundOn || quiet()) return; queue = queue.then(ding).then(() => say(text)); };
+
+  // ---- banner (30 s) ----
+  let toastT = null, pending = [];
+  const low = s => s ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+  const showToast = () => {
+    if (!pending.length) { $('toast').classList.remove('show'); return; }
+    const a = pending[pending.length - 1];
+    $('toast').className = 'toast show' + (a.kind === 'refacere' ? ' redo' : '') + (a.urgent ? ' urg' : '');
+    $('tk').textContent = (a.urgent ? 'URGENT · ' : '') + (a.kind === 'refacere' ? 'REFACERE' : 'LUCRARE NOUĂ');
+    $('tw').textContent = a.work;
+    $('tc').textContent = (a.clinic ? 'de la ' + a.clinic + ' · ' : '') + a.code + (a.due ? ' · termen ' + a.due.split('-').reverse().slice(0, 2).join('.') : '');
+    $('tm').textContent = pending.length > 1 ? '+ încă ' + (pending.length - 1) + ' lucrări intrate acum' : '';
+    $('toast').onclick = () => { hideToast(); openCase(a.id); };
+    clearTimeout(toastT); toastT = setTimeout(hideToast, 30000);
+  };
+  const hideToast = () => { pending = []; $('toast').classList.remove('show'); };
+  const fresh = new Map();   // id → până când rămâne verde
+  const markFresh = () => { const now = Date.now();
+    document.querySelectorAll('#board tr[data-id]').forEach(tr => tr.classList.toggle('fresh', (fresh.get(+tr.dataset.id) || 0) > now)); };
+
+  // ---- fișa cazului (30 s) ----
+  let mT = null, mLeft = 0;
+  const closeCase = () => { ['modal', 'mx', 'mtimer'].forEach(i => $(i).classList.remove('show')); if (!$('start').isConnected || $('start').style.display === 'none') $('ov').classList.remove('show'); clearInterval(mT); };
+  const touch = () => { mLeft = 30; $('mtimer').textContent = 'Se închide singur peste 30 s'; };
+  const openCase = async id => {
+    try {
+      const r = await fetch(BASE + '/caz/' + id + '?x=1' + Q); if (!r.ok) return;
+      $('modal').innerHTML = await r.text();
+      ['modal', 'mx', 'mtimer', 'ov'].forEach(i => $(i).classList.add('show'));
+      touch(); clearInterval(mT);
+      mT = setInterval(() => { mLeft--; $('mtimer').textContent = 'Se închide singur peste ' + mLeft + ' s'; if (mLeft <= 0) closeCase(); }, 1000);
+    } catch (_) {}
+  };
+  $('mx').onclick = closeCase;
+  $('ov').onclick = () => { if ($('modal').classList.contains('show')) closeCase(); };
+  $('modal').addEventListener('pointerdown', touch); $('modal').addEventListener('scroll', touch);
+  $('board').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) openCase(tr.dataset.id); });
+
+  // ---- actualizare la 12 s ----
+  const iso = d => d.toISOString().slice(0, 19).replace('T', ' ');
+  const nightKey = () => 'tv-night-' + new Date().toISOString().slice(0, 10);
+  const poll = async () => {
+    let url = BASE + '/date?c=' + markC + '&r=' + markR + Q;
+    const now = new Date();
+    const wantNight = soundOn && !quiet(now) && now.getHours() < 12 && !localStorage.getItem(nightKey());
+    if (wantNight) {
+      const to = new Date(now); to.setHours(6, 0, 0, 0);
+      const from = new Date(to); from.setDate(from.getDate() - 1); from.setHours(21, 0, 0, 0);
+      url += '&from=' + encodeURIComponent(iso(from)) + '&to=' + encodeURIComponent(iso(to));
+    }
+    try {
+      const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw 0;
+      const d = await r.json();
+      $('board').innerHTML = d.board; markC = d.c; markR = d.r;
+      $('live').textContent = 'Actualizat ' + now.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('live').className = '';
+      if (wantNight && 'night' in d) {
+        try { localStorage.setItem(nightKey(), '1'); } catch (_) {}
+        if (d.night > 0) announce(d.night === 1 ? 'Peste noapte a intrat o lucrare nouă. Acordați atenție.' : 'Peste noapte au intrat ' + d.night + ' lucrări noi. Acordați atenție.');
+      }
+      d.arrivals.forEach(a => {
+        fresh.set(a.id, Date.now() + 5 * 60000); pending.push(a);
+        announce((a.urgent ? 'Atenție, urgent! ' : '') + (a.kind === 'refacere' ? 'Refacere' : 'Lucrare nouă') + (a.clinic ? ' de la ' + a.clinic : '') + ': ' + low(a.work) + '.');
+        if (a.urgent) announce('Repet: ' + (a.kind === 'refacere' ? 'refacere' : 'lucrare nouă') + ', ' + low(a.work) + '.');
+      });
+      if (d.arrivals.length) showToast();
+      markFresh(); chip();
+    } catch (_) { $('live').textContent = '⚠ Fără conexiune · reîncerc'; $('live').className = 'offline'; }
+  };
+  setInterval(poll, 12000);
+
+  // ---- pornire ----
+  const startDone = () => { $('start').style.display = 'none'; $('ov').classList.remove('show'); chip(); poll(); };
+  $('ov').classList.add('show');
+  $('go').onclick = () => {
+    soundOn = true;
+    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (_) {}
+    if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
+    if (!quiet()) queue = queue.then(() => say('Anunțurile sonore sunt pornite.'));
+    startDone();
+  };
+  $('nosound').onclick = e => { e.preventDefault(); startDone(); };
+  $('sndchip').onclick = () => { if (!soundOn) { $('start').style.display = ''; $('ov').classList.add('show'); } else { soundOn = false; chip(); } };
+  setInterval(chip, 60000);
+})();
 </script>
 </body></html>

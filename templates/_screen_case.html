@@ -1,0 +1,32 @@
+<div class="mc-l">
+  <div class="mc-h"><b>{{ c.code }}</b>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}</div>
+  <div class="mc-sub">{{ c.work_name or 'Lucrare' }} · {{ c.clinic or c.doctor_name }} · {{ c.patient_code }}
+    {% if c.due_date %}· termen <b class="{{ 'late' if c.due_date < today_s else ('today' if c.due_date == today_s) }}">{{ 'azi' if c.due_date == today_s else c.due_date|d }}{% if c.due_time %} {{ c.due_time }}{% endif %}</b>{% endif %}</div>
+  <div class="mc-steps">
+  {% for t in tracks if t.n %}
+    {% if tracks|selectattr('n')|list|length > 1 %}<div class="mc-tr">{{ t.name }}{% if t.teeth %} · {{ t.teeth }}{% endif %} <span>{{ t.n_done }}/{{ t.n }}</span></div>{% endif %}
+    {% for s in t.steps %}{% set cur = (not s.done) and s.id == t.current_id %}
+    <div class="mc-st {{ 'cur' if cur }} {{ 'skip' if s.skipped }}">
+      <span class="mc-c {{ 'ok' if s.done and not s.skipped }} {{ 'now' if cur }}">{% if s.skipped %}⏭{% elif s.done %}✓{% endif %}</span>
+      <span class="mc-n">{{ s.name }}{% if s.skipped %} <em>sărită</em>{% endif %}
+        {% if s.redos %}<em class="rd">↻ refăcută {{ s.redos|length }}×{% if s.redos[-1].reason %} · „{{ s.redos[-1].reason }}”{% endif %}</em>{% endif %}</span>
+      <span class="mc-w">{% if s.done %}{{ s.tech or '' }}{% if s.at %} · {{ s.at|dt }}{% endif %}
+        {% elif s.taken %}în lucru{% if s.taker %} · {{ s.taker }}{% endif %}{% if s.taken_at %}, din {{ s.taken_at|dt }}{% endif %}
+        {% elif cur %}așteaptă preluarea{% endif %}</span>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="mc-st"><span class="mc-n">Lucrarea nu are etape definite.</span></div>
+  {% endfor %}
+  </div>
+</div>
+<div class="mc-r">
+  {% if photos %}
+  <div class="mc-k">POZE · {{ photos|length }}</div>
+  <div class="mc-gal">{% for p in photos %}<div><img src="{{ url_for('lab_screen_photo', token=token, file_id=p.id) }}" alt="" loading="lazy">{% if p.step_label %}<i>{{ p.step_label }}</i>{% endif %}</div>{% endfor %}</div>
+  {% endif %}
+  {% for r in reopens if r.reason %}<div class="mc-box"><b>Refacere {{ r.round }}:</b> {{ r.reason }}</div>{% endfor %}
+  {% for n in notes %}<div class="mc-box"><b>Notă{% if n.step_label %} · {{ n.step_label }}{% endif %}:</b> {{ n.note }}</div>{% endfor %}
+  {% if c.notes %}<div class="mc-box"><b>De la clinică:</b> {{ c.notes }}</div>{% endif %}
+  <div class="mc-box">{% if c.teeth %}Dinți {{ c.teeth }}{% endif %}{% if c.teeth and c.shade %} · {% endif %}{% if c.shade %}culoare {{ c.shade }}{% endif %}{% if not c.teeth and not c.shade %}Fără dinți / culoare indicate{% endif %}</div>
+</div>
