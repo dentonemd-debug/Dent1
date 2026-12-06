@@ -30,7 +30,13 @@ ITEMS = [
 
 
 def ensure(db):
-    """Adaugă lucrările din listă care lipsesc (după denumire și categorie). Nu modifică prețurile editate."""
+    """O singură dată, la o instalare nouă: pune lista inițială de prețuri pentru laboratoare.
+    După aceea lista e a voastră: lucrările redenumite sau șterse NU mai revin la repornirea serverului."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='pricelist_seeded'").fetchone():
+        return 0
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('pricelist_seeded', '1')")
+    if db.execute("SELECT 1 FROM work_types WHERE category=? LIMIT 1", (CATEGORY,)).fetchone():
+        return 1   # lista există deja (instalare veche): nu mai adăugăm nimic
     added = 0
     for name, unit, stl, cad in ITEMS:
         if db.execute("SELECT 1 FROM work_types WHERE name=? AND category=?", (name, CATEGORY)).fetchone():
