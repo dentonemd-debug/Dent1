@@ -235,6 +235,7 @@ MIGRATIONS = {
               ("due_time", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
               ("redo_open", "INTEGER NOT NULL DEFAULT 0"),   # 1 = redeschis de client pentru refacere, încă nelivrat
               ("redo_count", "INTEGER NOT NULL DEFAULT 0")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+    "step_done": [("skipped", "INTEGER NOT NULL DEFAULT 0"), ("skip_reason", "TEXT NOT NULL DEFAULT ''")],  # „Sari peste”
     "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("dept_id", "INTEGER")],   # departamentul etapei
     "comments": [("audio_file_id", "INTEGER")],
@@ -2573,6 +2574,8 @@ def case_tracks(c, items=None):
                           "taker": (t["tech"] if lab else None) if t else None,
                           "taken_mine": bool(t and me and t["taken_by"] == me),
                           "redos": redos.get((item_id, st["id"]), []),
+                          "skipped": bool(d and "skipped" in d.keys() and d["skipped"]),
+                          "skip_reason": (d["skip_reason"] if d and "skip_reason" in d.keys() else ""),
                           "dept_id": st["dept_id"] if "dept_id" in st.keys() else None,
                           "op": st["operation_id"]})
         n_done = sum(1 for x in steps if x["done"])
@@ -2689,7 +2692,7 @@ def case_step(case_id):
     action = request.form.get("action")
     took = q("SELECT * FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
     # ordinea departamentelor: se preia / se predă doar etapa la care a ajuns lucrarea (administratorul poate corecta oricare)
-    if action in ("take", "done") and not existing and track["current_id"] != step_id and g.user["role"] != "admin":
+    if action in ("take", "done", "skip") and not existing and track["current_id"] != step_id and g.user["role"] != "admin":
         flash(f"Lucrarea e acum la etapa „{track['current']}”. Etapele se preiau și se predau în ordine.", "error")
         return redirect(dest)
     if action == "redo":
@@ -2713,6 +2716,18 @@ def case_step(case_id):
             else:
                 ex("DELETE FROM step_taken WHERE id=?", (took["id"],))
                 log_event(case_id, f"Preluare anulată la {st['name']}: {label}")
+        return redirect(dest)
+    if action == "skip":
+        # „Sari peste”: etapa nu e necesară pe acest caz. Contează ca terminată, nu se plătește, se poate anula.
+        if not existing:
+            reason = request.form.get("reason", "").strip()[:200]
+            ex("""INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id, skipped, skip_reason)
+                  VALUES (?,?,?,?,?,NULL,1,?)""", (case_id, item_id, step_id, st["name"], g.user["id"], reason))
+            ex("DELETE FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id))
+            nxt = next((x for x in track["steps"] if not x["done"] and x["id"] != step_id), None)
+            log_event(case_id, f"Sărită: {st['name']} ({label})" + (f" — {reason}" if reason else "")
+                      + (f" → {nxt['name']}" if nxt else ""))
+            flash(f"„{st['name']}” a fost sărită." + (f" Lucrarea e acum la „{nxt['name']}”." if nxt else " Toate etapele sunt gata."), "ok")
         return redirect(dest)
     if action == "undo":
         if not existing:
