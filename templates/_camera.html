@@ -1,0 +1,61 @@
+{# Poză cu camera telefonului, legată de o etapă a lucrării #}
+{% macro camera_block(c, tracks, back) %}
+{% set ns = namespace(names=[], cur='') %}
+{% for t in tracks %}{% for s in t.steps %}{% if s.name not in ns.names %}{% set ns.names = ns.names + [s.name] %}{% endif %}{% endfor %}
+  {% if not ns.cur and t.current %}{% set ns.cur = t.current %}{% endif %}{% endfor %}
+<form class="campic" method="post" enctype="multipart/form-data" action="{{ url_for('case_photo', case_id=c.id) }}" data-cam>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ back }}">
+  <input type="file" name="photo" accept="image/*" capture="environment" hidden data-cam-file>
+  <button type="button" class="cam-go" data-cam-open>📷&nbsp; Fă o poză la lucrare</button>
+  <div class="cam-panel" hidden data-cam-panel>
+    <img class="cam-prev" alt="Poza făcută" data-cam-prev>
+    <div class="cam-l">La ce etapă e poza?</div>
+    <div class="cam-steps">
+      {% for n in ns.names %}<label><input type="radio" name="step" value="{{ n }}" {{ 'checked' if n == ns.cur or (not ns.cur and loop.last) }}><span>{{ n }}</span></label>{% endfor %}
+      <label><input type="radio" name="step" value="Altele" {{ 'checked' if not ns.names }}><span>Altele</span></label>
+    </div>
+    <input name="note" maxlength="500" placeholder="Notă (opțional): ex. fisură la 21, verifică…" class="cam-note">
+    <label class="cam-show"><input type="checkbox" name="show_clinic" value="1"> Arată poza și clinicii</label>
+    <button class="cam-save" data-cam-save>Salvează în caz</button>
+    <button type="button" class="cam-redo" data-cam-open>↺ Refă poza</button>
+  </div>
+</form>
+<script>
+(() => {
+  const f = document.currentScript.previousElementSibling;
+  const file = f.querySelector('[data-cam-file]'), panel = f.querySelector('[data-cam-panel]'), prev = f.querySelector('[data-cam-prev]');
+  const go = f.querySelector('.cam-go'), save = f.querySelector('[data-cam-save]');
+  f.querySelectorAll('[data-cam-open]').forEach(b => b.addEventListener('click', () => file.click()));
+  // Micșorăm poza în telefon (max 2000 px, JPEG) ca să urce repede și să încapă în limita serverului
+  const shrink = src => new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      cv.toBlob(b => res(b), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => res(null);
+    img.src = URL.createObjectURL(src);
+  });
+  file.addEventListener('change', async () => {
+    const src = file.files[0];
+    if (!src) return;
+    prev.src = URL.createObjectURL(src);
+    panel.hidden = false; go.hidden = true;
+    save.disabled = true; save.textContent = 'Pregătesc poza…';
+    const b = await shrink(src);
+    if (b) {
+      const dt = new DataTransfer();
+      dt.items.add(new File([b], 'poza.jpg', { type: 'image/jpeg' }));
+      file.files = dt.files;
+    }
+    save.disabled = false; save.textContent = 'Salvează în caz';
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  f.addEventListener('submit', () => { save.disabled = true; save.textContent = 'Se încarcă…'; });
+})();
+</script>
+{% endmacro %}

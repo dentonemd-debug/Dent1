@@ -370,3 +370,12 @@ document.querySelectorAll('[data-voice]').forEach(box => {
     file.value = ''; audio.removeAttribute('src'); show(done, false); show(start, true);
   });
 });
+
+// Filtrul pozelor după etapă (pagina cazului)
+document.querySelectorAll('[data-ph-filt]').forEach(bar => {
+  const items = [...bar.parentElement.querySelectorAll('.ph-it')];
+  bar.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    bar.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    items.forEach(it => { it.hidden = !!b.dataset.f && it.dataset.step !== b.dataset.f; });
+  }));
+});

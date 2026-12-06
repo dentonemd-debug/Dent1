@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from '_odo.html' import odo %}
+{% from '_camera.html' import camera_block with context %}
 {% from '_steps.html' import steps_block, extra_add with context %}
 {% block title %}{{ c.code }}{% endblock %}
 {% block content %}
@@ -110,12 +111,32 @@
       </div>
     </div>
 
-    {% if images %}
-    <div class="card">
-      <h2>Poze</h2>
-      <div class="thumbs">
-        {% for im in images %}<a href="{{ url_for('file_download', file_id=im.id, inline=1) }}" target="_blank" title="{{ im.filename }}"><img src="{{ url_for('file_download', file_id=im.id, inline=1) }}" alt="{{ im.filename }}" loading="lazy"></a>{% endfor %}
+    {% if images or is_lab() %}
+    <div class="card" id="poze">
+      <h2>Poze{% if images %} · {{ images|length }}{% endif %}</h2>
+      {% set labels = images|map(attribute='step_label')|reject('equalto','')|unique|list %}
+      {% if labels and images|length > 1 %}
+      <div class="ph-filt" data-ph-filt>
+        <button type="button" class="on" data-f="">Toate</button>
+        {% for l in labels %}<button type="button" data-f="{{ l }}">{{ l }} · {{ images|selectattr('step_label','equalto',l)|list|length }}</button>{% endfor %}
       </div>
+      {% endif %}
+      {% if images %}
+      <div class="ph-gal">
+        {% for im in images %}
+        <a class="ph-it" href="{{ url_for('file_download', file_id=im.id, inline=1) }}" target="_blank" title="{{ im.filename }}" data-step="{{ im.step_label }}">
+          <img src="{{ url_for('file_download', file_id=im.id, inline=1) }}" alt="{{ im.filename }}" loading="lazy">
+          <span class="ph-cap">
+            {% if im.step_label %}<span class="ph-tag">{{ im.step_label }}</span>{% elif im.uploader_role == 'doctor' %}<span class="ph-tag cl">Clinică</span>{% endif %}
+            {% if im.lab_only and is_lab() %}<span class="ph-lab" title="Clinica nu vede această poză">doar laborator</span>{% endif %}
+            {% if im.note %}<b>{{ im.note }}</b>{% endif %}
+            <span class="muted">{% if is_lab() or im.uploader_role == 'doctor' %}{{ im.uploader }} · {% endif %}{{ im.created_at|dt }}</span>
+          </span>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if is_lab() %}<div style="margin-top:12px">{{ camera_block(c, tracks, request.path + '#poze') }}</div>{% endif %}
     </div>
     {% endif %}
 

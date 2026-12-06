@@ -242,6 +242,9 @@ MIGRATIONS = {
     "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("dept_id", "INTEGER")],   # departamentul etapei
     "comments": [("audio_file_id", "INTEGER")],
+    # poze făcute cu camera la scanare: etapa pe care o arată, nota, și dacă le vede și clinica
+    "files": [("step_label", "TEXT NOT NULL DEFAULT ''"), ("note", "TEXT NOT NULL DEFAULT ''"),
+              ("lab_only", "INTEGER NOT NULL DEFAULT 0")],
     "clinics": [("division", "TEXT NOT NULL DEFAULT 'lab'")],  # CRM: clinici (1LAB) sau laboratoare (1LAB CAM)  # mesaj vocal (fișier de tip „voce”)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
@@ -1463,7 +1466,7 @@ def cases():
         status = "active"  # lucrările livrate / anulate stau în „Arhivă” (căutarea găsește oricum tot)
     sql = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
                     COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name,
-                    (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id) AS n_files,
+                    (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id""" + ("" if is_lab() else " AND f.lab_only=0") + """) AS n_files,
                     (SELECT COUNT(*) FROM comments m WHERE m.case_id=c.id) AS n_comments
              FROM cases c JOIN users d ON d.id=c.doctor_id
              LEFT JOIN users t ON t.id=c.tech_id
@@ -1787,6 +1790,8 @@ def case_detail(case_id):
     c = get_case_or_404(case_id)
     files = q("""SELECT f.*, u.name AS uploader, u.role AS uploader_role FROM files f
                  JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? AND f.kind!='voce' ORDER BY f.id DESC""", (case_id,))
+    if not is_lab():
+        files = [f for f in files if not f["lab_only"]]
     comments = q("""SELECT m.*, u.name AS author, u.role AS author_role, f.id AS audio_id FROM comments m
                     JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.audio_file_id
                     WHERE m.case_id=? ORDER BY m.id""", (case_id,))
@@ -1820,7 +1825,7 @@ def case_detail(case_id):
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
                            ITEM_COLORS=ITEM_COLORS, work=case_work(case_id) if is_lab() else [],
                            ops=ops_for_case(c, g.user["id"]) if can("work_log", "salaries") else [],
-                           tracks=case_tracks(c, items),
+                           tracks=case_tracks(c, items), photo_counts=case_photo_counts(case_id) if is_lab() else {},
                            extra_types=extra_work_types(c["division"]) if is_lab() and c["status"] != "anulat" else [])
 
 
@@ -1927,6 +1932,49 @@ def case_upload(case_id):
     return redirect(url_for("case_detail", case_id=case_id) + "#fisiere")
 
 
+@app.route("/cazuri/<int:case_id>/poza", methods=["POST"])
+@login_required
+def case_photo(case_id):
+    """Poză făcută cu camera telefonului (de obicei la scanarea fișei QR), legată de o etapă."""
+    c = get_case_or_404(case_id)
+    if not is_lab():
+        abort(403)
+    nxt = request.form.get("next", "")
+    back = nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("case_detail", case_id=case_id)
+    up = request.files.get("photo")
+    ext = os.path.splitext(secure_filename(up.filename or ""))[1].lower() if up else ""
+    if not up or not up.filename or not ((up.mimetype or "").startswith("image/") or ext in IMAGE_EXT):
+        flash("Nu am primit nicio poză.", "error")
+        return redirect(back)
+    if ext not in IMAGE_EXT:
+        ext = ".jpg"
+    step = request.form.get("step", "").strip()[:120]
+    note = request.form.get("note", "").strip()[:500]
+    lab_only = 0 if request.form.get("show_clinic") else 1
+    folder = upload_dir(case_id)
+    os.makedirs(folder, exist_ok=True)
+    stored = uuid.uuid4().hex + ext
+    path = os.path.join(folder, stored)
+    up.save(path)
+    storage.push_file(case_id, stored, path)
+    stamp = datetime.now().strftime("%d.%m %H.%M")
+    name = f"Poză {step or 'lucrare'} {stamp}{ext}".replace("/", "-")
+    ex("""INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size, step_label, note, lab_only)
+          VALUES (?,?,?,?,?,?,?,?,?)""", (case_id, g.user["id"], "foto", name, stored, os.path.getsize(path), step, note, lab_only))
+    ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
+    log_event(case_id, f"Poză adăugată{' · ' + step if step else ''}")
+    flash(f"📷 Poza a fost salvată în caz{' la „' + step + '”' if step else ''}.", "ok")
+    return redirect(back)
+
+
+def case_photo_counts(case_id):
+    """Câte poze are fiecare etapă (după numele etapei)."""
+    out = {}
+    for r in q("SELECT step_label, COUNT(*) AS n FROM files WHERE case_id=? AND step_label!='' GROUP BY step_label", (case_id,)):
+        out[r["step_label"]] = r["n"]
+    return out
+
+
 @app.route("/fisiere/<int:file_id>")
 @login_required
 def file_download(file_id):
@@ -1934,6 +1982,8 @@ def file_download(file_id):
     if f is None:
         abort(404)
     get_case_or_404(f["case_id"])
+    if f["lab_only"] and not is_lab():
+        abort(404)
     path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
     if not storage.ensure_local_file(f["case_id"], f["stored_name"], path):
         abort(404)
@@ -1969,6 +2019,8 @@ def file_delete(file_id):
 def case_zip(case_id):
     c = get_case_or_404(case_id)
     files = q("SELECT * FROM files WHERE case_id=? ORDER BY kind, id", (case_id,))
+    if not is_lab():
+        files = [f for f in files if not f["lab_only"]]
     buf = io.BytesIO()
     used = set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -2429,7 +2481,7 @@ def scan_case(code):
     mine = [w for w in case_work(c["id"]) if w["tech_id"] == g.user["id"]]
     ops = ops_for_case(c, g.user["id"]) if can("work_log") else []
     return render_template("scan.html", c=c, nxt=next_stage(c) if can("production") else None, moved=moved, ops=ops, mine=mine,
-                           tracks=case_tracks(c), extra_types=extra_work_types(c["division"]) if c["status"] != "anulat" else [])
+                           tracks=case_tracks(c), photo_counts=case_photo_counts(c["id"]), extra_types=extra_work_types(c["division"]) if c["status"] != "anulat" else [])
 
 
 @app.route("/scaneaza")
