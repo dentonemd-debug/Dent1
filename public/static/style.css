@@ -534,3 +534,26 @@ button.wt-box{cursor:pointer}
 .nav-dim{display:none}
 .side-x{display:none;position:absolute;top:12px;right:10px;width:36px;height:36px;border:0;background:none;color:#9aa0a8;font-size:18px;cursor:pointer;z-index:2}
 @media (max-width:1000px){.mtop{display:flex}.nav-dim{display:block}.side-x{display:block}}
+
+/* Lucrare suplimentară (adăugată la scanare) */
+.wx-tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:6px;border:1px dashed var(--accent,#800020);color:var(--accent,#800020);vertical-align:2px;margin-left:4px}
+.wsteps-extra{border-style:dashed}
+.wx-del{margin:4px 0 0 !important}
+.wx-del .btn.link{padding:0;color:#8a929e;font-size:12.5px}
+.wx-add{margin:0 0 12px;border:1px dashed #b9bec6;border-radius:12px;background:#fff}
+.wx-add>summary{list-style:none;cursor:pointer;padding:12px 14px;text-align:center;font-weight:600;color:#3d434b}
+.wx-add>summary::-webkit-details-marker{display:none}
+.wx-add[open]{border-style:solid;border-color:var(--accent,#800020)}
+.wx-add[open]>summary{color:var(--accent,#800020);border-bottom:1px solid #f1f2f4}
+.wx-form{padding:10px 12px 12px}
+.wx-q{width:100%;font-size:16px}
+.wx-list{margin-top:6px}
+.wx-opt{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:9px 10px;cursor:pointer;font:inherit;color:inherit}
+.wx-opt:hover,.wx-opt:focus{background:#f6e8eb;outline:0}
+.wx-opt[hidden]{display:none}
+.wx-nm{display:block;font-weight:600}
+.wx-st{display:block;font-size:12.5px;color:#8a929e;margin-top:1px}
+.wx-sel .wx-opt{background:#f6e8eb;cursor:default;margin-bottom:8px}
+.wx-pick input[type=number]{width:80px;margin-left:6px}
+.wx-btns{display:flex;gap:8px;margin-top:10px}
+.wx-btns .btn{flex:1}

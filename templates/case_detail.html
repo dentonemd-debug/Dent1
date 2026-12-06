@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from '_odo.html' import odo %}
-{% from '_steps.html' import steps_block with context %}
+{% from '_steps.html' import steps_block, extra_add with context %}
 {% block title %}{{ c.code }}{% endblock %}
 {% block content %}
 {% set dicoms = [] %}
@@ -213,6 +213,7 @@
     <div class="card" id="etape">
       <h2>Etape de lucru</h2>
       {{ steps_block(tracks, c, request.path ~ '#etape', interactive=is_lab()) }}
+      {% if is_lab() %}{{ extra_add(c, extra_types, request.path ~ '#etape') }}{% endif %}
       {% set tr = tracks|selectattr('n')|list %}
       {% if can('production') and tr and (tr|rejectattr('finished')|list|length == 0) and c.status not in ('gata','livrat','anulat') %}
       <div class="alldone">
@@ -350,7 +351,7 @@
         {% if items|length > 1 %}
         {% for it in items %}
         <div style="margin-bottom:10px">
-          <div style="font-size:13px;margin-bottom:4px"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:{{ ITEM_COLORS[loop.index0 % ITEM_COLORS|length] }}"></i> <b>{{ it.work_name }}</b>{% if it.variant == 'stl' and it.wt_cad is not none %} <span class="muted">STL</span>{% endif %}</div>
+          <div style="font-size:13px;margin-bottom:4px"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:{{ ITEM_COLORS[loop.index0 % ITEM_COLORS|length] }}"></i> <b>{{ it.work_name }}</b>{% if it.variant == 'stl' and it.wt_cad is not none %} <span class="muted">STL</span>{% endif %}{% if it.extra %} <span class="wx-tag">suplimentară</span>{% if not it.billed %} <span class="muted small">· intră în total după predare</span>{% endif %}{% endif %}</div>
           <div class="row" style="flex-wrap:nowrap"><input name="qty_{{ it.id }}" type="number" min="1" value="{{ it.quantity }}" title="Cantitate" style="min-width:0">
             <input name="price_{{ it.id }}" value="{{ '%.2f'|format(it.price) }}" title="Total linie" style="min-width:0"></div>
         </div>

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 {% from '_ops.html' import ops_picker %}
-{% from '_steps.html' import steps_block with context %}
+{% from '_steps.html' import steps_block, extra_add with context %}
 <body class="scan-body">
 <div class="scan">
   <div class="scan-top">
@@ -28,6 +28,7 @@
   {% if tracks|selectattr('n')|list %}
   <div class="scan-ops-h" style="margin-top:16px">Etapele lucrării <span class="muted">· bifează ce ai terminat</span></div>
   {{ steps_block(tracks, c, request.path, interactive=true) }}
+  {{ extra_add(c, extra_types, request.path) }}
   <div class="scan-ops-h" style="margin-top:18px">Statusul cazului <span class="muted">· ce vede medicul în listă</span></div>
   {% endif %}
   <ol class="steps">

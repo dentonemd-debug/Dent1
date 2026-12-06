@@ -236,6 +236,9 @@ MIGRATIONS = {
               ("redo_open", "INTEGER NOT NULL DEFAULT 0"),   # 1 = redeschis de client pentru refacere, încă nelivrat
               ("redo_count", "INTEGER NOT NULL DEFAULT 0")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "step_done": [("skipped", "INTEGER NOT NULL DEFAULT 0"), ("skip_reason", "TEXT NOT NULL DEFAULT ''")],  # „Sari peste”
+    # lucrare suplimentară adăugată la scanare: se facturează clinicii abia după ce e predată (billed=1)
+    "case_items": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("billed", "INTEGER NOT NULL DEFAULT 1"),
+                   ("added_by", "INTEGER"), ("added_at", "TEXT")],
     "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("dept_id", "INTEGER")],   # departamentul etapei
     "comments": [("audio_file_id", "INTEGER")],
@@ -1817,7 +1820,8 @@ def case_detail(case_id):
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
                            ITEM_COLORS=ITEM_COLORS, work=case_work(case_id) if is_lab() else [],
                            ops=ops_for_case(c, g.user["id"]) if can("work_log", "salaries") else [],
-                           tracks=case_tracks(c, items))
+                           tracks=case_tracks(c, items),
+                           extra_types=extra_work_types(c["division"]) if is_lab() and c["status"] != "anulat" else [])
 
 
 def is_dicom_file(f):
@@ -2161,7 +2165,8 @@ def case_price(case_id):
             except (ValueError, AttributeError):
                 abort(400)
             ex("UPDATE case_items SET price=?, quantity=?, currency=? WHERE id=?", (p, qty, currency, it["id"]))
-            total += p
+            if not it["extra"] or it["billed"]:  # lucrarea suplimentară încă nepredată nu intră în total
+                total += p
         price = round(total, 2)
         ex("UPDATE cases SET price_total=?, currency=?, quantity=?, updated_at=datetime('now') WHERE id=?",
            (price, currency, sum(max(1, int(f.get(f"qty_{it['id']}", it["quantity"]))) for it in items), case_id))
@@ -2424,7 +2429,7 @@ def scan_case(code):
     mine = [w for w in case_work(c["id"]) if w["tech_id"] == g.user["id"]]
     ops = ops_for_case(c, g.user["id"]) if can("work_log") else []
     return render_template("scan.html", c=c, nxt=next_stage(c) if can("production") else None, moved=moved, ops=ops, mine=mine,
-                           tracks=case_tracks(c))
+                           tracks=case_tracks(c), extra_types=extra_work_types(c["division"]) if c["status"] != "anulat" else [])
 
 
 @app.route("/scaneaza")
@@ -2546,6 +2551,7 @@ def case_tracks(c, items=None):
     Medicul vede doar etapele, fără cine le-a făcut (done_by/tech se completează doar pentru laborator)."""
     items = case_items(c["id"]) if items is None else items
     lines = [(it["id"], it["work_type_id"], it["work_name"] or "Lucrare", it["teeth"], it["quantity"]) for it in items]
+    extras = {it["id"]: it for it in items if "extra" in it.keys() and it["extra"]}
     if not lines and c["work_type_id"]:
         lines = [(0, c["work_type_id"], c["work_name"] if "work_name" in c.keys() else "Lucrare", c["teeth"], c["quantity"])]
     done = {(d["item_id"], d["step_id"]): d for d in q(
@@ -2596,7 +2602,11 @@ def case_tracks(c, items=None):
                        "qty": qty, "steps": steps, "n": len(steps), "n_done": n_done, "groups": groups,
                        "grouped": lab and any(x["dept_id"] for x in steps),
                        "current": cur["name"] if cur else None, "current_id": cur["id"] if cur else None,
-                       "current_taken": bool(cur and cur["taken"]), "finished": bool(steps) and cur is None})
+                       "current_taken": bool(cur and cur["taken"]), "finished": bool(steps) and cur is None,
+                       "extra": item_id in extras, "billed": bool(extras[item_id]["billed"]) if item_id in extras else True,
+                       "added_by": extras[item_id]["added_by"] if item_id in extras else None,
+                       "removable": item_id in extras and not any(x["taken"] and not x["skipped"] for x in steps)
+                                    and bool(me) and (extras[item_id]["added_by"] == me or g.user["role"] == "admin")})
     return tracks
 
 
@@ -2666,15 +2676,144 @@ def case_reopen(case_id):
         if track and st and step_id in [x["id"] for x in track["steps"]]:
             existing = q("SELECT * FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
             redo_step(case_id, track, st, existing, f"Refacere #{n}: {reason}", 1 if request.form.get("paid") else 0)
+            sync_extras(case_id)
     if g.user["role"] == "doctor":
         notify_lab(c, f"Refacere cerută: {c['code']}", [case_line(c), f"Doctor: {c['doctor_name']}", f"„{reason}”"])
     flash(f"Cazul a fost redeschis pentru refacere (#{n}).", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
 
 
+# --------------------------------------------------------------------------
+# Lucrări suplimentare: adăugate de laborator la scanare (ex. o capă de bruxism la un All-on-X).
+# Vin din „Etape și manopere” cu etapele lor (tehnicianul ia tariful etapei), iar clinica plătește
+# prețul lucrării din lista de prețuri (sau prețul ei special) — abia după ce lucrarea e predată.
+# --------------------------------------------------------------------------
+def extra_work_types(division):
+    """Lucrările care se pot adăuga suplimentar: cele active, cu cel puțin o etapă, din partea cazului (lab/cam)."""
+    steps = {}
+    for s in q("""SELECT s.work_type_id, s.name, d.name AS dept FROM work_steps s LEFT JOIN departments d ON d.id=s.dept_id
+                  WHERE s.active=1 ORDER BY s.work_type_id, s.pos, s.id"""):
+        steps.setdefault(s["work_type_id"], []).append(s["name"])
+    return [{"id": w["id"], "name": w["name"], "cat": w["category"] or "", "steps": steps[w["id"]]}
+            for w in q("SELECT id, name, category FROM work_types WHERE active=1 AND division=? ORDER BY category, pos, name",
+                       (division or "lab",)) if w["id"] in steps]
+
+
+def sync_extras(case_id):
+    """Lucrarea suplimentară intră în preț când toate etapele ei sunt gata și cel puțin una a fost făcută (nu doar sărită).
+    Recalculează totalul cazului din liniile facturabile."""
+    items = q("SELECT * FROM case_items WHERE case_id=?", (case_id,))
+    if not any(it["extra"] for it in items):
+        return
+    done = {}
+    for d in q("SELECT item_id, step_id, skipped FROM step_done WHERE case_id=?", (case_id,)):
+        done[(d["item_id"], d["step_id"])] = d["skipped"]
+    changed = False
+    for it in items:
+        if not it["extra"]:
+            continue
+        ids = [s["id"] for s in q("SELECT id FROM work_steps WHERE work_type_id=? AND active=1", (it["work_type_id"],))]
+        billed = 1 if ids and all((it["id"], s) in done for s in ids) and any(not done[(it["id"], s)] for s in ids) else 0
+        if billed != it["billed"]:
+            ex("UPDATE case_items SET billed=? WHERE id=?", (billed, it["id"]))
+            changed = True
+    if changed:
+        recalc_case_total(case_id)
+
+
+def recalc_case_total(case_id):
+    items = q("SELECT price, quantity, extra, billed FROM case_items WHERE case_id=?", (case_id,))
+    if items:
+        ex("UPDATE cases SET price_total=?, updated_at=datetime('now') WHERE id=?",
+           (round(sum(it["price"] for it in items if not it["extra"] or it["billed"]), 2), case_id))
+
+
+def refresh_case_summary(case_id):
+    """Rândul scurt din liste („All-on-X + Capă bruxism”) și cantitatea totală, după adăugarea/ștergerea unei linii."""
+    its = case_items(case_id)
+    summary = " + ".join((it["work_name"] or "Lucrare") + (f" ×{it['quantity']}" if it["quantity"] > 1 else "")
+                         for it in its)[:300] if len(its) > 1 else ""
+    ex("UPDATE cases SET work_summary=?, quantity=? WHERE id=?", (summary, sum(it["quantity"] for it in its) or 1, case_id))
+
+
+def ensure_main_item(c):
+    """Cazurile vechi fără linii: lucrarea principală devine linia 0, ca să rămână alături de cea suplimentară
+    (bifele vechi, salvate cu item_id=0, se mută pe linia nouă)."""
+    if q("SELECT 1 FROM case_items WHERE case_id=? LIMIT 1", (c["id"],), one=True) or not c["work_type_id"]:
+        return
+    item_id = ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
+                    VALUES (?,0,?,?,?,?,?,?)""", (c["id"], c["work_type_id"], c["teeth"] or "", c["quantity"] or 1,
+                                                  c["variant"] or "cad", c["price_total"] or 0, c["currency"] or "MDL"))
+    for t in ("step_done", "step_taken", "step_redo"):
+        ex(f"UPDATE {t} SET item_id=? WHERE case_id=? AND item_id=0", (item_id, c["id"]))
+
+
+@app.route("/cazuri/<int:case_id>/suplimentar", methods=["POST"])
+@roles_required(*STAFF_ROLES)
+def case_extra_add(case_id):
+    c = get_case_or_404(case_id)
+    back = request.form.get("next") or ""
+    dest = back if back.startswith("/") else url_for("case_detail", case_id=case_id) + "#etape"
+    if c["status"] == "anulat":
+        flash("Cazul este anulat.", "error")
+        return redirect(dest)
+    try:
+        wt_id = int(request.form.get("work_type_id", "0"))
+        qty = min(99, max(1, int(request.form.get("qty") or 1)))
+    except ValueError:
+        abort(400)
+    if wt_id not in {w["id"] for w in extra_work_types(c["division"])}:
+        flash("Alege lucrarea din listă. Dacă nu există, administratorul o adaugă în Etape și manopere.", "error")
+        return redirect(dest)
+    wt = q("SELECT * FROM work_types WHERE id=?", (wt_id,), one=True)
+    ensure_main_item(c)
+    unit, variant = unit_price(wt, "cad", c["doctor_id"])
+    pos = (q("SELECT MAX(pos) AS m FROM case_items WHERE case_id=?", (case_id,), one=True)["m"] or 0) + 1
+    ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency,
+          extra, billed, added_by, added_at) VALUES (?,?,?,?,?,?,?,?,1,0,?,datetime('now'))""",
+       (case_id, pos, wt_id, "", qty, variant, round((unit or 0) * qty, 2), wt["currency"], g.user["id"]))
+    refresh_case_summary(case_id)
+    log_event(case_id, f"Lucrare suplimentară adăugată: {wt['name']}" + (f" ×{qty}" if qty > 1 else ""))
+    flash(f"„{wt['name']}” a fost adăugată. Se facturează clinicii după ce e predată.", "ok")
+    return redirect(dest)
+
+
+@app.route("/cazuri/<int:case_id>/suplimentar/<int:item_id>/sterge", methods=["POST"])
+@roles_required(*STAFF_ROLES)
+def case_extra_delete(case_id, item_id):
+    get_case_or_404(case_id)
+    back = request.form.get("next") or ""
+    dest = back if back.startswith("/") else url_for("case_detail", case_id=case_id) + "#etape"
+    it = q("""SELECT i.*, w.name AS work_name FROM case_items i LEFT JOIN work_types w ON w.id=i.work_type_id
+              WHERE i.id=? AND i.case_id=? AND i.extra=1""", (item_id, case_id), one=True)
+    if not it:
+        abort(404)
+    if it["added_by"] != g.user["id"] and g.user["role"] != "admin":
+        flash("Doar cine a adăugat lucrarea (sau administratorul) o poate șterge.", "error")
+        return redirect(dest)
+    if q("SELECT 1 FROM step_taken WHERE case_id=? AND item_id=? UNION SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND skipped=0",
+         (case_id, item_id, case_id, item_id), one=True):
+        flash("Lucrarea a fost deja preluată. Anulează întâi preluarea, apoi o poți șterge.", "error")
+        return redirect(dest)
+    for t in ("step_done", "step_taken", "step_redo"):
+        ex(f"DELETE FROM {t} WHERE case_id=? AND item_id=?", (case_id, item_id))
+    ex("DELETE FROM case_items WHERE id=?", (item_id,))
+    refresh_case_summary(case_id)
+    recalc_case_total(case_id)
+    log_event(case_id, f"Lucrare suplimentară ștearsă: {it['work_name']}")
+    flash(f"„{it['work_name']}” a fost ștearsă.", "ok")
+    return redirect(dest)
+
+
 @app.route("/cazuri/<int:case_id>/etape", methods=["POST"])
 @roles_required(*STAFF_ROLES)
 def case_step(case_id):
+    resp = _case_step(case_id)
+    sync_extras(case_id)
+    return resp
+
+
+def _case_step(case_id):
     c = get_case_or_404(case_id)
     try:
         item_id = int(request.form.get("item", "0"))
@@ -3957,6 +4096,8 @@ def report_base_rows(doctor_id, period):
         its = case_items(c["id"])
         if its:
             for it in its:
+                if it["extra"] and not it["billed"]:
+                    continue  # lucrare suplimentară încă nepredată: nu se facturează
                 qty = it["quantity"] or 1
                 rows.append(dict(case_id=c["id"], date=fmt_d(c["done"][:10]), code=c["code"], patient=c["patient_code"],
                                  work=it["work_name"] or "Lucrare nespecificată",

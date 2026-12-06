@@ -53,11 +53,17 @@
 
 {% macro steps_block(tracks, c, back='', interactive=false) %}
 {% for t in tracks if t.n %}
-<div class="wsteps">
+<div class="wsteps {{ 'wsteps-extra' if t.extra }}">
   <div class="wsteps-h">
-    <b>{{ t.name }}{% if t.teeth %} <span class="muted">· {{ t.teeth }}</span>{% endif %}</b>
+    <b>{{ t.name }}{% if t.qty > 1 and t.extra %} <span class="muted">×{{ t.qty }}</span>{% endif %}{% if t.teeth %} <span class="muted">· {{ t.teeth }}</span>{% endif %}{% if t.extra and is_lab() %} <span class="wx-tag" title="{{ 'Facturată clinicii' if t.billed else 'Se facturează clinicii după predare' }}">suplimentară</span>{% endif %}</b>
     <span class="wsteps-n {{ 'fin' if t.finished }}">{{ 'Finalizată' if t.finished else t.n_done ~ ' / ' ~ t.n }}</span>
   </div>
+  {% if t.extra and interactive and t.removable %}
+  <form method="post" action="{{ url_for('case_extra_delete', case_id=c.id, item_id=t.item_id) }}" class="wx-del">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+    <button class="btn link sm" onclick="return confirm('Ștergi lucrarea suplimentară „{{ t.name }}” din acest caz?')">✕ Șterge lucrarea suplimentară</button>
+  </form>
+  {% endif %}
   <div class="wsteps-bar"><i style="width:{{ (100 * t.n_done / t.n)|round|int }}%"></i></div>
   <ol>
   {% if interactive or is_lab() %}<li class="wsteps-th"><span></span><span class="wsteps-name"></span><span class="wt-col">Preluat</span><span class="wt-col">Predat</span></li>{% endif %}
@@ -76,4 +82,49 @@
   </ol>
 </div>
 {% endfor %}
+{% endmacro %}
+
+{# Sub lucrările cazului: „+ Lucrare suplimentară”. Caută în lucrările din Etape și manopere (fără diacritice). #}
+{% macro extra_add(c, types, back='') %}
+{% if types %}
+<details class="wx-add" id="supl-{{ c.id }}">
+  <summary>+ Lucrare suplimentară</summary>
+  <form method="post" action="{{ url_for('case_extra_add', case_id=c.id) }}" class="wx-form" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ back }}">
+    <input type="hidden" name="work_type_id" value="">
+    <input type="search" class="wx-q" placeholder="Scrie lucrarea, ex. capă bruxism" aria-label="Caută lucrarea">
+    <div class="wx-list" role="listbox">
+      {% for w in types %}<button type="button" class="wx-opt" role="option" data-id="{{ w.id }}" data-k="{{ (w.name ~ ' ' ~ w.cat)|lower }}">
+        <span class="wx-nm">{{ w.name }}</span><span class="wx-st">{{ w.steps|join(' · ') }}</span></button>{% endfor %}
+      <p class="wx-none muted small" hidden>Nu există în Etape și manopere. Administratorul o adaugă acolo, la tipul de lucrare potrivit, apoi o găsești aici.</p>
+    </div>
+    <div class="wx-pick" hidden>
+      <div class="wx-sel"></div>
+      <label class="small">Cantitate <input type="number" name="qty" min="1" max="99" value="1"></label>
+      <p class="muted small" style="margin:6px 0 0">Se facturează clinicii după ce e predată.</p>
+      <div class="wx-btns"><button type="button" class="btn wx-back">Înapoi</button><button class="btn primary">Adaugă lucrarea</button></div>
+    </div>
+  </form>
+</details>
+<script>
+(function(){
+  var box=document.getElementById('supl-{{ c.id }}'); if(!box||box.dataset.ok) return; box.dataset.ok=1;
+  var fold=function(s){return (s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');};
+  var qi=box.querySelector('.wx-q'), opts=[].slice.call(box.querySelectorAll('.wx-opt')), none=box.querySelector('.wx-none'),
+      list=box.querySelector('.wx-list'), pick=box.querySelector('.wx-pick'), sel=box.querySelector('.wx-sel'),
+      idf=box.querySelector('input[name=work_type_id]');
+  opts.forEach(function(o){o.dataset.f=fold(o.dataset.k);});
+  function filter(){var t=fold(qi.value).trim().split(/\s+/).filter(Boolean), n=0;
+    opts.forEach(function(o){var ok=t.every(function(w){return o.dataset.f.indexOf(w)>=0;}); o.hidden=!ok||(!t.length&&n>=8); if(!o.hidden)n++;});
+    none.hidden=n>0;}
+  qi.addEventListener('input',filter);
+  qi.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();var f=opts.find(function(o){return !o.hidden;}); if(f) f.click();}});
+  opts.forEach(function(o){o.addEventListener('click',function(){idf.value=o.dataset.id; sel.innerHTML=''; sel.appendChild(o.cloneNode(true));
+    list.hidden=true; qi.hidden=true; pick.hidden=false;});});
+  box.querySelector('.wx-back').addEventListener('click',function(){idf.value=''; pick.hidden=true; list.hidden=false; qi.hidden=false; qi.focus();});
+  box.addEventListener('toggle',function(){if(box.open){filter(); setTimeout(function(){qi.focus();},50);}});
+  filter();
+})();
+</script>
+{% endif %}
 {% endmacro %}
