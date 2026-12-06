@@ -1,33 +1,44 @@
-{# Poză cu camera telefonului, legată de o etapă a lucrării #}
+{# Poze cu camera telefonului (una sau mai multe), legate de o etapă a lucrării #}
 {% macro camera_block(c, tracks, back) %}
 {% set ns = namespace(names=[], cur='') %}
 {% for t in tracks %}{% for s in t.steps %}{% if s.name not in ns.names %}{% set ns.names = ns.names + [s.name] %}{% endif %}{% endfor %}
   {% if not ns.cur and t.current %}{% set ns.cur = t.current %}{% endif %}{% endfor %}
-<form class="campic" method="post" enctype="multipart/form-data" action="{{ url_for('case_photo', case_id=c.id) }}" data-cam>
+<form class="campic" method="post" enctype="multipart/form-data" action="{{ url_for('case_photo', case_id=c.id) }}" data-cam data-back="{{ back }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="next" value="{{ back }}">
-  <input type="file" name="photo" accept="image/*" capture="environment" hidden data-cam-file>
-  <button type="button" class="cam-go" data-cam-open>📷&nbsp; Fă o poză la lucrare</button>
+  <input type="file" accept="image/*" capture="environment" hidden data-cam-shot>
+  <input type="file" accept="image/*" multiple hidden data-cam-pick>
+  <div class="cam-start" data-cam-start>
+    <button type="button" class="cam-go" data-cam-shoot>📷&nbsp; Fă o poză la lucrare</button>
+    <button type="button" class="cam-gal" data-cam-gallery>🖼 Alege din galerie (mai multe)</button>
+  </div>
   <div class="cam-panel" hidden data-cam-panel>
-    <img class="cam-prev" alt="Poza făcută" data-cam-prev>
-    <div class="cam-l">La ce etapă e poza?</div>
+    <div class="cam-strip" data-cam-strip></div>
+    <div class="cam-more">
+      <button type="button" data-cam-shoot>📷 Încă o poză</button>
+      <button type="button" data-cam-gallery>🖼 Din galerie</button>
+    </div>
+    <div class="cam-l">La ce etapă sunt pozele?</div>
     <div class="cam-steps">
       {% for n in ns.names %}<label><input type="radio" name="step" value="{{ n }}" {{ 'checked' if n == ns.cur or (not ns.cur and loop.last) }}><span>{{ n }}</span></label>{% endfor %}
       <label><input type="radio" name="step" value="Altele" {{ 'checked' if not ns.names }}><span>Altele</span></label>
     </div>
     <input name="note" maxlength="500" placeholder="Notă (opțional): ex. fisură la 21, verifică…" class="cam-note">
-    <label class="cam-show"><input type="checkbox" name="show_clinic" value="1" checked> Arată poza și clinicii</label>
+    <label class="cam-show"><input type="checkbox" name="show_clinic" value="1" checked> Arată pozele și clinicii</label>
     <button class="cam-save" data-cam-save>Salvează în caz</button>
-    <button type="button" class="cam-redo" data-cam-open>↺ Refă poza</button>
+    <div class="cam-err" hidden data-cam-err></div>
   </div>
 </form>
 <script>
 (() => {
   const f = document.currentScript.previousElementSibling;
-  const file = f.querySelector('[data-cam-file]'), panel = f.querySelector('[data-cam-panel]'), prev = f.querySelector('[data-cam-prev]');
-  const go = f.querySelector('.cam-go'), save = f.querySelector('[data-cam-save]');
-  f.querySelectorAll('[data-cam-open]').forEach(b => b.addEventListener('click', () => file.click()));
-  // Micșorăm poza în telefon (max 2000 px, JPEG) ca să urce repede și să încapă în limita serverului
+  const $ = s => f.querySelector(s);
+  const shot = $('[data-cam-shot]'), pick = $('[data-cam-pick]'), panel = $('[data-cam-panel]'), start = $('[data-cam-start]');
+  const strip = $('[data-cam-strip]'), save = $('[data-cam-save]'), err = $('[data-cam-err]');
+  const photos = [];   // {blob, url}
+  f.querySelectorAll('[data-cam-shoot]').forEach(b => b.addEventListener('click', () => shot.click()));
+  f.querySelectorAll('[data-cam-gallery]').forEach(b => b.addEventListener('click', () => pick.click()));
+  // Micșorăm fiecare poză în telefon (max 2000 px, JPEG) ca să urce repede și să încapă în limita serverului
   const shrink = src => new Promise(res => {
     const img = new Image();
     img.onload = () => {
@@ -35,27 +46,65 @@
       const cv = document.createElement('canvas');
       cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      cv.toBlob(b => res(b), 'image/jpeg', 0.85);
+      cv.toBlob(b => res(b || src), 'image/jpeg', 0.85);
     };
-    img.onerror = () => res(null);
+    img.onerror = () => res(src);
     img.src = URL.createObjectURL(src);
   });
-  file.addEventListener('change', async () => {
-    const src = file.files[0];
-    if (!src) return;
-    prev.src = URL.createObjectURL(src);
-    panel.hidden = false; go.hidden = true;
-    save.disabled = true; save.textContent = 'Pregătesc poza…';
-    const b = await shrink(src);
-    if (b) {
-      const dt = new DataTransfer();
-      dt.items.add(new File([b], 'poza.jpg', { type: 'image/jpeg' }));
-      file.files = dt.files;
-    }
-    save.disabled = false; save.textContent = 'Salvează în caz';
+  const label = () => {
+    save.textContent = photos.length > 1 ? `Salvează ${photos.length} poze în caz` : 'Salvează în caz';
+    save.disabled = !photos.length;
+  };
+  const render = () => {
+    strip.innerHTML = '';
+    photos.forEach((p, i) => {
+      const d = document.createElement('div'); d.className = 'cam-th';
+      d.innerHTML = `<img src="${p.url}" alt=""><button type="button" title="Scoate poza">✕</button>`;
+      d.querySelector('button').addEventListener('click', () => { photos.splice(i, 1); render(); });
+      strip.appendChild(d);
+    });
+    panel.hidden = !photos.length; start.hidden = !!photos.length;
+    label();
+  };
+  const add = async list => {
+    const files = [...list].filter(x => x.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(x.name));
+    if (!files.length) return;
+    panel.hidden = false; start.hidden = true;
+    save.disabled = true; save.textContent = 'Pregătesc pozele…';
+    for (const x of files) { const b = await shrink(x); photos.push({ blob: b, url: URL.createObjectURL(b) }); render(); }
     panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  shot.addEventListener('change', () => { const l = [...shot.files]; shot.value = ''; add(l); });
+  pick.addEventListener('change', () => { const l = [...pick.files]; pick.value = ''; add(l); });
+  // Trimitem pozele pe rând: fiecare cerere rămâne mică, chiar și cu 10–20 de poze
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!photos.length) return;
+    err.hidden = true; save.disabled = true;
+    const base = [...new FormData(f)];
+    const n = photos.length;
+    for (let i = 0; i < n; i++) {
+      save.textContent = n > 1 ? `Se încarcă ${i + 1} / ${n}…` : 'Se încarcă…';
+      const fd = new FormData();
+      base.forEach(([k, v]) => { if (!(v instanceof File)) fd.append(k, v); });
+      fd.append('photo', photos[0].blob, `poza-${i + 1}.jpg`);
+      if (i === n - 1) fd.append('total', n);
+      let ok = false;
+      try {
+        const r = await fetch(f.action, { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' });
+        ok = r.ok && (await r.json()).ok;
+      } catch (_) {}
+      if (!ok) {
+        render();
+        err.textContent = (i ? `Am salvat ${i} din ${n} poze. ` : '') + 'Restul nu s-au încărcat: verifică internetul și apasă din nou „Salvează”.';
+        err.hidden = false;
+        return;
+      }
+      photos.shift();
+    }
+    const u = new URL(f.dataset.back, location.href);
+    if (u.pathname === location.pathname && u.search === location.search) { location.hash = u.hash; location.reload(); } else location.href = u.href;
   });
-  f.addEventListener('submit', () => { save.disabled = true; save.textContent = 'Se încarcă…'; });
 })();
 </script>
 {% endmacro %}

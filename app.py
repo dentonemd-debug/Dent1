@@ -1941,29 +1941,39 @@ def case_photo(case_id):
         abort(403)
     nxt = request.form.get("next", "")
     back = nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("case_detail", case_id=case_id)
-    up = request.files.get("photo")
-    ext = os.path.splitext(secure_filename(up.filename or ""))[1].lower() if up else ""
-    if not up or not up.filename or not ((up.mimetype or "").startswith("image/") or ext in IMAGE_EXT):
-        flash("Nu am primit nicio poză.", "error")
-        return redirect(back)
-    if ext not in IMAGE_EXT:
-        ext = ".jpg"
+    ajax = request.headers.get("X-Requested-With") == "fetch"
     step = request.form.get("step", "").strip()[:120]
     note = request.form.get("note", "").strip()[:500]
     lab_only = 0 if request.form.get("show_clinic") else 1
     folder = upload_dir(case_id)
     os.makedirs(folder, exist_ok=True)
-    stored = uuid.uuid4().hex + ext
-    path = os.path.join(folder, stored)
-    up.save(path)
-    storage.push_file(case_id, stored, path)
     stamp = datetime.now().strftime("%d.%m %H.%M")
-    name = f"Poză {step or 'lucrare'} {stamp}{ext}".replace("/", "-")
-    ex("""INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size, step_label, note, lab_only)
-          VALUES (?,?,?,?,?,?,?,?,?)""", (case_id, g.user["id"], "foto", name, stored, os.path.getsize(path), step, note, lab_only))
-    ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
-    log_event(case_id, f"Poză adăugată{' · ' + step if step else ''}")
-    flash(f"📷 Poza a fost salvată în caz{' la „' + step + '”' if step else ''}.", "ok")
+    n = 0
+    for up in request.files.getlist("photo"):
+        ext = os.path.splitext(secure_filename(up.filename or ""))[1].lower() if up else ""
+        if not up or not up.filename or not ((up.mimetype or "").startswith("image/") or ext in IMAGE_EXT):
+            continue
+        if ext not in IMAGE_EXT:
+            ext = ".jpg"
+        stored = uuid.uuid4().hex + ext
+        path = os.path.join(folder, stored)
+        up.save(path)
+        storage.push_file(case_id, stored, path)
+        name = f"Poză {step or 'lucrare'} {stamp}{ext}".replace("/", "-")
+        ex("""INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size, step_label, note, lab_only)
+              VALUES (?,?,?,?,?,?,?,?,?)""", (case_id, g.user["id"], "foto", name, stored, os.path.getsize(path), step, note, lab_only))
+        n += 1
+    if n:
+        ex("UPDATE cases SET updated_at=datetime('now') WHERE id=?", (case_id,))
+    # Telefonul trimite pozele pe rând (fiecare sub limita serverului); ultima cerere are „total”
+    total = request.form.get("total", type=int) or (n if not ajax else 0)
+    if total:
+        log_event(case_id, f"{'Poză adăugată' if total == 1 else str(total) + ' poze adăugate'}{' · ' + step if step else ''}")
+        flash(f"📷 {'Poza a fost salvată' if total == 1 else str(total) + ' poze au fost salvate'} în caz{' la „' + step + '”' if step else ''}.", "ok")
+    elif not n and not ajax:
+        flash("Nu am primit nicio poză.", "error")
+    if ajax:
+        return jsonify(ok=bool(n), n=n)
     return redirect(back)
 
 
