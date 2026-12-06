@@ -187,7 +187,7 @@ summary{list-style:none}summary::-webkit-details-marker{display:none}
 .check input{width:auto}
 .seg-radio{display:flex;gap:8px;flex-wrap:wrap}
 .seg-radio label,.chips label{margin:0;font-weight:500;cursor:pointer}
-.seg-radio input,.chips input{position:absolute;opacity:0;pointer-events:none}
+.seg-radio input,.chips input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
 .seg-radio span{display:block;padding:9px 13px;border:1px solid #d0d5dd;border-radius:8px;font-size:13.5px}
 .seg-radio input:checked+span,.chips input:checked+span{border-color:var(--ink);background:var(--ink);color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -557,3 +557,7 @@ button.wt-box{cursor:pointer}
 .wx-pick input[type=number]{width:80px;margin-left:6px}
 .wx-btns{display:flex;gap:8px;margin-top:10px}
 .wx-btns .btn{flex:1}
+/* Telefon: nimic nu iese din ecran */
+.case-grid>*,.g2>*,.g3>*,.g4>*{min-width:0}
+@media (max-width:1000px){.head>.row{flex:1 1 100% !important;flex-wrap:wrap;min-width:0}.main{min-width:0;max-width:100vw}.card img,.card video,.card canvas{max-width:100%}}
+@media (max-width:1000px){.table-card{overflow-x:auto}}
