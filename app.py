@@ -4160,6 +4160,12 @@ def admin_client_prices(user_id):
 def admin_prices():
     if request.method == "POST" and request.form.get("action") == "saveall":
         return prices_saveall(request.form)
+    if request.method == "POST" and request.form.get("action") == "reorder":
+        # ordinea nouă dintr-o categorie, trimisă când tragi un rând de mâner (⠿); pagina nu se reîncarcă
+        ids = [int(x) for x in request.form.get("order", "").split(",") if x.strip().isdigit()]
+        for i, wid in enumerate(ids):
+            ex("UPDATE work_types SET pos=? WHERE id=? AND division=?", (i, wid, cur_div()))
+        return jsonify(ok=True)
     if request.method == "POST":
         f = request.form
 

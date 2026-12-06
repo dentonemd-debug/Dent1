@@ -611,3 +611,6 @@ button.wt-box{cursor:pointer}
 .wt-gate{display:inline-block;background:#f3e8ff;color:#6b21a8;border-radius:6px;font-size:11px;font-weight:700;padding:1px 6px;vertical-align:1px}
 .wt-gate-l{display:flex;align-items:center;gap:6px;font-weight:500}.wt-gate-l input{width:auto;margin:0}
 [data-no-odo][hidden],.item-teeth[hidden]{display:none !important}
+.prow-list tr.dragging td{background:#eef2ff}
+td.drag-h{width:22px;padding:6px 4px}
+.drag-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111418;color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;z-index:2000}

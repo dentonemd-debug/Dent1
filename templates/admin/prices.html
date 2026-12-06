@@ -27,10 +27,11 @@
   <div class="card table-card" style="margin-bottom:16px">
     <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }} <span class="muted small" style="font-weight:400">· {{ items|length }} lucrări</span></h2></div>
     <table class="pricetbl">
-      <thead><tr><th style="width:34px"><input type="checkbox" class="bsel-cat" aria-label="Selectează toată categoria" style="width:16px;height:16px;margin:0"></th><th>Denumire</th><th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th></tr></thead>
-      <tbody>
+      <thead><tr><th style="width:26px"></th><th style="width:34px"><input type="checkbox" class="bsel-cat" aria-label="Selectează toată categoria" style="width:16px;height:16px;margin:0"></th><th>Denumire</th><th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th></tr></thead>
+      <tbody class="prow-list">
       {% for w in items %}
-        <tr style="{{ 'opacity:.55' if not w.active }}">
+        <tr style="{{ 'opacity:.55' if not w.active }}" data-id="{{ w.id }}">
+          <td class="drag-h" title="Trage ca să muți lucrarea" aria-label="Mută {{ w.name }}">⠿</td>
           <td><input type="checkbox" class="bsel" form="delprices" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}" style="width:16px;height:16px;margin:0">
               <input type="hidden" form="saveall" name="row" value="{{ w.id }}"></td>
           <td><input form="saveall" name="name_{{ w.id }}" value="{{ w.name }}" required></td>
@@ -52,6 +53,24 @@
 </div>
 {% endif %}
 {{ bulk_js() }}
+<script>
+(function(){
+  var URL={{ request.path|tojson }}, CSRF={{ csrf_token()|tojson }}, cur=null;
+  var toast=function(t){var d=document.createElement('div');d.className='drag-toast';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},1800)};
+  var save=function(tb){var ids=[].map.call(tb.querySelectorAll('tr[data-id]'),function(r){return r.dataset.id}).join(',');
+    var fd=new FormData();fd.append('csrf_token',CSRF);fd.append('action','reorder');fd.append('order',ids);
+    fetch(URL,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'fetch'}}).then(function(r){toast(r.ok?'Ordinea a fost salvată':'Nu s-a salvat ordinea')}).catch(function(){toast('Nu s-a salvat ordinea')})};
+  document.addEventListener('pointerdown',function(e){var h=e.target.closest('.prow-list .drag-h');if(!h)return;e.preventDefault();
+    cur={row:h.closest('tr'),tb:h.closest('tbody'),moved:false};cur.row.classList.add('dragging');h.setPointerCapture&&h.setPointerCapture(e.pointerId)});
+  document.addEventListener('pointermove',function(e){if(!cur)return;
+    var el=document.elementFromPoint(e.clientX,e.clientY),tr=el&&el.closest('tr[data-id]');
+    if(tr&&tr!==cur.row&&tr.parentNode===cur.tb){var r=tr.getBoundingClientRect();cur.tb.insertBefore(cur.row,e.clientY<r.top+r.height/2?tr:tr.nextSibling);cur.moved=true}
+    if(e.clientY<60)scrollBy(0,-12);else if(e.clientY>innerHeight-60)scrollBy(0,12)});
+  var end=function(){if(!cur)return;cur.row.classList.remove('dragging');if(cur.moved)save(cur.tb);cur=null};
+  document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+})();
+</script>
+
 <script>
 (function(){var dirty=false,bar=document.getElementById('savebar'),f=document.getElementById('saveall');if(!bar)return;
   var mark=function(){dirty=true;bar.classList.add('dirty')};
