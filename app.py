@@ -4025,6 +4025,56 @@ def admin_users():
                            PERMISSIONS=PERMISSIONS, user_perms=user_perms, is_owner=is_owner, ROLE_DEFAULT_PERMS=ROLE_DEFAULT_PERMS)
 
 
+def purge_user(user):
+    """Ștergere definitivă a unui cont dezactivat. Clientul se șterge împreună cu cazurile și plățile lui.
+    Un membru al echipei care a lucrat deja (manopere, etape bifate) rămâne doar dezactivat, ca să nu se piardă istoricul salariilor."""
+    uid = user["id"]
+    back = redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
+    if user["active"] or uid == g.user["id"] or is_owner(user):
+        flash("Se pot șterge definitiv doar conturile dezactivate.", "error")
+        return back
+    if user["role"] != "doctor" and (q("SELECT 1 FROM tech_work WHERE tech_id=? LIMIT 1", (uid,), one=True)
+                                     or q("SELECT 1 FROM step_done WHERE done_by=? LIMIT 1", (uid,), one=True)):
+        flash("Acest membru al echipei are lucrări înregistrate (salarizare). Rămâne dezactivat, ca să se păstreze istoricul.", "error")
+        return back
+    me = g.user["id"]
+    n_cases = 0
+    if user["role"] == "doctor":
+        for c in q("SELECT id FROM cases WHERE doctor_id=?", (uid,)):
+            for sql in ("DELETE FROM tech_work WHERE case_id=?", "DELETE FROM step_done WHERE case_id=?",
+                        "DELETE FROM step_taken WHERE case_id=?", "DELETE FROM step_redo WHERE case_id=?",
+                        "DELETE FROM case_reopens WHERE case_id=?", "DELETE FROM comments WHERE case_id=?",
+                        "DELETE FROM files WHERE case_id=?", "DELETE FROM events WHERE case_id=?",
+                        "DELETE FROM case_items WHERE case_id=?", "DELETE FROM cases WHERE id=?"):
+                try:
+                    ex(sql, (c["id"],))
+                except Exception:
+                    get_db().rollback()
+            n_cases += 1
+        ex("DELETE FROM payments WHERE doctor_id=?", (uid,))
+    # ce a mai rămas legat de cont, în alte locuri
+    for sql in ("DELETE FROM comments WHERE user_id=?", "UPDATE files SET uploader_id=? WHERE uploader_id=?",
+                "UPDATE events SET user_id=NULL WHERE user_id=?", "UPDATE cases SET tech_id=NULL WHERE tech_id=?",
+                "UPDATE cases SET created_by=NULL WHERE created_by=?", "UPDATE payments SET created_by=NULL WHERE created_by=?",
+                "UPDATE expenses SET created_by=NULL WHERE created_by=?", "UPDATE stock_moves SET user_id=NULL WHERE user_id=?",
+                "UPDATE partner_requests SET user_id=NULL WHERE user_id=?", "UPDATE partner_requests SET handled_by=NULL WHERE handled_by=?",
+                "UPDATE step_taken SET taken_by=NULL WHERE taken_by=?", "UPDATE step_redo SET requested_by=NULL WHERE requested_by=?",
+                "UPDATE step_redo SET prev_by=NULL WHERE prev_by=?", "UPDATE case_reopens SET requested_by=NULL WHERE requested_by=?",
+                "UPDATE tech_work SET created_by=NULL WHERE created_by=?", "UPDATE settlements SET updated_by=NULL WHERE updated_by=?",
+                "UPDATE report_edits SET updated_by=NULL WHERE updated_by=?", "UPDATE salary_edits SET updated_by=NULL WHERE updated_by=?",
+                "DELETE FROM client_prices WHERE doctor_id=?", "DELETE FROM settlements WHERE doctor_id=?",
+                "DELETE FROM report_edits WHERE doctor_id=?", "DELETE FROM notif_log WHERE user_id=?",
+                "DELETE FROM tech_rates WHERE tech_id=?", "DELETE FROM step_rates WHERE tech_id=?",
+                "DELETE FROM salary_edits WHERE tech_id=?"):
+        try:
+            ex(sql, (me, uid) if sql.startswith("UPDATE files") else (uid,))
+        except Exception:
+            get_db().rollback()   # tabel sau coloană care nu există în această instalare
+    ex("DELETE FROM users WHERE id=?", (uid,))
+    flash(f"Contul „{user['name']}” a fost șters definitiv" + (f", împreună cu {n_cases} {'caz' if n_cases == 1 else 'cazuri'}." if n_cases else "."), "ok")
+    return back
+
+
 @app.route("/admin/utilizatori/<int:user_id>", methods=["POST"])
 @perm_required("users")
 def admin_user_update(user_id):
@@ -4037,6 +4087,8 @@ def admin_user_update(user_id):
     if is_owner(user) and action in ("toggle", "perms", "role"):
         flash("Contul administratorului principal nu poate fi restricționat.", "error")
         return redirect(url_for("admin_users", tab="echipa"))
+    if action == "purge":
+        return purge_user(user)
     if action == "toggle":
         if user_id == g.user["id"]:
             flash("Nu îți poți dezactiva propriul cont.", "error")

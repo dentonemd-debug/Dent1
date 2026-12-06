@@ -50,6 +50,13 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle">
                 <button class="btn sm {{ 'danger' if u.active }}">{{ 'Dezactivează contul' if u.active else 'Reactivează contul' }}</button>
               </form>
+              {% if not u.active %}
+              <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:8px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="purge">
+                <button class="btn sm danger-solid" onclick="return confirm({{ ('Ștergi DEFINITIV contul „' ~ u.name ~ '”?' ~ ('\n\nSe șterg și TOATE cazurile lui (cu fișiere, etape, plăți și rapoarte).' if u.role == 'doctor' else '') ~ '\n\nNu se poate anula.')|tojson }})">🗑 Șterge definitiv</button>
+                <div class="muted small" style="margin-top:4px">{{ 'Se șterg și cazurile și plățile acestui client.' if u.role == 'doctor' else 'Doar dacă n-a înregistrat lucrări (altfel rămâne dezactivat, pentru istoricul salariilor).' }}</div>
+              </form>
+              {% endif %}
             </div>
           </details>
 {% endif %}
