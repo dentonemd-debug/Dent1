@@ -505,11 +505,15 @@ button.wt-box{cursor:pointer}
 .step-form .step-dept{flex:0 0 170px;padding-left:8px}
 .wsteps li.skipped .wsteps-name{color:#9aa0a8}.wsteps li.skipped .wsteps-name>:first-child{}
 .wsteps li.skipped .wsteps-dot{background:#fff;border-style:dashed}
-.wt-skipchip{display:inline-block;font-size:11px;font-weight:700;color:#5b626b;background:#eef0f3;border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}
-.wt-box.sk{border-style:dashed;color:#9aa0a8;background:#fff}
+.wt-skipchip{display:inline-block;font-size:11px;font-weight:700;color:#8a5300;background:#fff4e0;border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+.wt-box.sk{border-style:dashed;color:#5b626b;background:#fff;font-weight:600;padding:0 8px}button.wt-box.sk:hover{border-color:#111418;color:#111418}
 .linkbtn{background:none;border:0;padding:0;color:#5b626b;text-decoration:underline;font:inherit;cursor:pointer}
 .wt-skip{margin-top:4px}.wt-skip summary{display:inline-block;cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:#5b626b;border:1px dashed #b9c0c8;border-radius:7px;padding:3px 9px}
 .wt-skip summary::-webkit-details-marker{display:none}.wt-skip[open] summary{background:#eef0f3}
 .wt-skip form{display:grid!important;gap:7px;margin:8px 0 4px;max-width:420px;padding:10px;border:1px solid #e3e6ea;border-radius:10px;background:#fff}
 .wt-skip input[name=reason]{margin:0;width:100%}
 .wsteps li.skipped .wt-nm{text-decoration:line-through}
+.wt-skipbtn{flex:none;height:30px;border-radius:7px;font:inherit;font-size:12.5px;font-weight:700;padding:0 9px;white-space:nowrap;background:#fff4e0;color:#8a5300;border:1.5px solid #f3c97a;cursor:pointer}
+.wt-skipbtn:hover{background:#ffe9c2}
+.wsteps li form{display:contents}
+@media (max-width:600px){.wt-skipbtn{padding:0 7px;font-size:12px}}

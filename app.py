@@ -2691,8 +2691,15 @@ def case_step(case_id):
     existing = q("SELECT * FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
     action = request.form.get("action")
     took = q("SELECT * FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
+    unskipped = False
+    if existing and existing["skipped"] and action in ("take", "done"):
+        # te-ai răzgândit: etapa sărită se face totuși — „sărită” dispare și etapa devine normală
+        ex("DELETE FROM step_done WHERE id=?", (existing["id"],))
+        existing, unskipped = None, True
+        log_event(case_id, f"Etapa nu mai e sărită: {st['name']} ({label})")
     # ordinea departamentelor: se preia / se predă doar etapa la care a ajuns lucrarea (administratorul poate corecta oricare)
-    if action in ("take", "done", "skip") and not existing and track["current_id"] != step_id and g.user["role"] != "admin":
+    if action in ("take", "done", "skip") and not existing and not unskipped and track["current_id"] != step_id \
+            and g.user["role"] != "admin":
         flash(f"Lucrarea e acum la etapa „{track['current']}”. Etapele se preiau și se predau în ordine.", "error")
         return redirect(dest)
     if action == "redo":
@@ -2718,7 +2725,7 @@ def case_step(case_id):
                 log_event(case_id, f"Preluare anulată la {st['name']}: {label}")
         return redirect(dest)
     if action == "skip":
-        # „Sari peste”: etapa nu e necesară pe acest caz. Contează ca terminată, nu se plătește, se poate anula.
+        # „Sari peste” (un click): etapa nu e necesară pe acest caz. Contează ca terminată, nu se plătește.
         if not existing:
             reason = request.form.get("reason", "").strip()[:200]
             ex("""INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id, skipped, skip_reason)

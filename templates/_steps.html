@@ -4,22 +4,10 @@
     <li class="{{ 'done' if s.done }} {{ 'skipped' if s.skipped }} {{ 'cur' if is_cur }} {{ 'taken' if s.taken and not s.done }}">
       <span class="wsteps-dot"></span>
       <span class="wsteps-name"><span class="wt-nm">{{ s.name }}</span>
-        {% if s.skipped %}<span class="wt-skipchip">sărită</span><span class="muted small wt-who">{% if s.tech %}de {{ s.tech }} · {% endif %}{{ s.at|dt }}{% if s.skip_reason and is_lab() %} · „{{ s.skip_reason }}”{% endif %}
-          {% if interactive and (s.mine or can('salaries') or g.user.role == 'admin') %} · <form method="post" action="{{ url_for('case_step', case_id=c.id) }}" style="display:inline;margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}"><button class="linkbtn" name="action" value="undo">anulează</button></form>{% endif %}</span>
+        {% if s.skipped %}<span class="wt-skipchip">sărită</span><span class="muted small wt-who">{% if s.tech %}{{ s.tech }} · {% endif %}{{ s.at|dt }}</span>
         {% elif s.done %}<span class="muted small wt-who">{% if s.taker and s.taker != s.tech %}{{ s.taker }} → {% endif %}{% if s.tech %}{{ s.tech }}, {% endif %}{% if s.taken_at and s.taken_at != s.at %}{{ s.taken_at|dt }} → {% endif %}{{ s.at|dt }}</span>
         {% elif s.taken %}<span class="small wsteps-now wt-who">{{ 'în lucru' }}{% if s.taker %} · {{ s.taker }}{% endif %}, din {{ s.taken_at|dt }}</span>
         {% elif is_cur %}<span class="small muted wt-who">{{ 'așteaptă preluarea' if interactive or is_lab() else 'urmează' }}</span>{% endif %}
-        {% if interactive and is_cur %}
-          <details class="wt-skip"><summary>Sari peste</summary>
-            <form method="post" action="{{ url_for('case_step', case_id=c.id) }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}">
-              <b class="small">Sari peste „{{ s.name }}”?</b>
-              <input name="reason" placeholder="Motiv (opțional), ex. doctorul nu a cerut model" maxlength="200">
-              <span class="muted small">Etapa nu se plătește și lucrarea trece la etapa următoare. Se poate anula.</span>
-              <button class="btn sm primary" name="action" value="skip">Sari peste</button>
-            </form>
-          </details>
-        {% endif %}
         {% if s.redos %}<span class="wt-redo">↻ refăcută {{ s.redos|length }}×{% if not s.redos[-1].closed %} · în refacere{% endif %}</span>
           {% for r in s.redos %}<span class="muted small wt-who">{{ loop.index }}. {% if r.prev_at %}{{ r.prev_name or '—' }}, {{ r.prev_at|dt }}{% else %}{{ r.created_at|dt }}{% endif %}{% if r.reason %} — „{{ r.reason }}”{% endif %} · trimisă înapoi de {{ r.req_name or '—' }}{{ '' if r.paid else ' · refacerea nu se plătește' }}</span>{% endfor %}
         {% endif %}
@@ -33,10 +21,15 @@
             </form>
           </details>
         {% endif %}</span>
-      {% if s.skipped and (interactive or is_lab()) %}
+      {% if s.skipped and interactive %}
+      {% set f_open %}<form method="post" action="{{ url_for('case_step', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}">{% endset %}
+      <span class="wt-col">{{ f_open|safe }}<button class="wt-box sk" name="action" value="take" title="Totuși o fac: preiau etapa">Preiau</button></form></span>
+      <span class="wt-col">{{ f_open|safe }}<button class="wt-box sk" name="action" value="done" title="Totuși am făcut-o: predau">Predau</button></form></span>
+      {% elif s.skipped and is_lab() %}
       <span class="wt-col"><span class="wt-box sk">—</span></span><span class="wt-col"><span class="wt-box sk">—</span></span>
       {% elif interactive %}
       {% set f_open %}<form method="post" action="{{ url_for('case_step', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}">{% endset %}
+      {% if is_cur and not s.taken %}{{ f_open|safe }}<button class="wt-skipbtn" name="action" value="skip" title="Etapa nu e necesară pe acest caz">⏭ Sari peste</button></form>{% endif %}
       <span class="wt-col">
         {% if s.done or s.taken %}
           {% if s.taken and not s.done and (s.taken_mine or can('salaries') or g.user.role == 'admin') %}{{ f_open|safe }}<button class="wt-box on" name="action" value="untake" title="Anulează preluarea" onclick="return confirm('Anulezi preluarea la „{{ s.name }}”?')">✓</button></form>
