@@ -4,7 +4,7 @@
 {% if u.role != 'admin' or is_owner() or u.id == g.user.id %}
           <details style="display:inline-block;text-align:left">
             <summary class="btn sm">Gestionează</summary>
-            <div class="card" style="position:absolute;right:16px;z-index:5;width:380px;max-height:80vh;overflow:auto;margin-top:6px;box-shadow:0 10px 30px rgba(0,0,0,.12)">
+            <div class="card manage-pop">
               <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="edit">
                 <div class="field"><label>Nume</label><input name="name" value="{{ u.name }}"></div>
@@ -129,7 +129,7 @@
     <thead><tr><th>{{ 'Client' if cur_div() == 'cam' else 'Doctor' }}</th><th>{{ 'Laborator / telefon' if cur_div() == 'cam' else 'Clinică / telefon' }}</th><th class="right">Active</th><th class="right">Total</th><th>Ultimul caz</th><th>Prețuri</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for u in clients %}
-      <tr style="{{ 'opacity:.5' if not u.active }}">
+      <tr class="{{ 'u-off' if not u.active }}">
         <td><b>{{ u.name }}</b><div class="muted small">{{ u.email }}</div></td>
         <td>{% if u.clinic and u.clinic_id and can('crm') %}<a href="{{ url_for('admin_clinic_detail', clinic_id=u.clinic_id) }}">{{ u.clinic }}</a>{% else %}{{ u.clinic or '—' }}{% endif %}{% if u.n_colleagues > 1 %} <span class="muted small">· {{ u.n_colleagues }} doctori</span>{% endif %}<div class="muted small">{{ u.phone }}</div></td>
         <td class="right">{{ u.n_active or '—' }}</td>
@@ -146,7 +146,7 @@
     <thead><tr><th>Nume</th><th>Rol</th><th>Lucrează la</th><th>Drepturi</th><th class="right">Cazuri în lucru</th><th>Ultima activitate</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for u in team %}
-      <tr style="{{ 'opacity:.5' if not u.active }}">
+      <tr class="{{ 'u-off' if not u.active }}">
         <td><b>{{ u.name }}</b><div class="muted small">{{ u.email }}</div></td>
         <td><span class="role r-{{ u.role }}">{{ 'Administrator principal' if u.is_owner else ROLES[u.role] }}</span></td>
         <td class="nowrap">{% for k in user_divs(u) %}<span class="badge" style="margin-right:4px;{{ 'background:#f6e9ec;color:#800020' if k == 'lab' else 'background:#eceef1;color:#111418' }}">{{ DIVISIONS[k].name }}</span>{% endfor %}</td>
@@ -164,4 +164,10 @@
 </div>
 {% endif %}
 <datalist id="clinic-list">{% for n in clinic_names %}<option value="{{ n }}">{% endfor %}</datalist>
+<script>
+document.querySelectorAll('.manage-pop').forEach(function(p){var d=p.closest('details');
+  var x=document.createElement('button');x.type='button';x.className='manage-x';x.textContent='✕';x.title='Închide';x.onclick=function(){d.open=false};p.prepend(x);
+  d.addEventListener('toggle',function(){if(d.open)document.querySelectorAll('details[open]').forEach(function(o){if(o!==d&&o.querySelector('.manage-pop'))o.open=false})})});
+document.addEventListener('click',function(e){if(!e.target.closest('details'))document.querySelectorAll('details[open]').forEach(function(o){if(o.querySelector('.manage-pop'))o.open=false})});
+</script>
 {% endblock %}

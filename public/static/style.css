@@ -614,3 +614,7 @@ button.wt-box{cursor:pointer}
 .prow-list tr.dragging td{background:#eef2ff}
 td.drag-h{width:22px;padding:6px 4px}
 .drag-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111418;color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;z-index:2000}
+/* Panoul „Gestionează” (utilizatori): fix pe ecran, ca să nu fie tăiat de tabel */
+.manage-pop{position:fixed;right:24px;top:72px;z-index:60;width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.22);text-align:left}
+tr.u-off td:not(:last-child){opacity:.5}
+.manage-x{position:sticky;top:0;float:right;border:0;background:#f1f3f5;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:14px;z-index:2}
