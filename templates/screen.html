@@ -53,7 +53,7 @@ tr.urg td:first-child{box-shadow:inset .35vw 0 0 #A8213F}
       <td><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}</td>
       <td>{{ c.work_name or 'Lucrare' }}{% if c.teeth %}<div class="sub">{{ c.teeth }}</div>{% endif %}</td>
       <td>{{ c.clinic or c.doctor_name }}<div class="sub">{{ c.patient_code }}</div></td>
-      <td>{% if r.cur %}<span class="step {{ 'work' if r.cur.working else 'wait' }}"><span class="dot"></span>{{ r.cur.step }}</span>
+      <td>{% if r.cur %}{% if r.cur.dept %}<div class="sub" style="margin:0 0 3px;text-transform:uppercase;letter-spacing:.08em;font-size:.68em;font-weight:700">{{ r.cur.dept }}</div>{% endif %}<span class="step {{ 'work' if r.cur.working else 'wait' }}"><span class="dot"></span>{{ r.cur.step }}</span>
             <div class="sub">{% if r.cur.working %}în lucru{% if r.cur.who %} · {{ r.cur.who }}{% endif %}{% else %}așteaptă preluarea{% endif %}</div>
           {% elif r.n %}<span class="step work"><span class="dot"></span>Toate etapele gata</span>
           {% else %}<span class="step"><span class="dot"></span>{{ STATUS_LABEL[c.status] }}</span>{% endif %}

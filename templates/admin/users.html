@@ -29,6 +29,9 @@
                 <div class="perm-grp">Lucrează la</div>
                 {% set ud = user_divs(u) %}
                 {% for k, d in DIVISIONS.items() %}<label class="perm"><input type="checkbox" name="div_{{ k }}" value="1" {{ 'checked' if k in ud }}> <b>{{ d.name }}</b> <span class="muted">· {{ d.sub }}</span></label>{% endfor %}
+                {% if all_depts %}<div class="perm-grp">Departament (etapele lui se deschid la scanare)</div>
+                {% set my = (u.depts or '').split(',') %}
+                {% for d in all_depts %}<label class="perm"><input type="checkbox" name="dept_{{ d.id }}" value="1" {{ 'checked' if d.id|string in my }}> {{ d.name }}</label>{% endfor %}{% endif %}
                 {% for grp, items in PERMISSIONS %}
                   <div class="perm-grp">{{ grp }}</div>
                   {% for k, l in items %}

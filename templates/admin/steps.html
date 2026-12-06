@@ -14,6 +14,22 @@
   </div>
 </div>
 {% endif %}
+{% if DIV().key == 'lab' %}
+<details class="card" id="departamente">
+  <summary style="cursor:pointer;font-weight:650;font-size:16px">Departamente <span class="muted small" style="font-weight:400">· {{ depts|map(attribute='name')|join(', ') or 'niciunul' }}</span></summary>
+  <p class="muted small">Etapele se grupează pe departamente. La scanarea QR, fiecare tehnician vede deschis departamentul lui (îl bifezi la Utilizatori → Gestionează) și departamentul unde se află lucrarea; restul sunt închise, dar se pot deschide și bifa oricând.</p>
+  {% for d in depts %}
+  <div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eceef1">
+    <form method="post" action="{{ url_for('admin_departments') }}" style="display:flex;gap:8px;flex:1;margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="rename"><input type="hidden" name="id" value="{{ d.id }}">
+      <input name="name" value="{{ d.name }}" maxlength="60" style="margin:0;max-width:320px"><button class="btn sm">Salvează</button>
+      <span class="muted small" style="align-self:center">{{ d.n_steps }} etape · {{ d.n_users }} oameni</span></form>
+    <form method="post" action="{{ url_for('admin_departments') }}" style="margin:0" onsubmit="return confirm('Ștergi departamentul „{{ d.name }}”? Etapele lui rămân, dar fără departament.')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{ d.id }}"><button class="btn sm danger">✕</button></form>
+  </div>
+  {% endfor %}
+  <form method="post" action="{{ url_for('admin_departments') }}" style="display:flex;gap:8px;padding-top:10px;border-top:1px solid #eceef1;margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
+    <input name="name" placeholder="Departament nou" maxlength="60" style="margin:0;max-width:320px" required><button class="btn sm primary">+ Adaugă</button></form>
+</details>
+{% endif %}
 <details class="card" {{ 'open' if not wts }}>
   <summary style="cursor:pointer;font-weight:650;font-size:16px">+ {{ 'Serviciu nou' if DIV().key == 'cam' else 'Tip de lucrare nou' }}</summary>
   <form method="post" style="margin-top:14px">

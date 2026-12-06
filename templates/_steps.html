@@ -1,15 +1,5 @@
 {# Etapele fiecărei lucrări din caz. Laboratorul le bifează; medicul le vede fără numele tehnicianului. #}
-{% macro steps_block(tracks, c, back='', interactive=false) %}
-{% for t in tracks if t.n %}
-<div class="wsteps">
-  <div class="wsteps-h">
-    <b>{{ t.name }}{% if t.teeth %} <span class="muted">· {{ t.teeth }}</span>{% endif %}</b>
-    <span class="wsteps-n {{ 'fin' if t.finished }}">{{ 'Finalizată' if t.finished else t.n_done ~ ' / ' ~ t.n }}</span>
-  </div>
-  <div class="wsteps-bar"><i style="width:{{ (100 * t.n_done / t.n)|round|int }}%"></i></div>
-  <ol>
-  {% if interactive or is_lab() %}<li class="wsteps-th"><span></span><span class="wsteps-name"></span><span class="wt-col">Preluat</span><span class="wt-col">Predat</span></li>{% endif %}
-  {% for s in t.steps %}
+{% macro step_li(s, t, c, back, interactive) %}
     {% set is_cur = (not s.done) and s.id == t.current_id %}
     <li class="{{ 'done' if s.done }} {{ 'cur' if is_cur }} {{ 'taken' if s.taken and not s.done }}">
       <span class="wsteps-dot"></span>
@@ -51,7 +41,30 @@
       <span class="wt-col"><span class="wt-box {{ 'on' if s.done }}">{{ '✓' if s.done }}</span></span>
       {% endif %}
     </li>
+{% endmacro %}
+
+{% macro steps_block(tracks, c, back='', interactive=false) %}
+{% for t in tracks if t.n %}
+<div class="wsteps">
+  <div class="wsteps-h">
+    <b>{{ t.name }}{% if t.teeth %} <span class="muted">· {{ t.teeth }}</span>{% endif %}</b>
+    <span class="wsteps-n {{ 'fin' if t.finished }}">{{ 'Finalizată' if t.finished else t.n_done ~ ' / ' ~ t.n }}</span>
+  </div>
+  <div class="wsteps-bar"><i style="width:{{ (100 * t.n_done / t.n)|round|int }}%"></i></div>
+  <ol>
+  {% if interactive or is_lab() %}<li class="wsteps-th"><span></span><span class="wsteps-name"></span><span class="wt-col">Preluat</span><span class="wt-col">Predat</span></li>{% endif %}
+  {% if t.grouped %}
+  </ol>
+  {% for gr in t.groups %}
+  <details class="wgrp {{ 'mine' if gr.mine }} {{ 'cur' if gr.has_cur }} {{ 'fin' if gr.n_done == gr.n }}" {{ 'open' if gr.open }}>
+    <summary><span class="wgrp-name">{{ '✓ ' if gr.n_done == gr.n }}{{ gr.dept }}</span>{% if gr.mine %}<span class="wgrp-tag">al tău</span>{% endif %}{% if gr.has_cur %}<span class="wgrp-tag now">aici e lucrarea</span>{% endif %}<span class="wgrp-n">{{ gr.n_done }}/{{ gr.n }}</span></summary>
+    <ol>{% for s in gr.steps %}{{ step_li(s, t, c, back, interactive) }}{% endfor %}</ol>
+  </details>
   {% endfor %}
+  <ol style="display:none">
+  {% else %}
+  {% for s in t.steps %}{{ step_li(s, t, c, back, interactive) }}{% endfor %}
+  {% endif %}
   </ol>
 </div>
 {% endfor %}

@@ -218,6 +218,7 @@ MIGRATIONS = {
               ("step_coef", "REAL NOT NULL DEFAULT 1"),   # coeficientul tehnicianului la tarifele etapelor
               ("salaried", "INTEGER NOT NULL DEFAULT 0"),
               ("fixed_salary", "REAL"), ("fixed_currency", "TEXT NOT NULL DEFAULT 'MDL'"),   # salariul fix lunar
+              ("depts", "TEXT NOT NULL DEFAULT ''"),   # departamentele tehnicianului (id-uri, „1,3”)
               ("division", "TEXT NOT NULL DEFAULT 'lab'"),   # clienți: partea căreia îi aparțin (lab | cam)
               ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
     "work_types": [("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
@@ -234,7 +235,8 @@ MIGRATIONS = {
               ("due_time", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
               ("redo_open", "INTEGER NOT NULL DEFAULT 0"),   # 1 = redeschis de client pentru refacere, încă nelivrat
               ("redo_count", "INTEGER NOT NULL DEFAULT 0")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
-    "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
+    "work_steps": [("price", "REAL"), ("unit", "TEXT NOT NULL DEFAULT 'dinte'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
+                   ("dept_id", "INTEGER")],   # departamentul etapei
     "comments": [("audio_file_id", "INTEGER")],
     "clinics": [("division", "TEXT NOT NULL DEFAULT 'lab'")],  # CRM: clinici (1LAB) sau laboratoare (1LAB CAM)  # mesaj vocal (fișier de tip „voce”)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
@@ -473,6 +475,8 @@ def migrate():
         changed = True
     if seed_cam_steps(db):
         changed = True
+    if seed_departments(db):
+        changed = True
     # la 1LAB lucrările finale au un singur preț pe unitate (element / arcadă); STL/CAD rămâne doar la 1LAB CAM
     if db.execute("UPDATE work_types SET price_cad=NULL WHERE division='lab' AND price_cad IS NOT NULL").rowcount:
         changed = True
@@ -672,6 +676,42 @@ def crm_backfill(db):
     db.execute("INSERT INTO app_meta (k, v) VALUES ('crm_clinic_link', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
     return True
 
+
+
+# Departamentele 1LAB, la început. Etapele existente primesc departamentul după denumire (doar o dată).
+DEFAULT_DEPTS = ["Ghipsare", "Design CAD", "Producție CAM", "Departament Proteze", "Departament Ceramică"]
+DEPT_GUESS = [  # (cuvinte din denumirea etapei, departament) — primul care se potrivește
+    (("design", "cad", "transfer check", "separare", "modelare", "planificare"), "Design CAD"),
+    (("producție cam", "productie cam", "frezare", "sinterizare", "printare", "presare", "cristalizare"), "Producție CAM"),
+    (("ceramic", "stratific", "pictare", "glazur", "cut-back", "machiaj"), "Departament Ceramică"),
+    (("protez", "montare dinți", "montare dinti", "lingur", "șablon", "sablon", "polimeriz", "gutier", "acrilic"), "Departament Proteze"),
+    (("model", "ghips", "soclare", "analog"), "Ghipsare"),
+]
+
+
+def seed_departments(db):
+    if db.execute("SELECT 1 FROM app_meta WHERE k='depts_seeded'").fetchone():
+        return False
+    ids = {}
+    for i, n in enumerate(DEFAULT_DEPTS):
+        row = db.execute("SELECT id FROM departments WHERE division='lab' AND name=?", (n,)).fetchone()
+        ids[n] = row["id"] if row else db.execute("INSERT INTO departments (name, pos, division) VALUES (?,?,'lab')", (n, i)).lastrowid
+    for st in db.execute("""SELECT s.id, s.name FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+                            WHERE w.division='lab' AND s.dept_id IS NULL""").fetchall():
+        low = st["name"].lower()
+        hit = next((d for words, d in DEPT_GUESS if any(wd in low for wd in words)), None)
+        if hit:
+            db.execute("UPDATE work_steps SET dept_id=? WHERE id=?", (ids[hit], st["id"]))
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('depts_seeded', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
+
+
+def departments(div="lab"):
+    return q("SELECT * FROM departments WHERE division=? AND active=1 ORDER BY pos, id", (div,))
+
+
+def user_dept_ids(u):
+    return {int(x) for x in ((u["depts"] if u and "depts" in u.keys() else "") or "").split(",") if x.strip().isdigit()}
 
 def remove_internal_client(db):
     """Clientul automat „1LAB · laborator intern” nu se mai folosește: îl scoatem, dacă nu are nicio comandă."""
@@ -2218,13 +2258,14 @@ def screen_rows(div):
             "SELECT d.item_id, d.step_id, u.name FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?", (c["id"],))}
         cur, n, n_done = None, 0, 0
         for item_id, wt_id in lines:
-            for st in q("SELECT id, name FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,)):
+            for st in q("""SELECT s.id, s.name, dp.name AS dept FROM work_steps s LEFT JOIN departments dp ON dp.id=s.dept_id
+                           WHERE s.work_type_id=? AND s.active=1 ORDER BY s.pos, s.id""", (wt_id,)):
                 n += 1
                 if (item_id, st["id"]) in done:
                     n_done += 1
                 elif cur is None:
                     t = taken.get((item_id, st["id"]))
-                    cur = dict(step=st["name"], who=(t["name"] if t else None), working=bool(t))
+                    cur = dict(step=st["name"], dept=st["dept"], who=(t["name"] if t else None), working=bool(t))
         out.append(dict(c=c, cur=cur, n=n, n_done=n_done))
     return out
 
@@ -2517,6 +2558,8 @@ def case_tracks(c, items=None):
                       LEFT JOIN users a ON a.id=r.requested_by WHERE r.case_id=? ORDER BY r.id""", (c["id"],)):
             redos.setdefault((r["item_id"], r["step_id"]), []).append(r)
     me = g.user["id"] if g.get("user") else None
+    dnames = {d["id"]: d["name"] for d in q("SELECT id, name FROM departments")} if lab else {}
+    my_depts = user_dept_ids(g.user) if lab else set()
     tracks = []
     for item_id, wt_id, name, teeth, qty in lines:
         steps = []
@@ -2530,11 +2573,25 @@ def case_tracks(c, items=None):
                           "taker": (t["tech"] if lab else None) if t else None,
                           "taken_mine": bool(t and me and t["taken_by"] == me),
                           "redos": redos.get((item_id, st["id"]), []),
+                          "dept_id": st["dept_id"] if "dept_id" in st.keys() else None,
                           "op": st["operation_id"]})
         n_done = sum(1 for x in steps if x["done"])
         cur = next((x for x in steps if not x["done"]), None)
+        # grupuri pe departamente: etape vecine din același departament (ordinea etapelor rămâne neschimbată)
+        groups = []
+        for x in steps:
+            dep = dnames.get(x["dept_id"]) if x["dept_id"] else None
+            if not groups or groups[-1]["dept_id"] != x["dept_id"]:
+                groups.append({"dept_id": x["dept_id"], "dept": dep or "Alte etape", "steps": []})
+            groups[-1]["steps"].append(x)
+        for gr in groups:
+            gr["n"], gr["n_done"] = len(gr["steps"]), sum(1 for x in gr["steps"] if x["done"])
+            gr["has_cur"] = any(cur and x["id"] == cur["id"] for x in gr["steps"])
+            gr["mine"] = gr["dept_id"] in my_depts
+            gr["open"] = gr["has_cur"] or (gr["mine"] and gr["n_done"] < gr["n"])
         tracks.append({"item_id": item_id, "work_type_id": wt_id, "name": name, "teeth": teeth_ranges(teeth) if teeth else "",
-                       "qty": qty, "steps": steps, "n": len(steps), "n_done": n_done,
+                       "qty": qty, "steps": steps, "n": len(steps), "n_done": n_done, "groups": groups,
+                       "grouped": lab and any(x["dept_id"] for x in steps),
                        "current": cur["name"] if cur else None, "current_id": cur["id"] if cur else None,
                        "current_taken": bool(cur and cur["taken"]), "finished": bool(steps) and cur is None})
     return tracks
@@ -3020,7 +3077,11 @@ def admin_steps():
                              WHERE u.role IN ('tech','reception','admin') AND u.active=1 ORDER BY u.role='tech' DESC, u.name""", (div,))
              if div in user_divs(t)] if can("salaries") else []
     cats = sorted({w["category"] for w in wts if w["category"]})
-    return render_template("admin/steps.html", wts=wts, techs=techs, cats=cats, units=STEP_UNITS, currencies=CURRENCIES)
+    depts = q("""SELECT d.*, (SELECT COUNT(*) FROM work_steps s WHERE s.dept_id=d.id AND s.active=1) AS n_steps,
+                        (SELECT COUNT(*) FROM users u WHERE u.active=1 AND (','||u.depts||',') LIKE ('%,'||d.id||',%')) AS n_users
+                 FROM departments d WHERE d.division=? AND d.active=1 ORDER BY d.pos, d.id""", (cur_div(),))
+    return render_template("admin/steps.html", wts=wts, techs=techs, cats=cats, units=STEP_UNITS, currencies=CURRENCIES,
+                           depts=depts)
 
 
 # Ordinea categoriilor de lucrări (aleasă din „Etape și manopere”), pe fiecare parte (1LAB / 1LAB CAM)
@@ -3060,6 +3121,25 @@ def admin_work_type_move():
             for n, x in enumerate(ids):
                 ex("UPDATE work_types SET pos=? WHERE id=?", (n, x))
     return redirect(url_for("admin_steps") + f"#wt{request.form.get('id')}")
+
+
+@app.route("/admin/departamente", methods=["POST"])
+@perm_required("price_list")
+def admin_departments():
+    f, div = request.form, cur_div()
+    a = f.get("action")
+    if a == "add" and f.get("name", "").strip():
+        pos = (q("SELECT MAX(pos) AS m FROM departments WHERE division=?", (div,), one=True)["m"] or 0) + 1
+        ex("INSERT INTO departments (name, pos, division) VALUES (?,?,?)", (f["name"].strip()[:60], pos, div))
+        flash(f"Departamentul „{f['name'].strip()}” a fost adăugat.", "ok")
+    elif a == "rename" and f.get("name", "").strip():
+        ex("UPDATE departments SET name=? WHERE id=? AND division=?", (f["name"].strip()[:60], f.get("id"), div))
+        flash("Departamentul a fost redenumit.", "ok")
+    elif a == "delete":
+        ex("UPDATE departments SET active=0 WHERE id=? AND division=?", (f.get("id"), div))
+        ex("UPDATE work_steps SET dept_id=NULL WHERE dept_id=?", (f.get("id"),))
+        flash("Departamentul a fost șters; etapele lui au rămas fără departament.", "ok")
+    return redirect(url_for("admin_steps") + "#departamente")
 
 
 @app.route("/admin/etape/categorie/muta", methods=["POST"])
@@ -3168,16 +3248,19 @@ def admin_steps_edit(wt_id):
                 pr = parse_price(f.get(f"price_{st['id']}"))
                 un = f.get(f"unit_{st['id']}") if f.get(f"unit_{st['id']}") in OP_UNITS else st["unit"]
                 cu = f.get(f"cur_{st['id']}") if f.get(f"cur_{st['id']}") in CURRENCIES else st["currency"]
-                if (nm, pr, un, cu) != (st["name"], st["price"], st["unit"], st["currency"]):
-                    ex("UPDATE work_steps SET name=?, price=?, unit=?, currency=? WHERE id=? AND work_type_id=?",
-                       (nm, pr, un, cu, st["id"], wt_id))
+                dp = (int(f.get(f"dept_{st['id']}")) if (f.get(f"dept_{st['id']}") or "").isdigit() else None) \
+                    if f"dept_{st['id']}" in f else st["dept_id"]
+                if (nm, pr, un, cu, dp) != (st["name"], st["price"], st["unit"], st["currency"], st["dept_id"]):
+                    ex("UPDATE work_steps SET name=?, price=?, unit=?, currency=?, dept_id=? WHERE id=? AND work_type_id=?",
+                       (nm, pr, un, cu, dp, st["id"], wt_id))
                     changed += 1
             added = f.get("new_name", "").strip()[:80]
             if added:
-                ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency) VALUES (?,?,?,?,?,?)",
+                ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency, dept_id) VALUES (?,?,?,?,?,?,?)",
                    (wt_id, added, (steps[-1]["pos"] + 1) if steps else 0, parse_price(f.get("new_price")),
                     f.get("new_unit") if f.get("new_unit") in OP_UNITS else "dinte",
-                    f.get("new_cur") if f.get("new_cur") in CURRENCIES else "MDL"))
+                    f.get("new_cur") if f.get("new_cur") in CURRENCIES else "MDL",
+                    int(f.get("new_dept")) if (f.get("new_dept") or "").isdigit() else None))
             msg = [f"{changed} etape modificate" if changed else "", f"etapa „{added}” adăugată" if added else ""]
             flash("Salvat: " + ", ".join(m for m in msg if m) + "." if any(msg) else "Nimic de schimbat.", "ok")
             return redirect(url_for("admin_steps_edit", wt_id=wt_id))
@@ -3230,7 +3313,7 @@ def admin_steps_edit(wt_id):
     cats = [r["category"] for r in q("SELECT DISTINCT category FROM work_types WHERE division=? AND category<>'' ORDER BY category",
                                      (wt["division"],))]
     return render_template("admin/steps_edit.html", wt=wt, steps=steps, others=others, units=STEP_UNITS, cats=cats,
-                           currencies=CURRENCIES)
+                           currencies=CURRENCIES, depts=departments(wt["division"]))
 
 
 @app.route("/admin/etape/tehnician/<int:tech_id>", methods=["GET", "POST"])
@@ -3500,7 +3583,7 @@ def admin_users():
     clinic_names = [r["name"] for r in q("""SELECT name FROM clinics WHERE division=?
                                              ORDER BY status='client' DESC, lower(name)""", (cur_div(),))]
     return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args, requests=requests_,
-                           clinic_names=clinic_names,
+                           clinic_names=clinic_names, all_depts=departments("lab"),
                            team_roles={k: v for k, v in ROLES.items() if k in STAFF_ROLES and (k != "admin" or is_owner())},
                            PERMISSIONS=PERMISSIONS, user_perms=user_perms, is_owner=is_owner, ROLE_DEFAULT_PERMS=ROLE_DEFAULT_PERMS)
 
@@ -3564,7 +3647,8 @@ def admin_user_update(user_id):
                 chosen = [k for k in chosen if k in mine] + keep
             perms = None if set(chosen) == set(ROLE_DEFAULT_PERMS.get(role, [])) else json.dumps(sorted(set(chosen)))
         divs = ",".join(d for d in DIVISIONS if request.form.get("div_" + d)) or "lab"
-        ex("UPDATE users SET role=?, perms=?, divisions=? WHERE id=?", (role, perms, divs, user_id))
+        depts = ",".join(str(d["id"]) for d in q("SELECT id FROM departments") if request.form.get(f"dept_{d['id']}"))
+        ex("UPDATE users SET role=?, perms=?, divisions=?, depts=? WHERE id=?", (role, perms, divs, depts, user_id))
         flash(f"Drepturile pentru {user['name']} au fost salvate.", "ok")
     return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
 

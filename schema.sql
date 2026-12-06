@@ -354,6 +354,15 @@ CREATE TABLE IF NOT EXISTS case_reopens (
 );
 CREATE INDEX IF NOT EXISTS idx_reopens_case ON case_reopens(case_id);
 
+-- Departamentele laboratorului (Ghipsare, Design CAD...): etapele se grupează pe ele, tehnicienii țin de ele
+CREATE TABLE IF NOT EXISTS departments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  pos INTEGER NOT NULL DEFAULT 0,
+  division TEXT NOT NULL DEFAULT 'lab',
+  active INTEGER NOT NULL DEFAULT 1
+);
+
 -- Tariful unei etape pentru un anumit tehnician (are prioritate față de tariful de bază × coeficient)
 CREATE TABLE IF NOT EXISTS step_rates (
   tech_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
