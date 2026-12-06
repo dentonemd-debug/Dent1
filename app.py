@@ -484,6 +484,8 @@ def migrate():
         changed = True
     if seed_departments(db):
         changed = True
+    if reset_cam_step_prices(db):
+        changed = True
     # la 1LAB lucrările finale au un singur preț pe unitate (element / arcadă); STL/CAD rămâne doar la 1LAB CAM
     if db.execute("UPDATE work_types SET price_cad=NULL WHERE division='lab' AND price_cad IS NOT NULL").rowcount:
         changed = True
@@ -694,6 +696,17 @@ DEPT_GUESS = [  # (cuvinte din denumirea etapei, departament) — primul care se
     (("protez", "montare dinți", "montare dinti", "lingur", "șablon", "sablon", "polimeriz", "gutier", "acrilic"), "Departament Proteze"),
     (("model", "ghips", "soclare", "analog"), "Ghipsare"),
 ]
+
+
+def reset_cam_step_prices(db):
+    """O singură dată: la 1LAB CAM tehnicienii sunt pe salariu fix, deci etapele nu au tarif (nici personal)."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='cam_step_prices_reset'").fetchone():
+        return False
+    db.execute("""DELETE FROM step_rates WHERE step_id IN
+                  (SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id WHERE w.division='cam')""")
+    db.execute("""UPDATE work_steps SET price=NULL WHERE work_type_id IN (SELECT id FROM work_types WHERE division='cam')""")
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_step_prices_reset', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
 
 
 def seed_departments(db):
