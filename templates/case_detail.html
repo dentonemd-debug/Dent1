@@ -387,7 +387,7 @@
     <div class="card">
       <h2>Istoric</h2>
       <div class="timeline">
-        {% for e in events %}<div>{{ e.action }}<br><span class="muted small">{{ e.author or ('sistem' if is_lab() else '1LAB') }} · {{ e.created_at|dt }}</span></div>{% endfor %}
+        {% for e in events %}<div>{{ e.action if is_lab() else e.action|replace('Lucrare suplimentară', 'Lucrare') }}<br><span class="muted small">{{ e.author or ('sistem' if is_lab() else '1LAB') }} · {{ e.created_at|dt }}</span></div>{% endfor %}
       </div>
     </div>
   </div>
