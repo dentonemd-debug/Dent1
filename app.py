@@ -2588,7 +2588,7 @@ def case_tracks(c, items=None):
             gr["n"], gr["n_done"] = len(gr["steps"]), sum(1 for x in gr["steps"] if x["done"])
             gr["has_cur"] = any(cur and x["id"] == cur["id"] for x in gr["steps"])
             gr["mine"] = gr["dept_id"] in my_depts
-            gr["open"] = gr["has_cur"] or (gr["mine"] and gr["n_done"] < gr["n"])
+            gr["open"] = gr["has_cur"]   # deschis e doar grupul unde se află lucrarea acum; cele gata și cele care urmează stau închise
         tracks.append({"item_id": item_id, "work_type_id": wt_id, "name": name, "teeth": teeth_ranges(teeth) if teeth else "",
                        "qty": qty, "steps": steps, "n": len(steps), "n_done": n_done, "groups": groups,
                        "grouped": lab and any(x["dept_id"] for x in steps),
