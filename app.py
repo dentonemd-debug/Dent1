@@ -2922,7 +2922,11 @@ def screen_marks(div):
 def lab_screen(token):
     div = screen_auth(token)
     mc, mr, md = screen_marks(div)
-    return render_template("screen.html", token=token, div=div, mark_case=mc, mark_reopen=mr, mark_done=md, **screen_board(div))
+    t = date.today()
+    xmas = (t.month == 12) or (t.month == 1 and t.day <= 10)   # tema de sărbători: 1 decembrie – 10 ianuarie
+    if request.args.get("tema") in ("craciun", "off"):
+        xmas = request.args.get("tema") == "craciun"
+    return render_template("screen.html", token=token, div=div, mark_case=mc, mark_reopen=mr, mark_done=md, xmas=xmas, **screen_board(div))
 
 
 @app.route("/tv/<token>/date")
