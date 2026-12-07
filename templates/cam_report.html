@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}Producție 1LAB CAM{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Producție 1LAB CAM</h1>
+  <p class="muted">Din etapele predate în lună: cazurile clienților CAM (facturate) și cazurile 1LAB trecute prin CAM (nu se facturează; valoarea internă e la prețurile CAM).</p></div>
+  <form method="get" class="row" style="flex:0 0 auto;gap:8px">
+    <select name="luna" onchange="this.form.submit()">{% for m in months %}<option value="{{ m }}" {{ 'selected' if m == month }}>{{ m }}</option>{% endfor %}</select>
+    <select name="material" onchange="this.form.submit()"><option value="">Toate materialele</option>{% for m in CAM_MATERIALS %}<option {{ 'selected' if m == mat }}>{{ m }}</option>{% endfor %}</select>
+  </form></div>
+<div class="card table-card">
+<table>
+  <thead><tr><th>Material</th><th>Serviciu</th><th class="right">Pentru clienți CAM</th><th class="right">Facturat</th><th class="right">Pentru 1LAB</th><th class="right">Valoare internă</th><th class="right">Total</th><th class="right">Refaceri</th></tr></thead>
+  <tbody>
+  {% set ns = namespace(last='') %}
+  {% for w in rows %}
+    <tr><td>{% if w.material != ns.last %}<span class="mat-chip">{{ w.material }}</span>{% set ns.last = w.material %}{% endif %}</td>
+      <td>{{ w.name }}</td>
+      <td class="right">{{ fmt_qty(w.cam_qty) if w.cam_qty else '—' }} {% if w.cam_qty %}<span class="muted small">{{ w.unit }}</span>{% endif %}</td>
+      <td class="right nowrap">{% for cur, v in w.billed.items() %}{{ '%.2f'|format(v) }} {{ cur }}{% if not loop.last %}<br>{% endif %}{% else %}—{% endfor %}</td>
+      <td class="right">{{ fmt_qty(w.lab_qty) if w.lab_qty else '—' }} {% if w.lab_qty %}<span class="muted small">{{ w.unit }}</span>{% endif %}</td>
+      <td class="right nowrap">{{ '≈ %.2f %s'|format(w.internal, w.currency) if w.lab_qty else '—' }}</td>
+      <td class="right"><b>{{ fmt_qty(w.cam_qty + w.lab_qty) }}</b> <span class="muted small">{{ w.unit }}</span></td>
+      <td class="right">{{ w.defects or '—' }}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">Nicio producție înregistrată în această lună.</td></tr>{% endfor %}
+  </tbody>
+  {% if rows %}<tfoot><tr style="font-weight:800"><td colspan="3">Total lună</td>
+    <td class="right nowrap">{% for cur, v in billed.items() %}{{ '%.2f'|format(v) }} {{ cur }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td></td>
+    <td class="right nowrap">{% for cur, v in internal.items() if v %}≈ {{ '%.2f'|format(v) }} {{ cur }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td></td><td class="right">{{ defects }}</td></tr></tfoot>{% endif %}
+</table></div>
+{% endblock %}

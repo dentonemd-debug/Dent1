@@ -618,3 +618,27 @@ td.drag-h{width:22px;padding:6px 4px}
 .manage-pop{position:fixed;right:24px;top:72px;z-index:60;width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 96px);overflow:auto;box-shadow:0 18px 50px rgba(0,0,0,.22);text-align:left}
 tr.u-off td:not(:last-child){opacity:.5}
 .manage-x{position:sticky;top:0;float:right;border:0;background:#f1f3f5;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:14px;z-index:2}
+.wt-box.dis{opacity:.4;cursor:not-allowed}
+.wt-needfiles{display:block;margin-top:6px;background:#fff8ec;border:1px solid #f3c97a;color:#8a5300;border-radius:8px;padding:6px 9px;font-size:12.5px;font-weight:600;text-decoration:none}
+.prodfiles{border:1.5px solid #1d6b39;background:#eefaf2;border-radius:12px;padding:10px 14px;margin:12px 0}
+.prodfiles h3{margin:0 0 6px;font-size:14px}.prodfiles a{display:flex;justify-content:space-between;gap:10px;padding:4px 0;color:inherit;text-decoration:none;font-size:13.5px}
+.prodfiles a:hover{text-decoration:underline}
+/* Șarje CAM */
+.bt-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
+.bt-tab{border:1px solid #d0d5dd;border-radius:999px;padding:8px 15px;font-weight:700;font-size:14px;background:#fff;color:#111418;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.bt-tab b{font-weight:800}.bt-tab.todo b{background:#fff1d6;color:#8a5300;border-radius:999px;padding:0 8px}
+.bt-tab.ok b{background:#dcfce7;color:#166534;border-radius:999px;padding:0 8px}
+.bt-tab.on{background:#111418;color:#fff;border-color:#111418}.bt-tab.on.todo b{background:#ffb020;color:#111418}.bt-tab.on.ok b{background:#3ddc84;color:#0b0b0c}
+.bt-fix{font-size:12px;color:#b45309;font-weight:700}.bt-tab.on .bt-fix{color:#ffcf7a}
+.bt-ctl{font-size:14px;color:#3d434b;margin:0 0 12px}.bt-ctl b.ok{color:#166534}.bt-allok{background:#dcfce7;color:#166534;border-radius:8px;padding:2px 8px;font-weight:700;font-size:12.5px;margin-left:4px}
+.bt-grp td{background:#f8f9fa;font-weight:800;font-size:13px}
+.bt-lab{background:#f6e9ec;color:#800020;border-radius:6px;font-size:11px;font-weight:800;padding:2px 7px;margin-left:4px}
+.bt input[type=checkbox]{width:18px;height:18px;margin:0}
+.bt-def td{background:#fff8ec}.bt-defnote{color:#8a5300;font-size:12.5px;font-weight:600;margin-top:3px}
+.bt-redo summary{display:inline-block;cursor:pointer;background:#fff4e0;color:#8a5300;border:1px solid #f3c97a;border-radius:9px;padding:5px 10px;font-weight:700;font-size:13px;list-style:none}
+.bt-redo summary::-webkit-details-marker{display:none}
+.bt-redo form{display:flex;gap:6px;margin-top:6px;min-width:280px}.bt-redo-ok{font-size:12.5px;display:flex;gap:6px;align-items:center;justify-content:flex-end}.bt-redo-ok input{width:auto}
+.bt-bar{position:sticky;bottom:0;display:flex;align-items:center;gap:12px;background:#111418;color:#fff;border-radius:12px;padding:12px 16px;margin-top:12px;z-index:5}
+.bt-bar .btn{margin-left:auto;background:#fff;color:#111418}
+.mat-chip{display:inline-block;background:#eef2ff;color:#3b4aa0;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700}
+.bt-tab{line-height:1.3}

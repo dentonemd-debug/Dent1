@@ -27,7 +27,7 @@
   <div class="card table-card" style="margin-bottom:16px">
     <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }} <span class="muted small" style="font-weight:400">· {{ items|length }} lucrări</span></h2></div>
     <table class="pricetbl">
-      <thead><tr><th style="width:26px"></th><th style="width:34px"><input type="checkbox" class="bsel-cat" aria-label="Selectează toată categoria" style="width:16px;height:16px;margin:0"></th><th>Denumire</th><th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th></tr></thead>
+      <thead><tr><th style="width:26px"></th><th style="width:34px"><input type="checkbox" class="bsel-cat" aria-label="Selectează toată categoria" style="width:16px;height:16px;margin:0"></th><th>Denumire</th>{% if cadcol %}<th>Material</th>{% endif %}<th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th></tr></thead>
       <tbody class="prow-list">
       {% for w in items %}
         <tr style="{{ 'opacity:.55' if not w.active }}" data-id="{{ w.id }}">
@@ -35,6 +35,7 @@
           <td><input type="checkbox" class="bsel" form="delprices" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}" style="width:16px;height:16px;margin:0">
               <input type="hidden" form="saveall" name="row" value="{{ w.id }}"></td>
           <td><input form="saveall" name="name_{{ w.id }}" value="{{ w.name }}" required></td>
+          {% if cadcol %}<td style="width:140px"><select form="saveall" name="material_{{ w.id }}">{% for m in CAM_MATERIALS %}<option {{ 'selected' if m == (w.material or 'Altele') }}>{{ m }}</option>{% endfor %}</select></td>{% endif %}
           <td style="width:120px"><input form="saveall" name="unit_{{ w.id }}" value="{{ w.unit }}" list="units"></td>
           <td style="width:120px"><input form="saveall" name="price_{{ w.id }}" value="{{ '%.2f'|format(w.price) }}" inputmode="decimal"></td>
           {% if cadcol %}<td style="width:120px"><input form="saveall" name="price_cad_{{ w.id }}" value="{{ '%.2f'|format(w.price_cad) if w.price_cad is not none else '' }}" placeholder="—" inputmode="decimal"></td>{% endif %}

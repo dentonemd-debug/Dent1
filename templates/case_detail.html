@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% from '_odo.html' import odo %}
 {% from '_camera.html' import camera_block with context %}
+{% from '_prodfiles.html' import prod_files with context %}
 {% from '_steps.html' import steps_block, extra_add with context %}
 {% block title %}{{ c.code }}{% endblock %}
 {% block content %}
@@ -233,6 +234,7 @@
     {% if tracks|selectattr('n')|list %}
     <div class="card" id="etape">
       <h2>Etape de lucru</h2>
+      {{ prod_files(c) }}
       {{ steps_block(tracks, c, request.path ~ '#etape', interactive=is_lab()) }}
       {% if is_lab() %}{{ extra_add(c, extra_types, request.path ~ '#etape') }}{% endif %}
       {% set tr = tracks|selectattr('n')|list %}

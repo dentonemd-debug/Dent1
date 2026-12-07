@@ -122,7 +122,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
     if (!pending.length) { $('toast').classList.remove('show'); return; }
     const a = pending[pending.length - 1];
     $('toast').className = 'toast show' + (a.kind === 'refacere' ? ' redo' : '') + (a.urgent ? ' urg' : '');
-    $('tk').textContent = (a.urgent ? 'URGENT · ' : '') + (a.kind === 'refacere' ? 'REFACERE' : a.kind === 'deblocat' ? 'LUCRARE NOUĂ · SEPARAREA E GATA' : 'LUCRARE NOUĂ');
+    $('tk').textContent = (a.urgent ? 'URGENT · ' : '') + (a.kind === 'refacere' ? 'REFACERE' : a.kind === 'deblocat' ? 'LUCRARE NOUĂ · SEPARAREA E GATA' : a.kind === 'dela1lab' ? 'LUCRARE NOUĂ · DE LA 1LAB' : 'LUCRARE NOUĂ');
     $('tw').textContent = a.work;
     $('tc').textContent = (a.clinic ? 'de la ' + a.clinic + ' · ' : '') + a.code + (a.due ? ' · termen ' + a.due.split('-').reverse().slice(0, 2).join('.') : '');
     $('tm').textContent = pending.length > 1 ? '+ încă ' + (pending.length - 1) + ' lucrări intrate acum' : '';
@@ -175,6 +175,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
       }
       d.arrivals.forEach(a => {
         fresh.set(a.id, Date.now() + 5 * 60000); pending.push(a);
+        if (a.kind === 'dela1lab') announce((a.urgent ? 'Atenție, urgent! ' : '') + 'Lucrare de la 1LAB: ' + low(a.work) + '.'); else
         announce((a.urgent ? 'Atenție, urgent! ' : '') + (a.kind === 'refacere' ? 'Refacere' : 'Lucrare nouă') + (a.clinic ? ' de la ' + a.clinic : '') + ': ' + low(a.work) + '.' + (a.kind === 'deblocat' ? ' Separarea este gata.' : ''));
         if (a.urgent) announce('Repet: ' + (a.kind === 'refacere' ? 'refacere' : 'lucrare nouă') + ', ' + low(a.work) + '.');
       });

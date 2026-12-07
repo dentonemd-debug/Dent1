@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Corespondențe 1LAB → CAM{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Corespondențe 1LAB → 1LAB CAM</h1>
+  <p class="muted">Ce produce 1LAB CAM când predă etapa „Producție CAM” a unei lucrări 1LAB. Se folosește la raportul „Producție 1LAB CAM”, la șarje și pe ecranul CAM. Lasă gol lucrările care nu trec prin CAM.</p></div></div>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% for cat, items in groups.items() %}
+<div class="card table-card" style="margin-bottom:14px">
+  <div style="padding:12px 16px 4px"><h2 style="margin:0">{{ cat }}</h2></div>
+  <table>
+    <thead><tr><th>Lucrare 1LAB</th><th>La CAM se numără ca</th><th>Cantitate</th><th>A doua piesă (opțional)</th><th>Cantitate</th></tr></thead>
+    <tbody>
+    {% for w in items %}{% set m = maps.get(w.id, []) %}
+      <tr style="{{ 'opacity:.55' if not w.active }}"><td><b>{{ w.name }}</b></td>
+      {% for k in (1, 2) %}{% set cur = m[k-1] if m|length >= k else none %}
+        <td><select name="map{{ k }}_{{ w.id }}"><option value="">— nu trece prin CAM —</option>{% for c in cams %}<option value="{{ c.id }}" {{ 'selected' if cur and cur.cam_wt_id == c.id }}>{{ c.name }}{% if c.material %} · {{ c.material }}{% endif %}</option>{% endfor %}</select></td>
+        <td><select name="qty{{ k }}_{{ w.id }}">{% for q_, l in CAM_QTY.items() %}<option value="{{ q_ }}" {{ 'selected' if cur and cur.qty == q_ }}>{{ l }}</option>{% endfor %}</select></td>
+      {% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+<div class="saveall sticky-save"><span class="muted small sa-hint">Toate corespondențele se salvează odată.</span><button class="btn primary">Salvează</button></div>
+</form>
+{% endblock %}

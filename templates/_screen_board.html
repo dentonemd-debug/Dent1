@@ -12,8 +12,8 @@
   {% for r in rows %}{% set c = r.c %}
     {% set late = c.due_date and c.due_date < today_s %}
     <tr class="{{ 'urg' if c.urgent }}" data-id="{{ c.id }}">
-      <td><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}{% if r.for_cam %}<span class="urgb" style="background:#5b21b6">PENTRU 1LAB CAM</span>{% endif %}</td>
-      <td>{{ c.work_name or 'Lucrare' }}{% if c.teeth %}<div class="sub">{{ c.teeth }}</div>{% endif %}</td>
+      <td><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}{% if r.for_cam %}<span class="urgb" style="background:#5b21b6">PENTRU 1LAB CAM</span>{% endif %}{% if r.for_lab %}<span class="urgb" style="background:#800020">DE LA 1LAB</span>{% endif %}</td>
+      <td>{{ c.work_name or 'Lucrare' }}{% if r.for_lab and r.parts %}<div class="sub">la CAM: {{ r.parts }}</div>{% elif c.teeth %}<div class="sub">{{ c.teeth }}</div>{% endif %}</td>
       <td>{{ c.clinic or c.doctor_name }}<div class="sub">{{ c.patient_code }}</div></td>
       <td>{% if r.cur %}{% if r.cur.dept %}<div class="sub" style="margin:0 0 3px;text-transform:uppercase;letter-spacing:.08em;font-size:.68em;font-weight:700">{{ r.cur.dept }}</div>{% endif %}<span class="step {{ 'work' if r.cur.working else 'wait' }}"><span class="dot"></span>{{ r.cur.step }}</span>
             <div class="sub">{% if r.cur.working %}în lucru{% if r.cur.who %} · {{ r.cur.who }}{% endif %}{% else %}așteaptă preluarea{% endif %}{% if r.cur.gate and r.cur.rest and not r.for_cam %} · <span style="color:#c4a5ff">se face la 1LAB, apoi frezarea</span>{% endif %}</div>

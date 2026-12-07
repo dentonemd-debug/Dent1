@@ -9,6 +9,18 @@
     <a class="btn" href="{{ url_for('labels_bulk') }}" target="_blank" title="Fișe QR pentru lucrările noi și primite">Fișe QR pentru lucrările noi</a>
   </div>
 </div>
+{% if from_lab %}
+<div class="card" style="margin-bottom:14px;border-left:4px solid #800020">
+  <h2 style="margin:0 0 6px">De la 1LAB · la Producție CAM <span class="muted small" style="font-weight:400">· {{ from_lab|length }}</span></h2>
+  <table><tbody>
+  {% for r in from_lab %}<tr><td><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}</td>
+    <td>{{ r.item.name }}<div class="muted small">{{ r.c.clinic or r.c.doctor_name }}{% if r.parts %} · la CAM: {% for p in r.parts %}{{ p.name }} · {{ fmt_qty(p.qty) }} {{ p.unit }}{% if not loop.last %} + {% endif %}{% endfor %}{% endif %}</div></td>
+    <td class="nowrap">{{ r.step.name }}<div class="muted small">{{ ('în lucru · ' ~ (r.taker or '')) if r.taken else 'așteaptă preluarea' }}</div></td>
+    <td class="nowrap">{{ r.c.due_date|d if r.c.due_date else '—' }}</td></tr>{% endfor %}
+  </tbody></table>
+  <div style="margin-top:8px"><a class="btn sm" href="{{ url_for('cam_batches') }}">Șarje: verific și predau →</a></div>
+</div>
+{% endif %}
 <div class="tabs">
   <a href="{{ url_for('production') }}" class="{{ 'on' if not mine }}">Toate</a>
   {% if g.user.role == 'tech' %}<a href="{{ url_for('production', mine=1) }}" class="{{ 'on' if mine }}">Doar ale mele</a>{% endif %}

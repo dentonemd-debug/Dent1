@@ -222,7 +222,7 @@ MIGRATIONS = {
               ("division", "TEXT NOT NULL DEFAULT 'lab'"),   # clienți: partea căreia îi aparțin (lab | cam)
               ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
     # gate: lucrare care se face prima (ex. separare în Blender la 1LAB); celelalte lucrări din caz o așteaptă
-    "work_types": [("gate", "INTEGER NOT NULL DEFAULT 0"), ("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
+    "work_types": [("gate", "INTEGER NOT NULL DEFAULT 0"), ("material", "TEXT NOT NULL DEFAULT ''"), ("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
                    ("deleted", "INTEGER NOT NULL DEFAULT 0"),    # șters din liste; rămâne doar pentru istoricul cazurilor
                    ("pos", "INTEGER NOT NULL DEFAULT 0")],       # ordinea în categorie
@@ -499,6 +499,8 @@ def migrate():
     if DEMO_MODE and seed_demo_cam(db):
         changed = True
     if seed_separation(db):
+        changed = True
+    if seed_cam_link(db):
         changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
     if db.execute("""UPDATE cases SET stage = CASE status WHEN 'productie' THEN 'frezare' WHEN 'corecturi' THEN 'design'
@@ -2372,8 +2374,409 @@ def production():
         cols.get(r["stage"] if r["stage"] in cols else "nou").append(r)
     soon = (date.today().toordinal() + 1)
     return render_template("production.html", cols=cols, mine=mine, next_stage=next_stage,
-                           soon=date.fromordinal(soon).isoformat())
+                           soon=date.fromordinal(soon).isoformat(), from_lab=lab_cases_at_cam() if cur_div() == "cam" else [])
 
+
+
+# ---------------------------------------------------------------- Legătura 1LAB ↔ 1LAB CAM
+CAM_MATERIALS = ["Sinter CrCo", "Zirconiu", "Titan", "PMMA", "Printare", "Altele"]
+CAM_QTY = {"elem": "pe elemente (dinți)", "buc": "1 bucată pe caz", "platf": "pe platforme (implanturi)",
+           "sup": "1 dacă e arcada superioară", "inf": "1 dacă e arcada inferioară"}
+
+
+def guess_material(name):
+    n = (name or "").lower()
+    if "zircon" in n:
+        return "Zirconiu"
+    if "titan" in n or "abutment" in n:
+        return "Titan"
+    if "pmma" in n or "gutier" in n:
+        return "PMMA"
+    if "printat" in n or "model" in n or "print" in n:
+        return "Printare"
+    if any(k in n for k in ("sinter", "cr-co", "crco", "metal", "scheletat", "bară", "bara")):
+        return "Sinter CrCo"
+    return "Altele"
+
+
+def _cam_find(cams, *must, nots=()):
+    for w in cams:
+        n = w["name"].lower()
+        if all(m in n for m in must) and not any(x in n for x in nots):
+            return w["id"]
+    return None
+
+
+def guess_cam_map(lab_name, cams):
+    """Propunerea automată: ce produce CAM pentru o lucrare 1LAB (după cuvintele din denumire)."""
+    n = (lab_name or "").lower()
+    zr_ml = _cam_find(cams, "multilayer", "full") or _cam_find(cams, "multilayer")
+    zr_st = _cam_find(cams, "carcas st", nots=("stabilizator",)) or _cam_find(cams, "zirconiu", "cap")
+    capa = _cam_find(cams, "sinterizat", "prelucrat", nots=("neprelucr",))
+    pmma = _cam_find(cams, "pmma", nots=("gutier",))
+    bar_crco = _cam_find(cams, "bară simplă") or _cam_find(cams, "bara simpla")
+    ti_bar = _cam_find(cams, "titan", "bar")
+    sch_sup = _cam_find(cams, "scheletat", "superioar", "neprelucr")
+    sch_inf = _cam_find(cams, "scheletat", "inferioar", "neprelucr")
+    gut = _cam_find(cams, "gutier")
+    model = _cam_find(cams, "model printat") or _cam_find(cams, "model")
+    abut = _cam_find(cams, "abutment")
+    out = []
+    if "bont" in n and "zircon" in n:
+        out = [(zr_st, "elem")]
+    elif ("bont" in n or "abutment" in n) and "titan" in n:
+        out = [(abut, "elem")]
+    elif "all-on" in n and "pmma" in n:
+        out = [(pmma, "elem"), (bar_crco, "buc")]
+    elif "all-on" in n and ("titan" in n or "zircon" in n):
+        out = [(ti_bar, "platf"), (zr_ml, "elem")]
+    elif "zircon" in n and "stratific" in n:
+        out = [(zr_st, "elem")]
+    elif "zircon" in n:
+        out = [(zr_ml, "elem")]
+    elif "metalo" in n or "metal-ceram" in n:
+        out = [(capa, "elem")]
+    elif "pmma" in n:
+        out = [(pmma, "elem")]
+    elif "scheletat" in n:
+        out = [(sch_sup, "sup"), (sch_inf, "inf")]
+    elif "gutier" in n and "albire" not in n:
+        out = [(gut, "buc")]
+    elif any(k in n for k in ("wax", "mock", "ghid")):
+        out = [(model, "buc")]
+    return [(w, m) for w, m in out if w]
+
+
+def seed_cam_link(db):
+    """O singură dată: material pe serviciile CAM, „Abutment individual premill titan”, scoaterea lucrărilor presate
+    (e.max) de la 1LAB și corespondențele propuse 1LAB → CAM (se pot corecta în pagina „Corespondențe”)."""
+    if db.execute("SELECT 1 FROM app_meta WHERE k='cam_link_seed'").fetchone():
+        return False
+    for w in db.execute("SELECT id, name FROM work_types WHERE division='cam' AND material=''").fetchall():
+        db.execute("UPDATE work_types SET material=? WHERE id=?", (guess_material(w["name"]), w["id"]))
+    if not db.execute("SELECT 1 FROM work_types WHERE division='cam' AND deleted=0 AND lower(name) LIKE '%abutment%'").fetchone():
+        pos = (db.execute("SELECT MAX(pos) AS m FROM work_types WHERE division='cam'").fetchone()["m"] or 0) + 1
+        wid = db.execute("""INSERT INTO work_types (name, unit, price, currency, category, division, material, pos)
+                            VALUES ('Abutment individual premill titan', 'element', 0, 'EUR', 'Colaborare laboratoare', 'cam', 'Titan', ?)""",
+                         (pos,)).lastrowid
+        db.execute("INSERT INTO work_steps (work_type_id, name, pos, unit, currency) VALUES (?, 'Frezare abutment titan', 0, 'caz', 'EUR')", (wid,))
+    # lucrările presate (e.max) nu se fac: dispar din lista 1LAB (cele folosite rămân în istoricul cazurilor)
+    for w in db.execute("""SELECT id FROM work_types WHERE division='lab' AND deleted=0
+                           AND (lower(name) LIKE '%e.max%' OR lower(name) LIKE '%emax%')""").fetchall():
+        if db.execute("SELECT 1 FROM cases WHERE work_type_id=? UNION SELECT 1 FROM case_items WHERE work_type_id=?",
+                      (w["id"], w["id"])).fetchone():
+            db.execute("UPDATE work_types SET deleted=1, active=0 WHERE id=?", (w["id"],))
+        else:
+            db.execute("DELETE FROM work_steps WHERE work_type_id=?", (w["id"],))
+            db.execute("DELETE FROM work_types WHERE id=?", (w["id"],))
+    cams = db.execute("SELECT id, name FROM work_types WHERE division='cam' AND deleted=0 ORDER BY active DESC, pos, id").fetchall()
+    for w in db.execute("SELECT id, name FROM work_types WHERE division='lab' AND deleted=0").fetchall():
+        if db.execute("SELECT 1 FROM cam_map WHERE lab_wt_id=?", (w["id"],)).fetchone():
+            continue
+        for i, (cid, mode) in enumerate(guess_cam_map(w["name"], cams)):
+            db.execute("INSERT INTO cam_map (lab_wt_id, cam_wt_id, qty, pos) VALUES (?,?,?,?)", (w["id"], cid, mode, i))
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_link_seed', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+    return True
+
+
+def cam_step_ids():
+    """Etapele 1LAB pe care le face 1LAB CAM (departamentul „Producție CAM” sau numele „Producție CAM…”)."""
+    if "cam_steps" not in g:
+        g.cam_steps = {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+                         LEFT JOIN departments d ON d.id=s.dept_id
+                         WHERE w.division='lab' AND (lower(COALESCE(d.name,'')) LIKE '%cam%'
+                               OR lower(s.name) LIKE 'producție cam%' OR lower(s.name) LIKE 'productie cam%')""")}
+    return g.cam_steps
+
+
+def is_design_step(st):
+    n = (st["name"] or "").lower()
+    if n.startswith("design cad") or n.startswith("modelare cad"):
+        return True
+    d = q("SELECT name FROM departments WHERE id=?", (st["dept_id"],), one=True) if st["dept_id"] else None
+    return bool(d and d["name"].lower().startswith("design"))
+
+
+def case_has_design_files(case_id):
+    return bool(q("SELECT 1 FROM files WHERE case_id=? AND kind='design' LIMIT 1", (case_id,), one=True))
+
+
+@app.context_processor
+def inject_design_files():
+    def design_files(case_id):
+        return q("""SELECT f.id, f.filename, f.size, f.created_at, u.name AS uploader FROM files f
+                    LEFT JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? AND f.kind='design' ORDER BY f.id DESC""", (case_id,))
+    return dict(design_files=design_files, fmt_qty=fmt_qty, CAM_MATERIALS=CAM_MATERIALS)
+
+
+def fmt_qty(x):
+    return str(int(x)) if float(x).is_integer() else f"{x:.1f}"
+
+
+def cam_qty(mode, c, item):
+    """Cantitatea pe care o produce CAM pentru o lucrare 1LAB, după modul din corespondență."""
+    teeth = teeth_set(normalize_teeth((item["teeth"] if item else "") or c["teeth"]))
+    qty = (item["quantity"] if item else c["quantity"]) or 1
+    if mode == "elem":
+        return float(len(teeth) or qty)
+    if mode == "platf":
+        try:
+            n = int((json.loads(c["implant"]) if c["implant"] else {}).get("count") or 0)
+        except (ValueError, TypeError):
+            n = 0
+        return float(n or qty)
+    if mode == "sup":
+        return 1.0 if any(t[0] in "12" for t in teeth) else 0.0
+    if mode == "inf":
+        return 1.0 if any(t[0] in "34" for t in teeth) else 0.0
+    return 1.0
+
+
+def cam_maps():
+    if "cam_maps" not in g:
+        m = {}
+        for r in q("""SELECT m.*, w.name AS cam_name, w.material, w.price, w.currency, w.unit FROM cam_map m
+                      JOIN work_types w ON w.id=m.cam_wt_id ORDER BY m.lab_wt_id, m.pos, m.id"""):
+            m.setdefault(r["lab_wt_id"], []).append(r)
+        g.cam_maps = m
+    return g.cam_maps
+
+
+def item_steps(wt_id):
+    return q("SELECT id, name, dept_id FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
+
+
+def case_current_steps(c):
+    """Pentru fiecare lucrare din caz: etapa la care se află acum (prima nebifată), ținând cont de lucrările „care se fac primele”."""
+    lines = q("""SELECT i.id, i.pos, i.work_type_id, i.quantity, i.teeth, COALESCE(w.gate,0) AS gate, w.name, w.material
+                 FROM case_items i LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos, i.id""", (c["id"],))
+    if not lines:
+        w = q("SELECT name, material, COALESCE(gate,0) AS gate FROM work_types WHERE id=?", (c["work_type_id"],), one=True)
+        lines = [dict(id=0, pos=0, work_type_id=c["work_type_id"], quantity=c["quantity"], teeth=c["teeth"],
+                      gate=w["gate"] if w else 0, name=w["name"] if w else "", material=w["material"] if w else "")]
+    done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
+    taken = {(r["item_id"], r["step_id"]): r["name"] for r in q(
+        "SELECT t.item_id, t.step_id, u.name FROM step_taken t LEFT JOIN users u ON u.id=t.taken_by WHERE t.case_id=?", (c["id"],))}
+    out, waiting = [], False
+    for ln in lines:
+        steps = item_steps(ln["work_type_id"])
+        cur = next((s for s in steps if (ln["id"], s["id"]) not in done), None)
+        out.append(dict(item=ln, step=cur, blocked=waiting and not ln["gate"],
+                        taker=taken.get((ln["id"], cur["id"])) if cur else None, taken=bool(cur and (ln["id"], cur["id"]) in taken)))
+        if ln["gate"] and cur:
+            waiting = True
+    return out
+
+
+def lab_cases_at_cam():
+    """Cazurile 1LAB ajunse acum la etapa făcută de 1LAB CAM (același caz, fără dublură)."""
+    cams = cam_step_ids()
+    out = []
+    if not cams:
+        return out
+    for c in q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='lab' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"):
+        for cs in case_current_steps(c):
+            if cs["step"] and cs["step"]["id"] in cams and not cs["blocked"]:
+                maps = cam_maps().get(cs["item"]["work_type_id"], [])
+                parts = [dict(name=m["cam_name"], material=m["material"] or guess_material(m["cam_name"]),
+                              qty=cam_qty(m["qty"], c, cs["item"]), unit=m["unit"]) for m in maps]
+                out.append(dict(c=c, item=cs["item"], step=cs["step"], taken=cs["taken"], taker=cs["taker"], parts=[p for p in parts if p["qty"]]))
+    return out
+
+
+def batch_rows():
+    """Lucrările din „Șarje”: tot ce e acum la o etapă CAM — cazurile clienților CAM și cazurile 1LAB ajunse la Producție CAM."""
+    rows = []
+    for c in q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='cam' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"):
+        for cs in case_current_steps(c):
+            it, st = cs["item"], cs["step"]
+            if not st or cs["blocked"] or it["gate"]:
+                continue
+            n_steps = len(item_steps(it["work_type_id"]))
+            rows.append(dict(key=f"{c['id']}:{it['id']}:{st['id']}", c=c, lab=False, client=c["clinic"] or c["doctor_name"] or "—",
+                             work=(it["name"] or "Lucrare") + (f" · {st['name']}" if n_steps > 1 else ""),
+                             qty=f"{it['quantity'] or 1}", materials=[it["material"] or guess_material(it["name"])]))
+    for r in lab_cases_at_cam():
+        mats = []
+        for p in r["parts"]:
+            if p["material"] not in mats:
+                mats.append(p["material"])
+        rows.append(dict(key=f"{r['c']['id']}:{r['item']['id']}:{r['step']['id']}", c=r["c"], lab=True, client="1LAB",
+                         sub=r["c"]["clinic"] or r["c"]["doctor_name"] or "", work=r["item"]["name"] or "Lucrare",
+                         qty=" + ".join(f"{fmt_qty(p['qty'])} {p['unit'] or ''}".strip() for p in r["parts"]) or "—",
+                         parts=" + ".join(p["name"] for p in r["parts"]), materials=mats or ["Altele"]))
+    defects = {f"{d['case_id']}:{d['item_id']}:{d['step_id']}": d for d in q("SELECT * FROM cam_defects WHERE resolved=0 ORDER BY id")}
+    for r in rows:
+        r["defect"] = defects.get(r["key"])
+    return rows
+
+
+def cam_production(start, end):
+    """Producția 1LAB CAM într-o perioadă [start, end): pe fiecare serviciu CAM — cât pentru clienții CAM (și cât s-a facturat),
+    cât pentru 1LAB (cu valoarea internă la prețurile CAM) și câte piese au fost trimise la refacere."""
+    svc = {w["id"]: dict(w, cam_qty=0.0, billed={}, lab_qty=0.0, internal=0.0, defects=0)
+           for w in q("SELECT id, name, unit, price, currency, material, pos, category FROM work_types WHERE division='cam'")}
+    for w in svc.values():
+        w["material"] = w["material"] or guess_material(w["name"])
+    last = {}
+    for s_ in q("SELECT id, work_type_id FROM work_steps WHERE active=1 ORDER BY work_type_id, pos, id"):
+        last[s_["work_type_id"]] = s_["id"]
+    for d in q("""SELECT d.case_id, d.item_id, d.step_id, c.work_type_id AS c_wt, c.quantity AS c_qty, c.price_total, c.currency AS c_cur,
+                         i.work_type_id AS i_wt, i.quantity AS i_qty, i.price AS i_price, i.currency AS i_cur
+                  FROM step_done d JOIN cases c ON c.id=d.case_id LEFT JOIN case_items i ON i.id=d.item_id
+                  WHERE c.division='cam' AND COALESCE(d.skipped,0)=0 AND d.done_at>=? AND d.done_at<?""", (start, end)):
+        wt = d["i_wt"] or d["c_wt"]
+        if wt not in svc or last.get(wt) != d["step_id"]:
+            continue
+        w = svc[wt]
+        w["cam_qty"] += float((d["i_qty"] if d["i_wt"] else d["c_qty"]) or 1)
+        cur = (d["i_cur"] if d["i_wt"] else d["c_cur"]) or w["currency"]
+        w["billed"][cur] = w["billed"].get(cur, 0) + float((d["i_price"] if d["i_wt"] else d["price_total"]) or 0)
+    cams = cam_step_ids()
+    maps = cam_maps()
+    if cams:
+        for d in q("""SELECT d.case_id, d.item_id, d.step_id FROM step_done d JOIN cases c ON c.id=d.case_id
+                      WHERE c.division='lab' AND COALESCE(d.skipped,0)=0 AND d.done_at>=? AND d.done_at<?""", (start, end)):
+            if d["step_id"] not in cams:
+                continue
+            c = q("SELECT * FROM cases WHERE id=?", (d["case_id"],), one=True)
+            it = q("SELECT * FROM case_items WHERE id=?", (d["item_id"],), one=True) if d["item_id"] else None
+            for m in maps.get(it["work_type_id"] if it else c["work_type_id"], []):
+                qn = cam_qty(m["qty"], c, it)
+                if qn and m["cam_wt_id"] in svc:
+                    svc[m["cam_wt_id"]]["lab_qty"] += qn
+                    svc[m["cam_wt_id"]]["internal"] += qn * float(svc[m["cam_wt_id"]]["price"] or 0)
+    for d in q("""SELECT f.case_id, f.item_id, c.division, c.work_type_id AS c_wt, i.work_type_id AS i_wt FROM cam_defects f
+                  JOIN cases c ON c.id=f.case_id LEFT JOIN case_items i ON i.id=f.item_id WHERE f.created_at>=? AND f.created_at<?""", (start, end)):
+        wt = d["i_wt"] or d["c_wt"]
+        targets = [wt] if d["division"] == "cam" else [m["cam_wt_id"] for m in maps.get(wt, [])]
+        for t in targets:
+            if t in svc:
+                svc[t]["defects"] += 1
+    return svc
+
+
+@app.route("/cam/sarje", methods=["GET", "POST"])
+@perm_required("production")
+def cam_batches():
+    if request.method == "POST":
+        action = request.form.get("action")
+        mat = request.form.get("m", "")
+        if action == "defect":
+            key = request.form.get("key", "")
+            parts = key.split(":")
+            if len(parts) == 3 and all(p.isdigit() for p in parts):
+                reason = request.form.get("reason", "").strip()[:300] or "defect la verificare"
+                ex("INSERT INTO cam_defects (case_id, item_id, step_id, reason, by_id) VALUES (?,?,?,?,?)",
+                   (int(parts[0]), int(parts[1]), int(parts[2]), reason, g.user["id"]))
+                st = q("SELECT name FROM work_steps WHERE id=?", (int(parts[2]),), one=True)
+                log_event(int(parts[0]), f"Refacere la verificare (șarjă): {st['name'] if st else ''} — „{reason}”")
+                flash("Piesa a fost trimisă la refacere. Rămâne la etapă până se predă din nou.", "ok")
+        elif action == "done":
+            me, ok, fail = dict(g.user), 0, []
+            for key in request.form.getlist("sel"):
+                parts = key.split(":")
+                if len(parts) != 3 or not all(p.isdigit() for p in parts):
+                    continue
+                cid, item, step = (int(p) for p in parts)
+                with app.test_request_context(method="POST", data={"item": item, "step": step, "action": "done", "next": "/"}):
+                    g.user = me
+                    try:
+                        _case_step(cid)
+                    except Exception:
+                        pass
+                if q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (cid, item, step), one=True):
+                    ok += 1
+                    ex("UPDATE cam_defects SET resolved=1 WHERE case_id=? AND item_id=? AND step_id=? AND resolved=0", (cid, item, step))
+                else:
+                    c = q("SELECT code FROM cases WHERE id=?", (cid,), one=True)
+                    fail.append(c["code"] if c else str(cid))
+            if ok:
+                flash(f"✓ Predate: {ok} {'lucrare' if ok == 1 else 'lucrări'}.", "ok")
+            if fail:
+                flash("Nu s-au putut preda: " + ", ".join(fail[:8]) + ". Deschide cazul ca să vezi de ce.", "error")
+        return redirect(url_for("cam_batches", m=mat))
+    rows = batch_rows()
+    counts = {m: 0 for m in CAM_MATERIALS}
+    fixes = {m: 0 for m in CAM_MATERIALS}
+    for r in rows:
+        for m in r["materials"]:
+            m = m if m in counts else "Altele"
+            if r["defect"]:
+                fixes[m] += 1
+            else:
+                counts[m] += 1
+    tabs = [m for m in CAM_MATERIALS if m != "Altele" or counts["Altele"] or fixes["Altele"]]
+    mat = request.args.get("m") if request.args.get("m") in tabs else next((m for m in tabs if counts[m]), tabs[0])
+    sel = [r for r in rows if mat in r["materials"] or (mat == "Altele" and not set(r["materials"]) & set(CAM_MATERIALS[:-1]))]
+    groups = {}
+    for r in sel:
+        groups.setdefault(r["client"], []).append(r)
+    today = date.today()
+    prod = cam_production(today.isoformat(), date.fromordinal(today.toordinal() + 1).isoformat())
+    done_today = sum(w["cam_qty"] + w["lab_qty"] for w in prod.values() if w["material"] == mat)
+    fix_today = sum(w["defects"] for w in prod.values() if w["material"] == mat)
+    return render_template("cam_batches.html", tabs=tabs, counts=counts, fixes=fixes, mat=mat, groups=groups,
+                           done_today=done_today, fix_today=fix_today, left=counts[mat])
+
+
+@app.route("/rapoarte/productie-cam")
+@perm_required("reports")
+def cam_report():
+    today = date.today()
+    month = request.args.get("luna") or today.strftime("%Y-%m")
+    try:
+        y, m = (int(x) for x in month.split("-"))
+        start = date(y, m, 1)
+    except ValueError:
+        start = today.replace(day=1)
+    end = date(start.year + (start.month == 12), start.month % 12 + 1, 1)
+    mat = request.args.get("material", "")
+    svc = cam_production(start.isoformat(), end.isoformat())
+    rows = [w for w in svc.values() if w["cam_qty"] or w["lab_qty"] or w["defects"]]
+    if mat:
+        rows = [w for w in rows if w["material"] == mat]
+    order = {m: i for i, m in enumerate(CAM_MATERIALS)}
+    rows.sort(key=lambda w: (order.get(w["material"], 99), w["pos"], w["name"]))
+    billed, internal = {}, {}
+    for w in rows:
+        for cur, v in w["billed"].items():
+            billed[cur] = billed.get(cur, 0) + v
+        internal[w["currency"]] = internal.get(w["currency"], 0) + w["internal"]
+    months = []
+    d = today.replace(day=1)
+    for _ in range(12):
+        months.append(d.strftime("%Y-%m"))
+        d = (d - timedelta(days=1)).replace(day=1)
+    return render_template("cam_report.html", rows=rows, month=start.strftime("%Y-%m"), months=months, mat=mat,
+                           billed=billed, internal=internal, defects=sum(w["defects"] for w in rows))
+
+
+@app.route("/admin/corespondente-cam", methods=["GET", "POST"])
+@perm_required("price_list")
+def cam_mapping():
+    labs = cat_sorted(q("SELECT * FROM work_types WHERE division='lab' AND deleted=0 ORDER BY category, pos, id"), "lab")
+    cams = q("SELECT id, name, material FROM work_types WHERE division='cam' AND deleted=0 ORDER BY category, pos, id")
+    if request.method == "POST":
+        f = request.form
+        cam_ids = {w["id"] for w in cams}
+        for w in labs:
+            ex("DELETE FROM cam_map WHERE lab_wt_id=?", (w["id"],))
+            for k in (1, 2):
+                v = f.get(f"map{k}_{w['id']}", "")
+                mode = f.get(f"qty{k}_{w['id']}", "elem")
+                if v.isdigit() and int(v) in cam_ids:
+                    ex("INSERT INTO cam_map (lab_wt_id, cam_wt_id, qty, pos) VALUES (?,?,?,?)",
+                       (w["id"], int(v), mode if mode in CAM_QTY else "elem", k))
+        flash("Corespondențele au fost salvate.", "ok")
+        return redirect(url_for("cam_mapping"))
+    maps = {}
+    for r in q("SELECT * FROM cam_map ORDER BY lab_wt_id, pos, id"):
+        maps.setdefault(r["lab_wt_id"], []).append(r)
+    groups = {}
+    for w in labs:
+        groups.setdefault(w["category"] or "Altele", []).append(w)
+    return render_template("admin/cam_mapping.html", groups=groups, cams=cams, maps=maps, CAM_QTY=CAM_QTY)
 
 
 # ---------------------------------------------------------------- Ecranul din laborator (TV)
@@ -2419,6 +2822,13 @@ def screen_rows(div):
         if for_cam and not (cur and cur["gate"]):
             continue   # pe ecranul 1LAB: doar cât timp lucrarea de la 1LAB nu e gata
         out.append(dict(c=c, cur=cur, n=n, n_done=n_done, for_cam=for_cam))
+    if div == "cam":
+        # cazurile 1LAB ajunse la „Producție CAM” apar și la CAM (același caz, fără dublură)
+        for r in lab_cases_at_cam():
+            out.append(dict(c=r["c"], cur=dict(step=r["step"]["name"], dept=None, who=r["taker"], working=r["taken"], gate=False, rest=False),
+                            n=1, n_done=0, for_cam=False, for_lab=True,
+                            parts=" + ".join(f"{p['name']} · {fmt_qty(p['qty'])} {p['unit'] or ''}".strip() for p in r["parts"])))
+        out.sort(key=lambda r: (not r["c"]["urgent"], r["c"]["due_date"] is None, r["c"]["due_date"] or "", r["c"]["id"]))
     return out
 
 
@@ -2462,6 +2872,23 @@ def screen_arrivals(div, after_case, after_reopen, after_done):
                   WHERE r.id>? AND c.division=? ORDER BY r.id""", (after_reopen, div)):
         c = q(BOARD_SQL + " WHERE c.id=?", (r["id"],), one=True)
         out.append(pack(c, "refacere", c["work_name"]))
+    if div == "cam" and cam_step_ids():
+        # lucrare 1LAB care tocmai a ajuns la „Producție CAM” (etapa dinainte a fost predată)
+        seen_l = set()
+        for d in q("""SELECT d.case_id, d.item_id, d.step_id FROM step_done d JOIN cases c ON c.id=d.case_id
+                      WHERE d.id>? AND c.division='lab' AND c.status NOT IN ('livrat','anulat') ORDER BY d.id""", (after_done,)):
+            if (d["case_id"], d["item_id"]) in seen_l:
+                continue
+            c = q(BOARD_SQL + " WHERE c.id=?", (d["case_id"],), one=True)
+            cs = next((x for x in case_current_steps(c) if x["item"]["id"] == d["item_id"]), None)
+            if not cs or not cs["step"] or cs["step"]["id"] not in cam_step_ids() or cs["blocked"]:
+                continue
+            steps = [s_["id"] for s_ in item_steps(cs["item"]["work_type_id"])]
+            if d["step_id"] in steps and steps.index(cs["step"]["id"]) == steps.index(d["step_id"]) + 1:
+                seen_l.add((d["case_id"], d["item_id"]))
+                n_el = len(teeth_set(normalize_teeth(cs["item"]["teeth"] or c["teeth"]))) or cs["item"]["quantity"] or 1
+                a = pack(c, "dela1lab", f"{cs['item']['name']} · {n_el} {'element' if n_el == 1 else 'elemente'}")
+                out.append(a)
     if div == "cam":
         seen = set()
         for d in q("""SELECT d.case_id, d.item_id FROM step_done d JOIN work_steps s ON s.id=d.step_id
@@ -2521,7 +2948,7 @@ def lab_screen_data(token):
 def lab_screen_case(token, case_id):
     """Fișa cazului deschisă prin atingere pe ecran (doar vizualizare)."""
     div = screen_auth(token)
-    c = q(BOARD_SQL + " WHERE c.id=? AND c.division IN (?,?)", (case_id, div, "cam" if div == "lab" else div), one=True)
+    c = q(BOARD_SQL + " WHERE c.id=? AND c.division IN ('lab','cam')", (case_id,), one=True)
     if not c:
         abort(404)
     g.user = {"id": 0, "role": "tech", "depts": "", "name": "Ecran"}   # ecranul vede ca laboratorul (cine, când)
@@ -2539,8 +2966,7 @@ def lab_screen_case(token, case_id):
 @app.route("/tv/<token>/poza/<int:file_id>")
 def lab_screen_photo(token, file_id):
     div = screen_auth(token)
-    f = q("SELECT f.* FROM files f JOIN cases c ON c.id=f.case_id WHERE f.id=? AND c.division IN (?,?)",
-          (file_id, div, "cam" if div == "lab" else div), one=True)
+    f = q("SELECT f.* FROM files f JOIN cases c ON c.id=f.case_id WHERE f.id=? AND c.division IN ('lab','cam')", (file_id,), one=True)
     if not f or os.path.splitext(f["filename"])[1].lower() not in IMAGE_EXT:
         abort(404)
     path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
@@ -2866,6 +3292,11 @@ def case_tracks(c, items=None):
     # O lucrare „care se face prima” (ex. separarea în Blender la 1LAB) blochează lucrările de după ea până e gata
     gates = {r["id"] for r in q(f"SELECT id FROM work_types WHERE gate=1 AND id IN ({','.join('?' * len(tracks)) or 'NULL'})",
                                 tuple(t["work_type_id"] for t in tracks))} if tracks else set()
+    need_files = c["division"] == "lab" and not case_has_design_files(c["id"])
+    if need_files:
+        for t in tracks:
+            for st in t["steps"]:
+                st["need_files"] = (not st["done"]) and is_design_step(q("SELECT name, dept_id FROM work_steps WHERE id=?", (st["id"],), one=True))
     waiting = None
     for t in tracks:
         t["gate"] = t["work_type_id"] in gates
@@ -3103,6 +3534,11 @@ def _case_step(case_id):
         log_event(case_id, f"Etapa nu mai e sărită: {st['name']} ({label})")
     if action in ("take", "done", "skip") and not existing and track.get("blocked_by"):
         flash(f"„{track['name']}” așteaptă să fie gata „{track['blocked_by']}”. Se poate prelua după ce aceea e predată.", "error")
+        return redirect(dest)
+    # designerul predă doar cu fișierele de producție încărcate (STL / constructionInfo), ca CAM să le aibă
+    if action == "done" and not existing and c["division"] == "lab" and is_design_step(st) \
+            and not case_has_design_files(case_id) and g.user["role"] != "admin":
+        flash("Încarcă întâi fișierele de producție (STL / constructionInfo) la „Fișiere”, tip „Design (laborator)”, apoi predă etapa.", "error")
         return redirect(dest)
     # ordinea departamentelor: se preia / se predă doar etapa la care a ajuns lucrarea (administratorul poate corecta oricare)
     if action in ("take", "done", "skip") and not existing and not unskipped and track["current_id"] != step_id \
@@ -4245,6 +4681,8 @@ def admin_prices():
                         (f["name"].strip(), f.get("unit", "unitate").strip() or "unitate", price, price_cad, currency,
                          f.get("category", "").strip(), cur_div()))
             insert_flow(get_db(), new_id, suggest_flow(f["name"]))  # etape propuse; se pot schimba din „Etape de lucru”
+            if cur_div() == "cam":
+                ex("UPDATE work_types SET material=? WHERE id=?", (guess_material(f["name"]), new_id))
             get_db().commit()
             flash("Lucrare adăugată în lista de prețuri, cu etapele de lucru propuse.", "ok")
         return redirect(url_for("admin_prices"))
@@ -4285,6 +4723,11 @@ def prices_saveall(f):
         active = 1 if f.get(f"active_{wid}") else 0
         new = (name, unit, round(price, 2), None if price_cad is None else round(price_cad, 2), cur, active)
         old = (w["name"], w["unit"], round(w["price"] or 0, 2), None if w["price_cad"] is None else round(w["price_cad"], 2), w["currency"], w["active"])
+        mat = f.get(f"material_{wid}")
+        if mat in CAM_MATERIALS and mat != (w["material"] or ""):
+            ex("UPDATE work_types SET material=? WHERE id=?", (mat, wid))
+            if new == old:
+                changed += 1
         if new != old:
             ex("UPDATE work_types SET name=?, unit=?, price=?, price_cad=?, currency=?, active=? WHERE id=?", (*new, wid))
             changed += 1

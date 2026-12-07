@@ -376,3 +376,25 @@ CREATE TABLE IF NOT EXISTS app_meta (
   k TEXT PRIMARY KEY,
   v TEXT NOT NULL DEFAULT ''
 );
+
+-- Corespondența 1LAB → 1LAB CAM: ce produce CAM când predă etapa „Producție CAM” a unei lucrări 1LAB
+-- qty: elem (nr. de dinți / elemente), buc (1 pe caz), platf (nr. de implanturi / platforme), sup / inf (1 dacă are dinți pe arcada sus / jos)
+CREATE TABLE IF NOT EXISTS cam_map (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lab_wt_id INTEGER NOT NULL REFERENCES work_types(id) ON DELETE CASCADE,
+  cam_wt_id INTEGER NOT NULL REFERENCES work_types(id) ON DELETE CASCADE,
+  qty TEXT NOT NULL DEFAULT 'elem',
+  pos INTEGER NOT NULL DEFAULT 0
+);
+
+-- Piese CAM găsite cu defect la verificare (șarje): rămân la etapă pentru refacere
+CREATE TABLE IF NOT EXISTS cam_defects (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL DEFAULT 0,
+  step_id INTEGER NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  by_id INTEGER REFERENCES users(id),
+  resolved INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

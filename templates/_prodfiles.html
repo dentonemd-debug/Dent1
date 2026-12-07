@@ -1,0 +1,5 @@
+{# Fișierele de producție încărcate de designer (tip „Design (laborator)”), evidențiate pentru CAM #}
+{% macro prod_files(c) %}{% if is_lab() %}{% set pf = design_files(c.id) %}{% if pf %}
+<div class="prodfiles"><h3>📦 Fișiere pentru producție <span class="muted small" style="font-weight:400">· de la Design CAD{% if pf[0].uploader %}, {{ pf[0].uploader }}{% endif %} · {{ pf[0].created_at|dt }}</span></h3>
+  {% for f in pf %}<a href="{{ url_for('file_download', file_id=f.id) }}"><span>{{ f.filename }}</span><span class="muted small">{{ (f.size / 1048576)|round(1) }} MB ⬇</span></a>{% endfor %}
+</div>{% endif %}{% endif %}{% endmacro %}

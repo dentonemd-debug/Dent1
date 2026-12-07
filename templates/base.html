@@ -51,7 +51,8 @@
       {% if can('production', 'stock', 'work_log') %}
         <div class="sep">{{ 'Producție' if D.key == 'cam' else 'Laborator' }}</div>
         {% if can('production') %}<a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">{{ D.prod }}</a>
-        <a href="{{ url_for('scanner') }}">Scanează QR</a>{% endif %}
+        <a href="{{ url_for('scanner') }}">Scanează QR</a>
+        {% if D.key == 'cam' %}<a href="{{ url_for('cam_batches') }}" class="{{ 'on' if ep == 'cam_batches' }}">Șarje</a>{% endif %}{% endif %}
         {% if can('stock') %}<a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>{% endif %}
         {% if can('work_log') and not can('salaries') %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
       {% endif %}
@@ -64,6 +65,7 @@
         <div class="sep">Bani</div>
         {% if can('finance') %}<a href="{{ url_for('admin_finance') }}" class="{{ 'on' if ep == 'admin_finance' }}">Finanțe</a>{% endif %}
         {% if can('reports') %}<a href="{{ url_for('admin_reports') }}" class="{{ 'on' if ep in ('admin_reports','admin_report_view','admin_report_edit') }}">Rapoarte clienți</a>{% endif %}
+        {% if can('reports') and D.key == 'cam' %}<a href="{{ url_for('cam_report') }}" class="{{ 'on' if ep == 'cam_report' }}">Producție CAM</a>{% endif %}
         {% if can('accounting') %}<a href="{{ url_for('admin_accounting') }}" class="{{ 'on' if ep == 'admin_accounting' }}">Contabilitate</a>{% endif %}
         {% if can('salaries') %}<a href="{{ url_for('admin_salaries') }}" class="{{ 'on' if ep in ('admin_salaries','salary_view','salary_edit_view') }}">Salarizare</a>{% endif %}
       {% endif %}
@@ -71,6 +73,7 @@
         <div class="sep">Setări</div>
         {% if can('users') %}<a href="{{ url_for('admin_users') }}" class="{{ 'on' if ep == 'admin_users' }}">Utilizatori</a>{% endif %}
         {% if can('price_list', 'salaries') %}<a href="{{ url_for('admin_steps') }}" class="{{ 'on' if ep in ('admin_steps','admin_steps_edit','admin_step_rates') }}">Etape și manopere</a>{% endif %}
+        {% if can('price_list') %}<a href="{{ url_for('cam_mapping') }}" class="{{ 'on' if ep == 'cam_mapping' }}">Corespondențe 1LAB → CAM</a>{% endif %}
         {% if can('notifications') %}<a href="{{ url_for('admin_notifications') }}" class="{{ 'on' if ep == 'admin_notifications' }}">Notificări</a>{% endif %}
       {% endif %}
     </nav>

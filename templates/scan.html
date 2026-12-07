@@ -8,6 +8,7 @@
 </head>
 {% from '_ops.html' import ops_picker %}
 {% from '_camera.html' import camera_block with context %}
+{% from '_prodfiles.html' import prod_files with context %}
 {% from '_steps.html' import steps_block, extra_add with context %}
 <body class="scan-body">
 <div class="scan">
@@ -26,6 +27,7 @@
     {% if c.due_date %}<div class="small" style="margin-top:4px">Termen <b class="{{ 'overdue' if c.due_date < today and c.status not in ('gata','livrat') }}">{{ c.due_date|d }}{% if c.due_time %} · {{ c.due_time }}{% endif %}</b></div>{% endif %}
   </div>
 
+  {{ prod_files(c) }}
   {{ camera_block(c, tracks, request.path) }}
 
   {% if tracks|selectattr('n')|list %}

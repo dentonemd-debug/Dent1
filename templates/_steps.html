@@ -13,6 +13,9 @@
         {% if s.redos %}<span class="wt-redo">↻ refăcută {{ s.redos|length }}×{% if not s.redos[-1].closed %} · în refacere{% endif %}</span>
           {% for r in s.redos %}<span class="muted small wt-who">{{ loop.index }}. {% if r.prev_at %}{{ r.prev_name or '—' }}, {{ r.prev_at|dt }}{% else %}{{ r.created_at|dt }}{% endif %}{% if r.reason %} — „{{ r.reason }}”{% endif %} · trimisă înapoi de {{ r.req_name or '—' }}{{ '' if r.paid else ' · refacerea nu se plătește' }}</span>{% endfor %}
         {% endif %}
+        {% if interactive and is_cur and s.need_files %}
+          <a class="wt-needfiles" href="{{ url_for('case_detail', case_id=c.id) }}#fisiere">⚠ Încarcă fișierele de producție (STL / constructionInfo) ca să poți preda etapa →</a>
+        {% endif %}
         {% if interactive and s.done and not s.skipped %}
           <details class="wt-redo-f"><summary>↻ Refacere</summary>
             <form method="post" action="{{ url_for('case_step', case_id=c.id) }}">
@@ -45,6 +48,7 @@
         {% if s.done %}
           {% if s.mine or can('salaries') or g.user.role == 'admin' %}{{ f_open|safe }}<button class="wt-box on" name="action" value="undo" title="Debifează predarea" onclick="return confirm('Debifezi predarea la „{{ s.name }}”?')">✓</button></form>
           {% else %}<span class="wt-box on">✓</span>{% endif %}
+        {% elif s.taken and s.need_files and g.user.role != 'admin' %}<span class="wt-box dis" title="Încarcă întâi fișierele de producție">Predau</span>
         {% elif s.taken and (is_cur or g.user.role == 'admin') %}{{ f_open|safe }}<button class="wt-box go" name="action" value="done" title="Predau mai departe">Predau</button></form>
         {% else %}<span class="wt-box"></span>{% endif %}
       </span>
