@@ -503,6 +503,16 @@ def migrate():
         changed = True
     if seed_cam_link(db):
         changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='inbox_tz_fix'").fetchone():
+        # emailurile importate la început aveau ora serverului (UTC); le trecem pe ora Moldovei
+        for r in db.execute("SELECT id, received_at FROM inbox_mail WHERE received_at!=''").fetchall():
+            try:
+                t = datetime.strptime(r["received_at"], "%Y-%m-%d %H:%M:%S") + timedelta(hours=2)
+                db.execute("UPDATE inbox_mail SET received_at=? WHERE id=?", (t.strftime("%Y-%m-%d %H:%M:%S"), r["id"]))
+            except ValueError:
+                pass
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('inbox_tz_fix', '1')")
+        changed = True
     # Etapa internă pentru cazurile vechi, dedusă din status
     if db.execute("""UPDATE cases SET stage = CASE status WHEN 'productie' THEN 'frezare' WHEN 'corecturi' THEN 'design'
                      WHEN 'anulat' THEN 'nou' ELSE status END WHERE stage IS NULL""").rowcount:

@@ -10,4 +10,5 @@ dependencies = [
     "openpyxl>=3.1",
     "vercel",
     "psycopg[binary]>=3.2",
+    "tzdata",
 ]

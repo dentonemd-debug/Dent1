@@ -15,7 +15,7 @@
       <td>{{ m.subject or '(fără subiect)' }}<div class="sub">{% if m.n_files %}📎 {{ m.n_files }} {{ 'fișier' if m.n_files == 1 else 'fișiere' }}{% elif m.links %}🔗 fișiere prin link{% else %}<span style="color:#ff6b6b">fără fișiere</span>{% endif %}</div></td>
       <td>{{ m.from_name or m.from_email }}<div class="sub">{{ m.from_email }}</div></td>
       <td><span class="step wait"><span class="dot"></span>Așteaptă confirmare</span><div class="sub">recepția verifică și dă în lucru</div></td>
-      <td><span class="due none">{{ (m.received_at or '')[11:16] }}</span><div class="sub">primit</div></td>
+      <td><span class="due none">{% if (m.received_at or '')[:10] == today_s %}azi {{ m.received_at[11:16] }}{% else %}{{ (m.received_at or '')[8:10] }}.{{ (m.received_at or '')[5:7] }} {{ (m.received_at or '')[11:16] }}{% endif %}</span><div class="sub">primit</div></td>
     </tr>
   {% endfor %}
   {% for r in rows %}{% set c = r.c %}

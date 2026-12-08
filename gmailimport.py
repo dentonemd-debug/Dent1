@@ -9,6 +9,11 @@ from email.utils import parseaddr, parsedate_to_datetime
 from html import unescape
 
 LABEL = "1LAB-importat"
+try:
+    from zoneinfo import ZoneInfo
+    LOCAL_TZ = ZoneInfo("Europe/Chisinau")
+except Exception:   # fără baza de fusuri orare: ora serverului
+    LOCAL_TZ = None
 FILE_EXT = (".stl", ".ply", ".obj", ".zip", ".3oxz", ".dcm", ".3mf", ".xml", ".constructioninfo", ".rar", ".7z", ".pts")
 LINK_RE = re.compile(r"https?://(?:drive\.google\.com|docs\.google\.com|we\.tl|wetransfer\.com|[\w.-]*dropbox\.com)/[^\s<>\"')]+", re.I)
 
@@ -45,7 +50,7 @@ def parse(raw):
     name, addr = parseaddr(_h(msg.get("From")))
     text, html = _text(msg)
     try:
-        when = parsedate_to_datetime(msg.get("Date")).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        when = parsedate_to_datetime(msg.get("Date")).astimezone(LOCAL_TZ).strftime("%Y-%m-%d %H:%M:%S")
     except Exception:
         when = ""
     files = []
