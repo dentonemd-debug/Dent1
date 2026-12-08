@@ -29,31 +29,46 @@
   <form method="post" class="card"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="create">
     <h2>Dă în lucru</h2>
     <p class="muted small" style="margin-top:-6px">Am completat ce am putut din email — verifică și corectează.</p>
-    <div class="field"><label>Laborator · tehnician *</label>
-      <select name="doctor_id" id="ib-doc" required><option value="">— alege —</option>
-        {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == client }}>{{ d.clinic }}{% if d.clinic != d.name %} · {{ d.name }}{% endif %}</option>{% endfor %}</select>
-      {% if not client %}<div class="muted small">Expeditorul {{ m.from_email }} nu e recunoscut. Alege clientul sau creează-l la Utilizatori → Clienți (cu acest email, ca data viitoare să fie recunoscut).</div>{% endif %}</div>
-    <div class="field"><label>Servicii · cantitate</label>
-      {% for k in range(1, 7) %}{% set gi = guess['items'][k-1] if guess['items']|length >= k else none %}
+    {% if divs|length > 1 %}
+    <div class="field"><label>Unde intră lucrarea *</label>
+      <div class="seg-radio">{% for dv in divs %}<label><input type="radio" name="div" value="{{ dv }}" {{ 'checked' if dv == guess_div }} data-ib-div><span>{{ DIVISIONS[dv].name }} · {{ 'clinici' if dv == 'lab' else 'laboratoare' }}</span></label>{% endfor %}</div>
+      <div class="muted small" style="margin-top:4px">{% if guess_div %}Propus după expeditor (client {{ DIVISIONS[guess_div].name }}) — poți schimba.{% else %}Expeditorul nu e client nici la 1LAB, nici la 1LAB CAM — alege laboratorul.{% endif %}</div></div>
+    {% else %}<input type="hidden" name="div" value="{{ divs[0] }}">{% endif %}
+    {% for dv in divs %}{% set X = P[dv] %}
+    <div class="ib-part" data-part="{{ dv }}" {{ 'hidden' if dv != guess_div }}>
+    <div class="field"><label>{{ 'Doctor · clinică *' if dv == 'lab' else 'Laborator · tehnician *' }}</label>
+      <select name="doctor_{{ dv }}" data-ib-doc><option value="">— alege —</option>
+        {% for d in X.doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == X.client }}>{{ d.clinic }}{% if d.clinic != d.name %} · {{ d.name }}{% endif %}</option>{% endfor %}</select>
+      {% if not X.client %}<div class="muted small">Expeditorul {{ m.from_email }} nu e recunoscut aici. Alege clientul sau creează-l la Utilizatori → Clienți (cu acest email, ca data viitoare să fie recunoscut).</div>{% endif %}</div>
+    {% if dv == 'lab' %}
+    <div class="field"><label>Pacient *</label><input name="patient" value="{{ guess.ref }}" maxlength="80"></div>
+    <div class="field"><label>Varianta</label>
+      <div class="seg-radio"><label><input type="radio" name="variant" value="cad" checked data-ib-var><span>Design + producție (CAD)</span></label><label><input type="radio" name="variant" value="stl" data-ib-var><span>Doar producție, din STL</span></label></div></div>
+    {% endif %}
+    <div class="field"><label>{{ 'Lucrări · cantitate' if dv == 'lab' else 'Servicii · cantitate' }}</label>
+      {% for k in range(1, 7) %}{% set gi = (guess['items'][k-1] if guess['items']|length >= k else none) if dv == 'cam' else none %}
       <div class="row ib-item" style="gap:6px;margin-bottom:6px{% if k > 1 and not gi %};display:none{% endif %}" data-k="{{ k }}">
-        <select name="wt{{ k }}" style="flex:1"><option value="">—</option>{% for c in cams %}<option value="{{ c.id }}" data-name="{{ c.name }}" data-cur="{{ c.currency }}" data-unit="{{ c.unit }}" data-base="{{ c.price }}" {{ 'selected' if gi and gi[0] == c.id }}>{{ c.name }} · {{ '%.2f'|format(cur_prices.get(c.id|string, c.price)) }} {{ c.currency }}/{{ c.unit }}</option>{% endfor %}</select>
-        <input name="qty{{ k }}" type="number" min="0" step="1" value="{{ gi[1] if gi else 1 }}" style="width:80px"></div>
+        <select name="{{ dv }}_wt{{ k }}" style="flex:1"><option value="">—</option>{% for c in X.wts %}<option value="{{ c.id }}" data-name="{{ c.name }}" data-cur="{{ c.currency }}" data-unit="{{ c.unit }}" data-stl="{{ c.price }}" data-cad="{{ c.price_cad if c.price_cad is not none else c.price }}" {{ 'selected' if gi and gi[0] == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+        <input name="{{ dv }}_qty{{ k }}" type="number" min="0" step="1" value="{{ gi[1] if gi else 1 }}" style="width:80px"></div>
       {% endfor %}
-      <button type="button" class="btn link sm" id="ib-more">+ încă un serviciu</button></div>
+      <button type="button" class="btn link sm" data-ib-more>+ încă {{ 'o lucrare' if dv == 'lab' else 'un serviciu' }}</button></div>
+    {% if dv == 'lab' %}<div class="field"><label>Dinți</label><input name="teeth" placeholder="ex. 14, 15, 16"></div>{% endif %}
+    </div>
+    {% endfor %}
     <div class="row" style="gap:10px">
       <div class="field" style="flex:1"><label>Culoare</label><input name="shade" value="{{ guess.shade }}" placeholder="ex. A2"></div>
-      <div class="field" style="flex:1"><label>Referința clientului</label><input name="ref" value="{{ guess.ref }}"></div></div>
+      <div class="field" style="flex:1" data-only="cam" {{ 'hidden' if guess_div != 'cam' }}><label>Referința clientului</label><input name="ref" value="{{ guess.ref }}"></div></div>
     <div class="row" style="gap:10px">
-      <div class="field" style="flex:1"><label>Termen de livrare</label><input type="date" name="due_date" value="{{ guess.due or '' }}"></div>
+      <div class="field" style="flex:1"><label data-lbl-due>{{ 'Termen (fixare la pacient)' if guess_div == 'lab' else 'Termen de livrare' }}</label><input type="date" name="due_date" value="{{ guess.due or '' }}"></div>
       <div class="field" style="width:120px"><label>Ora</label><input type="time" name="due_time" step="900"></div></div>
     <label class="ib-urg"><input type="checkbox" name="urgent" value="1"> ⚡ Urgent</label>
     <div class="field"><label>Observații</label><textarea name="notes" rows="4">{{ m.body[:1500] }}</textarea></div>
-    <button class="btn primary" style="width:100%">✓ Dă în lucru</button>
-    <p class="muted small" style="margin:8px 0 0">Se creează cazul 1C-… cu fișierele din email; apare pe ecranul TV cu anunț.</p>
+    <button class="btn primary" style="width:100%" id="ib-go">✓ Dă în lucru{% if guess_div %} în {{ DIVISIONS[guess_div].name }}{% endif %}</button>
+    <p class="muted small" style="margin:8px 0 0" id="ib-hint">Se creează cazul cu fișierele din email; apare pe ecranul TV al laboratorului ales, cu anunț.</p>
   </form>
   <div class="card"><h2>Alte acțiuni</h2>
     <form method="post" class="row" style="gap:6px"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="attach">
-      <input name="code" placeholder="Cod caz existent, ex. 1C-2026-0150" required style="flex:1"><button class="btn sm">Adaugă fișierele la caz</button></form>
+      <input name="code" placeholder="Cod caz existent, ex. 1C-2026-0150 sau 1L-2026-0042" required style="flex:1"><button class="btn sm">Adaugă fișierele la caz</button></form>
     <form method="post" style="margin-top:10px"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ignore">
       <button class="btn sm danger">Nu e comandă — arhivează</button></form>
   </div>
@@ -64,15 +79,32 @@
 </div></div>
 <script>
 (() => {
-  const P = {{ dprices|tojson }}, doc = document.getElementById('ib-doc');
-  const upd = () => {
-    const map = P[doc?.value] || {};
-    document.querySelectorAll('.ib-item select option[data-name]').forEach(o => {
-      const v = map[o.value] ?? parseFloat(o.dataset.base);
-      o.textContent = `${o.dataset.name} · ${Number(v).toFixed(2)} ${o.dataset.cur}/${o.dataset.unit}`;
+  const PR = { {% for dv in divs %}"{{ dv }}": {{ P[dv].dprices|tojson }}{{ ',' if not loop.last }}{% endfor %} };
+  const NAME = { lab: '1LAB', cam: '1LAB CAM' };
+  const parts = [...document.querySelectorAll('.ib-part')];
+  const cur = () => document.querySelector('[data-ib-div]:checked')?.value || (parts.length === 1 ? parts[0].dataset.part : '');
+  const variant = () => document.querySelector('[data-ib-var]:checked')?.value || 'cad';
+  const prices = () => parts.forEach(pt => {
+    const dv = pt.dataset.part, map = (PR[dv] || {})[pt.querySelector('[data-ib-doc]').value] || {}, v = dv === 'cam' ? 'stl' : variant();
+    pt.querySelectorAll('option[data-name]').forEach(o => {
+      const x = (map[o.value] || {})[v] ?? parseFloat(o.dataset[v]);
+      o.textContent = `${o.dataset.name} · ${Number(x).toFixed(2)} ${o.dataset.cur}/${o.dataset.unit}`;
     });
+  });
+  const show = () => {
+    const d = cur();
+    parts.forEach(pt => { pt.hidden = pt.dataset.part !== d; pt.querySelectorAll('select,input').forEach(i => i.disabled = pt.hidden); });
+    document.querySelectorAll('[data-only]').forEach(e => e.hidden = e.dataset.only !== d);
+    const l = document.querySelector('[data-lbl-due]'); if (l) l.textContent = d === 'lab' ? 'Termen (fixare la pacient)' : 'Termen de livrare';
+    const go = document.getElementById('ib-go'); if (go) { go.textContent = '✓ Dă în lucru' + (d ? ' în ' + NAME[d] : ''); go.disabled = !d; }
   };
-  doc?.addEventListener('change', upd); upd();
+  document.querySelectorAll('[data-ib-div]').forEach(r => r.addEventListener('change', show));
+  document.querySelectorAll('[data-ib-doc],[data-ib-var]').forEach(x => x.addEventListener('change', prices));
+  document.querySelectorAll('[data-ib-more]').forEach(b => b.addEventListener('click', () => {
+    const h = [...b.parentElement.querySelectorAll('.ib-item')].find(r => r.style.display === 'none');
+    if (h) h.style.display = ''; if (![...b.parentElement.querySelectorAll('.ib-item')].some(r => r.style.display === 'none')) b.hidden = true;
+  }));
+  prices(); show();
 })();
 </script>
 <script src="{{ url_for('static', filename='jszip.min.js') }}"></script>
@@ -100,7 +132,6 @@ document.getElementById('ib-zip')?.addEventListener('click', async e => {
   b.disabled = false; b.textContent = lbl;
 });
 </script>
-<script>document.getElementById('ib-more')?.addEventListener('click',()=>{const h=[...document.querySelectorAll('.ib-item')].find(x=>x.style.display==='none');if(h)h.style.display='';});</script>
 {% if models %}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="{{ url_for('static', filename='viewer.js') }}"></script>

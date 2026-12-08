@@ -2925,18 +2925,31 @@ def guess_order(subject, body, filenames):
     return dict(items=items, shade=sh.group(1).upper().replace(",", ".") if sh else "", due=due, ref=ref)
 
 
-def inbox_client(from_email):
-    """Clientul CAM după adresa de email a expeditorului (contul lui sau emailul din CRM)."""
+def inbox_client(from_email, division="cam"):
+    """Clientul unei părți (1LAB / 1LAB CAM) după adresa de email a expeditorului (contul lui sau emailul din CRM)."""
     if not from_email:
         return None
-    u = q("SELECT id FROM users WHERE lower(email)=? AND role='doctor' AND division='cam' AND active=1", (from_email.lower(),), one=True)
+    u = q("SELECT id FROM users WHERE lower(email)=? AND role='doctor' AND division=? AND active=1",
+          (from_email.lower(), division), one=True)
     if u:
         return u["id"]
-    c = q("SELECT id FROM clinics WHERE division='cam' AND lower(emails) LIKE ?", (f"%{from_email.lower()}%",), one=True)
+    c = q("SELECT id FROM clinics WHERE division=? AND lower(emails) LIKE ?", (division, f"%{from_email.lower()}%"), one=True)
     if c:
         u = q("SELECT id FROM users WHERE clinic_id=? AND role='doctor' AND active=1 ORDER BY id LIMIT 1", (c["id"],), one=True)
         return u["id"] if u else None
     return None
+
+
+def inbox_guess_div(from_email, clients):
+    """Partea propusă pentru un email: unde e clientul; dacă e în ambele, unde a trimis ultima dată."""
+    have = [d for d in ("lab", "cam") if clients.get(d)]
+    if len(have) == 1:
+        return have[0]
+    if len(have) == 2:
+        last = q("""SELECT c.division FROM inbox_mail m JOIN cases c ON c.id=m.case_id
+                    WHERE lower(m.from_email)=? ORDER BY m.id DESC LIMIT 1""", ((from_email or "").lower(),), one=True)
+        return last["division"] if last else "cam"
+    return ""
 
 
 @app.route("/cam/comenzi-primite", methods=["GET", "POST"])
@@ -3012,53 +3025,71 @@ def cam_inbox_item(mail_id):
             flash(f"Fișierele au fost adăugate la cazul {f.get('code').upper()}.", "ok")
             return redirect(url_for("case_detail", case_id=cid["id"]))
         if act == "create":
-            doctor_id = f.get("doctor_id", type=int)
-            if not doctor_id or not q("SELECT 1 FROM users WHERE id=? AND role='doctor' AND division='cam'", (doctor_id,), one=True):
-                flash("Alege laboratorul și tehnicianul.", "error")
+            div = f.get("div") if f.get("div") in ("lab", "cam") else ""
+            if not div:
+                flash("Alege unde intră lucrarea: 1LAB sau 1LAB CAM.", "error")
                 return redirect(url_for("cam_inbox_item", mail_id=mail_id))
+            if div not in user_divs():
+                abort(403)
+            doctor_id = f.get(f"doctor_{div}", type=int)
+            if not doctor_id or not q("SELECT 1 FROM users WHERE id=? AND role='doctor' AND division=?", (doctor_id, div), one=True):
+                flash("Alege clientul." if div == "lab" else "Alege laboratorul și tehnicianul.", "error")
+                return redirect(url_for("cam_inbox_item", mail_id=mail_id))
+            patient = f.get("patient", "").strip()[:80]
+            if div == "lab" and not patient:
+                flash("Scrie numele pacientului.", "error")
+                return redirect(url_for("cam_inbox_item", mail_id=mail_id))
+            variant = "stl" if div == "cam" or f.get("variant") == "stl" else "cad"
             its = []
             for k in range(1, 7):
-                wid, qty = f.get(f"wt{k}", type=int), f.get(f"qty{k}", type=float) or 0
-                if wid and qty > 0:
-                    its.append({"work_type_id": wid, "variant": "stl", "qty": int(qty) if float(qty).is_integer() else qty, "teeth": []})
+                wid, qty = f.get(f"{div}_wt{k}", type=int), f.get(f"{div}_qty{k}", type=float) or 0
+                if wid and qty > 0 and q("SELECT 1 FROM work_types WHERE id=? AND division=?", (wid, div), one=True):
+                    its.append({"work_type_id": wid, "variant": variant, "qty": int(qty) if float(qty).is_integer() else qty, "teeth": []})
             items, err = parse_items(json.dumps(its), doctor_id)
             if err or not items:
-                flash(err or "Adaugă cel puțin un serviciu.", "error")
+                flash(err or "Adaugă cel puțin o lucrare.", "error")
                 return redirect(url_for("cam_inbox_item", mail_id=mail_id))
-            code = next_case_code("cam")
+            teeth = normalize_teeth(f.get("teeth", "")) if div == "lab" else ""
+            code = next_case_code(div)
             urgent = 1 if f.get("urgent") else 0
             notes = (f.get("notes", "").strip() + (f"\n\nLink-uri din email:\n{m['links']}" if m["links"] else "")).strip()
             case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity, due_date, notes,
                             price_total, variant, currency, stage, work_summary, urgent, due_time, division, created_by)
-                            VALUES (?,?,?,?,'',?,?,?,?,?,'stl',?,'nou',?,?,?,'cam',?)""",
-                         (code, doctor_id, f.get("ref", "").strip()[:80], items[0]["wt"]["id"], f.get("shade", "").strip()[:40],
-                          sum(it["qty"] for it in items), f.get("due_date") or None, notes,
-                          round(sum(it["price"] for it in items), 2), items[0]["wt"]["currency"], items_summary(items), urgent,
-                          clean_time(f.get("due_time")) if f.get("due_date") else "", g.user["id"]))
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?)""",
+                         (code, doctor_id, patient if div == "lab" else f.get("ref", "").strip()[:80], items[0]["wt"]["id"], teeth,
+                          f.get("shade", "").strip()[:40], sum(it["qty"] for it in items), f.get("due_date") or None, notes,
+                          round(sum(it["price"] for it in items), 2), items[0]["variant"], items[0]["wt"]["currency"],
+                          items_summary(items), urgent, clean_time(f.get("due_time")) if f.get("due_date") else "", div, g.user["id"]))
             for pos, it in enumerate(items):
                 ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
-                      VALUES (?,?,?,'',?,'stl',?,?)""", (case_id, pos, it["wt"]["id"], it["qty"], it["price"], it["wt"]["currency"]))
+                      VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], teeth if pos == 0 else "", it["qty"],
+                                                    it["variant"], it["price"], it["wt"]["currency"]))
             log_event(case_id, f"Caz creat din email ({m['from_email']}): {m['subject'][:80]}")
             n = inbox_files_to_case(files, case_id)
             if n:
                 log_event(case_id, f"Încărcate {n} fișiere din email")
             ex("UPDATE inbox_mail SET status='preluat', case_id=?, handled_by=? WHERE id=?", (case_id, g.user["id"], mail_id))
-            flash(f"Cazul {code} a fost creat și dat în lucru.", "ok")
+            flash(f"Cazul {code} a fost creat și dat în lucru în {DIVISIONS[div]['name']}.", "ok")
             return redirect(url_for("case_detail", case_id=case_id))
     guess = guess_order(m["subject"], m["body"], [x["filename"] for x in files])
-    doctors = q("""SELECT u.id, u.name, COALESCE(NULLIF(u.clinic,''), u.name) AS clinic FROM users u
-                   WHERE u.role='doctor' AND u.division='cam' AND u.active=1 ORDER BY clinic, u.name""")
-    cams = q("SELECT id, name, unit, price, currency FROM work_types WHERE division='cam' AND deleted=0 AND active=1 ORDER BY category, pos, id")
-    cam_ids = {c["id"] for c in cams}
-    dprices = {}
-    for d in doctors:
-        cp = client_prices(d["id"])
-        diff = {str(w): cp[w]["price"] for w in cam_ids if w in cp}
-        dprices[str(d["id"])] = diff
-    client = inbox_client(m["from_email"])
-    return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, doctors=doctors, cams=cams,
-                           client=client, dprices=dprices,
-                           cur_prices=dprices.get(str(client), {}) if client else {},
+    divs = [d for d in ("lab", "cam") if d in user_divs()]
+    P = {}
+    for dv in divs:
+        doctors = q("""SELECT u.id, u.name, COALESCE(NULLIF(u.clinic,''), u.name) AS clinic FROM users u
+                       WHERE u.role='doctor' AND u.division=? AND u.active=1 ORDER BY clinic, u.name""", (dv,))
+        wts = q("""SELECT id, name, unit, price, price_cad, currency FROM work_types
+                   WHERE division=? AND deleted=0 AND active=1 ORDER BY category, pos, id""", (dv,))
+        ids = {w["id"] for w in wts}
+        dprices = {}
+        for d in doctors:
+            cp = client_prices(d["id"])
+            dprices[str(d["id"])] = {str(w): {"stl": cp[w]["price"], "cad": cp[w]["price_cad"] if cp[w]["price_cad"] is not None else cp[w]["price"]}
+                                     for w in ids if w in cp}
+        P[dv] = dict(doctors=doctors, wts=wts, dprices=dprices, client=inbox_client(m["from_email"], dv))
+    guess_div = inbox_guess_div(m["from_email"], {d: P[d]["client"] for d in divs})
+    if len(divs) == 1:
+        guess_div = divs[0]
+    return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, P=P, divs=divs, guess_div=guess_div,
                            models=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".stl", ".ply", ".obj")])
 
 
