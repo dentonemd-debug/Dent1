@@ -13,6 +13,9 @@
         {% if s.redos %}<span class="wt-redo">↻ refăcută {{ s.redos|length }}×{% if not s.redos[-1].closed %} · în refacere{% endif %}</span>
           {% for r in s.redos %}<span class="muted small wt-who">{{ loop.index }}. {% if r.prev_at %}{{ r.prev_name or '—' }}, {{ r.prev_at|dt }}{% else %}{{ r.created_at|dt }}{% endif %}{% if r.reason %} — „{{ r.reason }}”{% endif %} · trimisă înapoi de {{ r.req_name or '—' }}{{ '' if r.paid else ' · refacerea nu se plătește' }}</span>{% endfor %}
         {% endif %}
+        {% if interactive and is_cur and not s.taken and not s.skipped and not blocked %}
+          <form method="post" action="{{ url_for('case_step', case_id=c.id) }}" class="wt-skipf"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}"><button class="wt-skipbtn" name="action" value="skip" title="Etapa nu e necesară pe acest caz">⏭ Sari peste</button></form>
+        {% endif %}
         {% if interactive and is_cur and s.need_files %}
           <a class="wt-needfiles" href="{{ url_for('case_detail', case_id=c.id) }}#fisiere">⚠ Încarcă fișierele de producție (STL / constructionInfo) ca să poți preda etapa →</a>
         {% endif %}
@@ -36,7 +39,6 @@
       <span class="wt-col"><span class="wt-box"></span></span><span class="wt-col"><span class="wt-box"></span></span>
       {% elif interactive %}
       {% set f_open %}<form method="post" action="{{ url_for('case_step', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}">{% endset %}
-      {% if is_cur and not s.taken %}{{ f_open|safe }}<button class="wt-skipbtn" name="action" value="skip" title="Etapa nu e necesară pe acest caz">⏭ Sari peste</button></form>{% endif %}
       <span class="wt-col">
         {% if s.done or s.taken %}
           {% if s.taken and not s.done and (s.taken_mine or can('salaries') or g.user.role == 'admin') %}{{ f_open|safe }}<button class="wt-box on" name="action" value="untake" title="Anulează preluarea" onclick="return confirm('Anulezi preluarea la „{{ s.name }}”?')">✓</button></form>

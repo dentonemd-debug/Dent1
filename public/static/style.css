@@ -656,3 +656,5 @@ tr.u-off td:not(:last-child){opacity:.5}
 .ib-sync{background:#eef2ff;color:#3b4aa0;border-radius:10px;padding:9px 12px;margin:0 0 12px;font-weight:600;font-size:14px}
 .ib-chip.nofile{background:#fde8e8;color:#b42318;font-weight:700}
 .ib-nofile{background:#fde8e8;color:#b42318;border-radius:9px;padding:8px 10px;font-weight:600;font-size:13.5px;margin:0}
+
+.wsteps li form.wt-skipf{display:block;margin-top:5px}.wt-skipf .wt-skipbtn{height:26px;font-size:12px;padding:0 8px}
