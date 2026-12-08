@@ -28,13 +28,13 @@
     <h2>Dă în lucru</h2>
     <p class="muted small" style="margin-top:-6px">Am completat ce am putut din email — verifică și corectează.</p>
     <div class="field"><label>Laborator · tehnician *</label>
-      <select name="doctor_id" required><option value="">— alege —</option>
+      <select name="doctor_id" id="ib-doc" required><option value="">— alege —</option>
         {% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == client }}>{{ d.clinic }}{% if d.clinic != d.name %} · {{ d.name }}{% endif %}</option>{% endfor %}</select>
       {% if not client %}<div class="muted small">Expeditorul {{ m.from_email }} nu e recunoscut. Alege clientul sau creează-l la Utilizatori → Clienți (cu acest email, ca data viitoare să fie recunoscut).</div>{% endif %}</div>
     <div class="field"><label>Servicii · cantitate</label>
       {% for k in range(1, 7) %}{% set gi = guess['items'][k-1] if guess['items']|length >= k else none %}
       <div class="row ib-item" style="gap:6px;margin-bottom:6px{% if k > 1 and not gi %};display:none{% endif %}" data-k="{{ k }}">
-        <select name="wt{{ k }}" style="flex:1"><option value="">—</option>{% for c in cams %}<option value="{{ c.id }}" {{ 'selected' if gi and gi[0] == c.id }}>{{ c.name }} · {{ '%.2f'|format(c.price) }} {{ c.currency }}/{{ c.unit }}</option>{% endfor %}</select>
+        <select name="wt{{ k }}" style="flex:1"><option value="">—</option>{% for c in cams %}<option value="{{ c.id }}" data-name="{{ c.name }}" data-cur="{{ c.currency }}" data-unit="{{ c.unit }}" data-base="{{ c.price }}" {{ 'selected' if gi and gi[0] == c.id }}>{{ c.name }} · {{ '%.2f'|format(cur_prices.get(c.id|string, c.price)) }} {{ c.currency }}/{{ c.unit }}</option>{% endfor %}</select>
         <input name="qty{{ k }}" type="number" min="0" step="1" value="{{ gi[1] if gi else 1 }}" style="width:80px"></div>
       {% endfor %}
       <button type="button" class="btn link sm" id="ib-more">+ încă un serviciu</button></div>
@@ -60,6 +60,19 @@
     <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="restore"><button class="btn sm">Readu în „De verificat”</button></form></div>
 {% endif %}
 </div></div>
+<script>
+(() => {
+  const P = {{ dprices|tojson }}, doc = document.getElementById('ib-doc');
+  const upd = () => {
+    const map = P[doc?.value] || {};
+    document.querySelectorAll('.ib-item select option[data-name]').forEach(o => {
+      const v = map[o.value] ?? parseFloat(o.dataset.base);
+      o.textContent = `${o.dataset.name} · ${Number(v).toFixed(2)} ${o.dataset.cur}/${o.dataset.unit}`;
+    });
+  };
+  doc?.addEventListener('change', upd); upd();
+})();
+</script>
 <script>document.getElementById('ib-more')?.addEventListener('click',()=>{const h=[...document.querySelectorAll('.ib-item')].find(x=>x.style.display==='none');if(h)h.style.display='';});</script>
 {% if models %}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

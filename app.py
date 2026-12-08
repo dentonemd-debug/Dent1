@@ -3043,8 +3043,16 @@ def cam_inbox_item(mail_id):
     doctors = q("""SELECT u.id, u.name, COALESCE(NULLIF(u.clinic,''), u.name) AS clinic FROM users u
                    WHERE u.role='doctor' AND u.division='cam' AND u.active=1 ORDER BY clinic, u.name""")
     cams = q("SELECT id, name, unit, price, currency FROM work_types WHERE division='cam' AND deleted=0 AND active=1 ORDER BY category, pos, id")
+    cam_ids = {c["id"] for c in cams}
+    dprices = {}
+    for d in doctors:
+        cp = client_prices(d["id"])
+        diff = {str(w): cp[w]["price"] for w in cam_ids if w in cp}
+        dprices[str(d["id"])] = diff
+    client = inbox_client(m["from_email"])
     return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, doctors=doctors, cams=cams,
-                           client=inbox_client(m["from_email"]),
+                           client=client, dprices=dprices,
+                           cur_prices=dprices.get(str(client), {}) if client else {},
                            models=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".stl", ".ply", ".obj")])
 
 
