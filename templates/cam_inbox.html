@@ -1,28 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Comenzi primite{% if connected %}
-<script>
-(async () => {
-  const box = document.getElementById('ibsync'), txt = box.querySelector('span');
-  let got = 0;
-  for (let i = 0; i < 40; i++) {
-    let d;
-    try {
-      const fd = new FormData(); fd.append('csrf_token', {{ csrf_token()|tojson }});
-      const r = await fetch({{ url_for('cam_inbox_sync')|tojson }}, { method: 'POST', body: fd, credentials: 'same-origin' });
-      d = await r.json();
-    } catch (_) { break; }
-    if (d.error) { box.hidden = false; txt.textContent = '⚠ ' + d.error; return; }
-    if (d.busy) { if (i === 0) await new Promise(r => setTimeout(r, 4000)); else break; continue; }
-    got += d.n;
-    if (d.left > 0 || d.n) { box.hidden = false; txt.textContent = `Se importă din Gmail… ${got} noi până acum` + (d.left ? `, mai sunt ~${d.left} de citit` : ''); }
-    if (!d.left) break;
-  }
-  if (got) location.reload();
-  else box.hidden = true;
-})();
-</script>
-{% endif %}
-{% endblock %}
+{% block title %}Comenzi primite{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Comenzi primite · email</h1>
   <p class="muted">Toate emailurile primite (cu sau fără fișiere) de pe <b>{{ gmail_user }}</b>. Le verifici, completezi și le dai în lucru.</p></div>
