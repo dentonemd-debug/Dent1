@@ -68,7 +68,13 @@ body{padding-top:calc(1.6vw + 26px)}
 .logo-x .hat{position:absolute;left:-1.1vw;top:-1.6vw;width:2.6vw;min-width:30px;transform:rotate(-18deg);filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
 .flake{position:fixed;top:-30px;color:#dfe9ff;z-index:1;pointer-events:none;animation:fall linear infinite}
 @keyframes fall{to{transform:translate3d(var(--dx),110vh,0) rotate(200deg)}}
-.stats,table,.empty,.foot{position:relative;z-index:2}
+.stats,table,.empty,.foot,.fbar{position:relative;z-index:2}
+.st[data-f]{cursor:pointer;transition:border-color .2s,background .2s}.st[data-f]:active{transform:scale(.98)}
+.st.on{border-color:#e8eaed;background:#22242a;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.fbar{display:flex;align-items:center;gap:1vw;margin:-.6vw 0 1vw;font-size:max(1vw,13px);color:#cfd3d8}
+.fbar button{font:inherit;font-weight:700;background:#2a2c31;color:#fff;border:1px solid #3a3d44;border-radius:10px;padding:.45vw 1.1vw;cursor:pointer}
+.fbar[hidden]{display:none}
+
 {% endif %}
 </style></head>
 <body>
@@ -83,6 +89,7 @@ body{padding-top:calc(1.6vw + 26px)}
   <button type="button" class="sndchip" id="sndchip">🔇 Sunet oprit</button>
   <div class="clock"><b id="clk">--:--</b><span id="day"></span></div>
 </div>
+<div class="fbar" id="fbar" hidden><span id="ftxt"></span><button type="button" id="fall">✕ Arată tot</button></div>
 <div id="board">{% include "_screen_board.html" %}</div>
 <div class="foot"><span>{{ D.name }} · 1lab.md</span><span id="live">Se actualizează singur</span></div>
 <div class="ov" id="ov"></div>
@@ -169,7 +176,22 @@ body{padding-top:calc(1.6vw + 26px)}
   $('mx').onclick = closeCase;
   $('ov').onclick = () => { if ($('modal').classList.contains('show')) closeCase(); };
   $('modal').addEventListener('pointerdown', touch); $('modal').addEventListener('scroll', touch);
-  $('board').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) openCase(tr.dataset.id); });
+  // ---- filtru din cartonașele de sus (se anulează singur după 2 min) ----
+  const FN = { all: 'toate lucrările în lucru', urg: 'urgente', late: 'cu termenul depășit', today: 'cu termen azi', wait: 'care așteaptă preluarea' };
+  let filt = '', fT = null;
+  const applyF = () => {
+    let n = 0;
+    document.querySelectorAll('#board tbody tr').forEach(tr => { const ok = !filt || (tr.dataset.f || '').split(' ').includes(filt); tr.style.display = ok ? '' : 'none'; if (ok) n++; });
+    document.querySelectorAll('#board .st[data-f]').forEach(s => s.classList.toggle('on', s.dataset.f === filt));
+    const fe = document.querySelector('#board .fempty'); if (fe) fe.hidden = !(filt && !n);
+    const th = document.querySelector('#board table'); if (th) th.style.display = filt && !n ? 'none' : '';
+    $('fbar').hidden = !filt; $('ftxt').textContent = filt ? 'Se arată doar lucrările ' + FN[filt] + ' · ' + n : '';
+  };
+  const setF = f => { filt = f; clearTimeout(fT); if (f) fT = setTimeout(() => setF(''), 120000); applyF(); };
+  $('fall').onclick = () => setF('');
+  $('board').addEventListener('click', e => {
+    const st = e.target.closest('.st[data-f]'); if (st) { setF(filt === st.dataset.f ? '' : st.dataset.f); return; }
+    const tr = e.target.closest('tr[data-id]'); if (tr) openCase(tr.dataset.id); });
 
   // ---- actualizare la 12 s ----
   const iso = d => d.toISOString().slice(0, 19).replace('T', ' ');
@@ -186,7 +208,7 @@ body{padding-top:calc(1.6vw + 26px)}
     try {
       const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw 0;
       const d = await r.json();
-      $('board').innerHTML = d.board; markC = d.c; markR = d.r; markD = d.d; if (d.e != null) markE = d.e;
+      $('board').innerHTML = d.board; applyF(); markFresh(); markC = d.c; markR = d.r; markD = d.d; if (d.e != null) markE = d.e;
       $('live').textContent = 'Actualizat ' + now.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('live').className = '';
       if (wantNight && 'night' in d) {
         try { localStorage.setItem(nightKey(), '1'); } catch (_) {}

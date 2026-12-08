@@ -1,16 +1,16 @@
 <div class="stats">
-  <div class="st"><b>{{ stats.total }}</b><span>lucrări în lucru</span></div>
-  <div class="st bor"><b>{{ stats.urgent }}</b><span>urgente</span></div>
-  <div class="st red"><b>{{ stats.late }}</b><span>cu termenul depășit</span></div>
-  <div class="st amb"><b>{{ stats.today }}</b><span>termen azi</span></div>
-  <div class="st"><b>{{ stats.wait }}</b><span>așteaptă preluarea</span></div>
+  <div class="st" data-f="all"><b>{{ stats.total }}</b><span>lucrări în lucru</span></div>
+  <div class="st bor" data-f="urg"><b>{{ stats.urgent }}</b><span>urgente</span></div>
+  <div class="st red" data-f="late"><b>{{ stats.late }}</b><span>cu termenul depășit</span></div>
+  <div class="st amb" data-f="today"><b>{{ stats.today }}</b><span>termen azi</span></div>
+  <div class="st" data-f="wait"><b>{{ stats.wait }}</b><span>așteaptă preluarea</span></div>
 </div>
 {% if rows or inbox %}
 <table>
   <thead><tr><th>Cod</th><th>Lucrare</th><th>Clinică · pacient</th><th>Etapa acum</th><th>Termen</th></tr></thead>
   <tbody>
   {% for m in inbox %}
-    <tr class="mailrow">
+    <tr class="mailrow" data-f="mail">
       <td><span class="code">📧 Email</span><span class="urgb" style="background:#b45309">DE CONFIRMAT</span></td>
       <td>{{ m.subject or '(fără subiect)' }}<div class="sub">{% if m.n_files %}📎 {{ m.n_files }} {{ 'fișier' if m.n_files == 1 else 'fișiere' }}{% elif m.links %}🔗 fișiere prin link{% else %}<span style="color:#ff6b6b">fără fișiere</span>{% endif %}</div></td>
       <td>{{ m.from_name or m.from_email }}<div class="sub">{{ m.from_email }}</div></td>
@@ -20,7 +20,7 @@
   {% endfor %}
   {% for r in rows %}{% set c = r.c %}
     {% set late = c.due_date and c.due_date < today_s %}
-    <tr class="{{ 'urg' if c.urgent }}" data-id="{{ c.id }}">
+    <tr class="{{ 'urg' if c.urgent }}" data-id="{{ c.id }}" data-f="all{{ ' urg' if c.urgent }}{{ ' late' if late }}{{ ' today' if c.due_date == today_s }}{{ ' wait' if r.cur and not r.cur.working }}">
       <td><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}{% if r.for_cam %}<span class="urgb" style="background:#5b21b6">PENTRU 1LAB CAM</span>{% endif %}{% if r.for_lab %}<span class="urgb" style="background:#800020">DE LA 1LAB</span>{% endif %}</td>
       <td>{{ c.work_name or 'Lucrare' }}{% if r.for_lab and r.parts %}<div class="sub">la CAM: {{ r.parts }}</div>{% elif c.teeth %}<div class="sub">{{ c.teeth }}</div>{% endif %}</td>
       <td>{{ c.clinic or c.doctor_name }}<div class="sub">{{ c.patient_code }}</div></td>
@@ -35,4 +35,5 @@
   {% endfor %}
   </tbody>
 </table>
+<div class="empty fempty" hidden>Nicio lucrare în această categorie acum.</div>
 {% else %}<div class="empty">Nicio lucrare în lucru acum.</div>{% endif %}
