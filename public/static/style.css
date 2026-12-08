@@ -663,4 +663,4 @@ tr.u-off td:not(:last-child){opacity:.5}
 .delzone{border-color:#f3c2c2}.delreq{background:#fff4e0;color:#8a5300;border-radius:10px;padding:8px 12px;margin-bottom:10px}
 .badge.delreq-b{background:#fde2e2;color:#a3121d}
 
-.nav-inbox{margin:6px 0 10px}
+.side .nav.nav-inbox{flex:none;overflow:visible;margin:6px -6px 6px}
