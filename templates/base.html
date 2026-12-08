@@ -53,6 +53,7 @@
         {% if can('production') %}<a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">{{ D.prod }}</a>
         <a href="{{ url_for('scanner') }}">Scanează QR</a>
         {% if D.key == 'cam' %}<a href="{{ url_for('cam_batches') }}" class="{{ 'on' if ep == 'cam_batches' }}">Șarje</a>{% endif %}{% endif %}
+        {% if D.key == 'cam' and can('case_create') %}<a href="{{ url_for('cam_inbox') }}" class="{{ 'on' if ep in ('cam_inbox','cam_inbox_item') }}">Comenzi primite{% if inbox_new %} <span class="nav-badge">{{ inbox_new }}</span>{% endif %}</a>{% endif %}
         {% if can('stock') %}<a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>{% endif %}
         {% if can('work_log') and not can('salaries') %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
       {% endif %}

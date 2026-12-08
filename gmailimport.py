@@ -1,0 +1,97 @@
+"""Import automat din Gmail: emailurile cu lucrări (STL / PLY / OBJ / ZIP / exocad sau link Google Drive)
+ajung în „Comenzi primite” la 1LAB CAM. Conexiune IMAP cu o parolă de aplicație Google (nu parola contului)."""
+import email
+import imaplib
+import re
+import time
+from email.header import decode_header, make_header
+from email.utils import parseaddr, parsedate_to_datetime
+from html import unescape
+
+LABEL = "1LAB-importat"
+FILE_EXT = (".stl", ".ply", ".obj", ".zip", ".3oxz", ".dcm", ".3mf", ".xml", ".constructioninfo", ".rar", ".7z", ".pts")
+LINK_RE = re.compile(r"https?://(?:drive\.google\.com|docs\.google\.com|we\.tl|wetransfer\.com|[\w.-]*dropbox\.com)/[^\s<>\"')]+", re.I)
+
+
+def _h(v):
+    try:
+        return str(make_header(decode_header(v or "")))
+    except Exception:
+        return v or ""
+
+
+def _text(msg):
+    plain, html = [], []
+    for part in msg.walk():
+        if part.is_multipart() or part.get_filename():
+            continue
+        ct = part.get_content_type()
+        try:
+            data = part.get_payload(decode=True) or b""
+            s = data.decode(part.get_content_charset() or "utf-8", "replace")
+        except Exception:
+            continue
+        (plain if ct == "text/plain" else html if ct == "text/html" else []).append(s)
+    if plain:
+        return "\n".join(plain), "\n".join(html)
+    raw = "\n".join(html)
+    txt = re.sub(r"<(br|/p|/div)[^>]*>", "\n", raw, flags=re.I)
+    return unescape(re.sub(r"<[^>]+>", "", txt)), raw
+
+
+def parse(raw):
+    """Din emailul brut: expeditor, subiect, text, link-uri și atașamentele 3D."""
+    msg = email.message_from_bytes(raw)
+    name, addr = parseaddr(_h(msg.get("From")))
+    text, html = _text(msg)
+    try:
+        when = parsedate_to_datetime(msg.get("Date")).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        when = ""
+    files = []
+    for part in msg.walk():
+        fn = part.get_filename()
+        if not fn:
+            continue
+        fn = _h(fn).strip().replace("/", "_").replace("\\", "_")
+        if fn.lower().endswith(FILE_EXT):
+            data = part.get_payload(decode=True) or b""
+            if data:
+                files.append((fn, data))
+    links = sorted(set(LINK_RE.findall(text + "\n" + html)))
+    return dict(msg_id=(msg.get("Message-ID") or "").strip(), from_email=addr.lower(), from_name=name or addr,
+                subject=_h(msg.get("Subject")).strip(), body=text.strip()[:6000], received_at=when, files=files, links=links)
+
+
+def fetch(user, password, since, known, save, budget=7.0, limit=6):
+    """Citește emailurile noi (fără eticheta LABEL, de la `since` încoace) și le întoarce pe cele relevante.
+    `known(msg_id)` spune dacă un email e deja importat; `save(m)` îl salvează în platformă.
+    Eticheta LABEL se pune abia după salvare, ca să nu se piardă nimic dacă ceva nu merge."""
+    t0 = time.time()
+    out, seen = [], 0
+    M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20)
+    try:
+        M.login(user, password)
+        M.select("INBOX", readonly=False)
+        query = f'after:{since} -label:{LABEL} (has:attachment OR drive.google.com OR wetransfer OR we.tl OR dropbox)'
+        typ, data = M.uid("search", None, "X-GM-RAW", '"' + query.replace('"', "") + '"')
+        uids = (data[0] or b"").split() if typ == "OK" else []
+        for uid in uids[:limit]:
+            if time.time() - t0 > budget:
+                break
+            typ, d = M.uid("fetch", uid, "(BODY.PEEK[])")
+            if typ != "OK" or not d or not isinstance(d[0], tuple):
+                continue
+            seen += 1
+            m = parse(d[0][1])
+            if (m["files"] or m["links"]) and not (m["msg_id"] and known(m["msg_id"])):
+                save(m)
+                out.append(m["subject"])
+            M.uid("store", uid, "+X-GM-LABELS", f'("{LABEL}")')
+        left = max(0, len(uids) - seen)
+    finally:
+        try:
+            M.logout()
+        except Exception:
+            pass
+    return out, left

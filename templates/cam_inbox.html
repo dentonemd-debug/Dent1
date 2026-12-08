@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Comenzi primite{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Comenzi primite · email</h1>
+  <p class="muted">Emailurile cu lucrări (STL, PLY, OBJ, ZIP, exocad sau link Google Drive) de pe <b>{{ gmail_user }}</b>. Le verifici, completezi și le dai în lucru.</p></div>
+  <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="sync"><button class="btn">↻ Verifică acum</button></form>
+</div>
+{% if not connected %}
+<div class="card" style="border-left:4px solid #f3c97a">
+  <h2 style="margin-top:0">Conectează Gmail</h2>
+  {% if g.user.role == 'admin' %}
+  <ol class="small" style="line-height:1.6;margin:0 0 10px 18px;padding:0">
+    <li>Intră în contul Google <b>{{ gmail_user }}</b> și activează <b>Verificarea în doi pași</b> (dacă nu e activă).</li>
+    <li>Deschide <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a>, scrie un nume (ex. „1lab”) și apasă <b>Creează</b>.</li>
+    <li>Copiază parola de 16 litere afișată și pune-o mai jos. (Nu e parola contului; o poți revoca oricând din Google.)</li>
+  </ol>
+  <form method="post" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="gmail">
+    <div class="field" style="margin:0"><label>Adresa Gmail</label><input name="gmail_user" value="{{ gmail_user }}"></div>
+    <div class="field" style="margin:0"><label>Parola de aplicație</label><input name="gmail_pass" type="password" autocomplete="off" placeholder="xxxx xxxx xxxx xxxx" required></div>
+    <button class="btn primary">Conectează</button></form>
+  {% else %}<p class="muted">Administratorul trebuie să conecteze contul Gmail.</p>{% endif %}
+</div>
+{% else %}
+<div class="muted small" style="margin:-4px 0 12px">✓ Conectat la {{ gmail_user }}{% if last %} · verificat ultima dată {{ last }}{% endif %} · se verifică singur la 2 minute cât e deschisă pagina sau ecranul TV CAM.
+  {% if gmail_error %}<div style="color:#b42318;margin-top:4px">⚠ Ultima eroare: {{ gmail_error }}</div>{% endif %}
+  {% if g.user.role == 'admin' %}<details style="display:inline-block;margin-left:8px"><summary class="small" style="cursor:pointer">setări</summary>
+    <form method="post" class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="gmail">
+      <input name="gmail_user" value="{{ gmail_user }}" style="max-width:260px"><input name="gmail_pass" type="password" placeholder="parolă de aplicație nouă" autocomplete="off" style="max-width:220px">
+      <button class="btn sm">Salvează</button><button class="btn sm danger" name="disconnect" value="1" onclick="return confirm('Deconectezi Gmail?')">Deconectează</button></form></details>{% endif %}
+</div>
+{% endif %}
+<div class="tabs" style="margin-bottom:12px">
+  <a href="{{ url_for('cam_inbox') }}" class="{{ 'on' if tab == 'nou' }}">De verificat <b>{{ counts.get('nou', 0) }}</b></a>
+  <a href="{{ url_for('cam_inbox', t='preluat') }}" class="{{ 'on' if tab == 'preluat' }}">Date în lucru <b>{{ counts.get('preluat', 0) }}</b></a>
+  <a href="{{ url_for('cam_inbox', t='respins') }}" class="{{ 'on' if tab == 'respins' }}">Nu sunt comenzi <b>{{ counts.get('respins', 0) }}</b></a>
+</div>
+{% for m in rows %}
+<a class="card inbox-row" href="{{ url_for('cam_inbox_item', mail_id=m.id) }}">
+  <div class="ib-l"><b>{{ m.from_name }}</b> <span class="muted small">{{ m.from_email }}</span>
+    <div class="ib-s">{{ m.subject or '(fără subiect)' }}</div>
+    <div class="muted small ib-b">{{ m.body[:160] }}</div></div>
+  <div class="ib-r"><span class="muted small">{{ m.received_at[:16]|replace('T',' ') if m.received_at else m.created_at|dt }}</span>
+    <div class="ib-f">{% for f in files.get(m.id, []) %}<span class="ib-chip">📎 {{ f.filename }}</span>{% endfor %}{% if m.links %}<span class="ib-chip lnk">🔗 link{{ 'uri' if m.links.count('\n') else '' }}</span>{% endif %}</div>
+    {% if m.case_id %}<span class="ib-chip ok">✓ caz creat</span>{% endif %}</div>
+</a>
+{% else %}<div class="card muted" style="text-align:center;padding:30px">{{ 'Nicio comandă nouă de verificat.' if tab == 'nou' else 'Nimic aici.' }}</div>{% endfor %}
+{% endblock %}

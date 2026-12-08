@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import time
 import uuid
 import zipfile
 from datetime import date, datetime, timedelta
@@ -2779,6 +2780,297 @@ def cam_mapping():
     return render_template("admin/cam_mapping.html", groups=groups, cams=cams, maps=maps, CAM_QTY=CAM_QTY)
 
 
+# ---------------------------------------------------------------- Comenzi primite pe email (Gmail → 1LAB CAM)
+import gmailimport
+
+GMAIL_DEFAULT = "untiladentlab@gmail.com"
+
+
+def meta_get(k, default=""):
+    r = q("SELECT v FROM app_meta WHERE k=?", (k,), one=True)
+    return r["v"] if r else default
+
+
+def meta_set(k, v):
+    if q("SELECT 1 FROM app_meta WHERE k=?", (k,), one=True):
+        ex("UPDATE app_meta SET v=? WHERE k=?", (v, k))
+    else:
+        ex("INSERT INTO app_meta (k, v) VALUES (?, ?)", (k, v))
+
+
+def gmail_creds():
+    user = os.environ.get("GMAIL_USER") or meta_get("gmail_user", GMAIL_DEFAULT)
+    pw = os.environ.get("GMAIL_APP_PASSWORD") or meta_get("gmail_pass")
+    return user, (pw or "").replace(" ", "")
+
+
+def gmail_sync(force=False, budget=7.0):
+    """Aduce emailurile noi cu lucrări. Rulează cel mult o dată la 2 minute (sau imediat cu force),
+    pornit de pagina „Comenzi primite” și de ecranul TV de la CAM."""
+    user, pw = gmail_creds()
+    if not pw:
+        return None
+    now = time.time()
+    last = float(meta_get("gmail_last", "0") or 0)
+    lock = float(meta_get("gmail_lock", "0") or 0)
+    if (not force and now - last < 120) or now - lock < 60:
+        return None
+    meta_set("gmail_lock", str(now))
+    since = meta_get("gmail_since") or (date.today() - timedelta(days=2)).strftime("%Y/%m/%d")
+    if not meta_get("gmail_since"):
+        meta_set("gmail_since", since)
+
+    def known(mid):
+        return bool(q("SELECT 1 FROM inbox_mail WHERE msg_id=?", (mid,), one=True))
+
+    def save(m):
+        mid = ex("""INSERT INTO inbox_mail (msg_id, from_email, from_name, subject, body, links, received_at)
+                    VALUES (?,?,?,?,?,?,?)""", (m["msg_id"], m["from_email"], m["from_name"][:200], m["subject"][:300],
+                                                m["body"], "\n".join(m["links"]), m["received_at"]))
+        folder = upload_dir("inbox")
+        os.makedirs(folder, exist_ok=True)
+        for fn, data in m["files"]:
+            stored = uuid.uuid4().hex + os.path.splitext(fn)[1].lower()
+            path = os.path.join(folder, stored)
+            with open(path, "wb") as fh:
+                fh.write(data)
+            storage.push_file("inbox", stored, path)
+            ex("INSERT INTO inbox_files (mail_id, filename, stored_name, size) VALUES (?,?,?,?)", (mid, fn[:200], stored, len(data)))
+
+    try:
+        got, left = gmailimport.fetch(user, pw, since, known, save, budget=budget)
+        meta_set("gmail_error", "")
+        return dict(n=len(got), left=left)
+    except Exception as e:   # parolă greșită, IMAP indisponibil etc.: se arată în pagină
+        meta_set("gmail_error", f"{datetime.now().strftime('%d.%m %H:%M')} · {str(e)[:200]}")
+        return dict(error=str(e))
+    finally:
+        meta_set("gmail_last", str(time.time()))
+        meta_set("gmail_lock", "0")
+
+
+def _cam_by(cams, *must, nots=()):
+    return _cam_find(cams, *must, nots=nots)
+
+
+def guess_order(subject, body, filenames):
+    """Propunerea pentru recepție din textul emailului: servicii CAM, cantități, culoare, termen, referință."""
+    text = f"{subject}\n{body}\n{' '.join(filenames)}".lower()
+    cams = q("SELECT id, name, unit FROM work_types WHERE division='cam' AND deleted=0 AND active=1 ORDER BY pos, id")
+    num = lambda pat: (lambda m: int(m.group(1)) if m else None)(re.search(pat, text))
+    n_el = num(r"(\d{1,2})\s*(?:el\b|el\.|elem|elemente|unit|unități|buc|x\b|dinți|dinti)") or num(r"[x×]\s*(\d{1,2})\b")
+    n_pl = num(r"(\d{1,2})\s*(?:platform|implant|ti-?base|multi-?unit)")
+    items = []
+    if re.search(r"zirc|\bzr\b", text):
+        if re.search(r"multi\s*layer|\bml\b|full", text):
+            wid = _cam_by(cams, "multilayer", "full") or _cam_by(cams, "multilayer")
+        elif re.search(r"carcas|\bst\b|stratif", text):
+            wid = _cam_by(cams, "carcas st", nots=("stabilizator",)) or _cam_by(cams, "zirconiu", "cap")
+        else:
+            wid = _cam_by(cams, "multilayer", "full") or _cam_by(cams, "multilayer")
+        items.append((wid, n_el or 1))
+    if "pmma" in text and "gutier" not in text:
+        items.append((_cam_by(cams, "pmma", nots=("gutier",)), n_el or 1))
+    if "titan" in text or re.search(r"\bti\b", text):
+        if "abutment" in text or "bont" in text:
+            items.append((_cam_by(cams, "abutment"), n_el or 1))
+        else:
+            items.append((_cam_by(cams, "titan", "bar"), n_pl or 1))
+    if re.search(r"cr-?co|sinter|metal|schelet", text):
+        if "schelet" in text:
+            side = "inferioar" if re.search(r"inf|mandib", text) else "superioar"
+            items.append((_cam_by(cams, "scheletat", side, "neprelucr"), 1))
+        elif re.search(r"\bbar", text):
+            items.append((_cam_by(cams, "bară simplă") or _cam_by(cams, "bar", "cr-co"), 1))
+        elif "neprelucr" in text:
+            items.append((_cam_by(cams, "sinterizat", "neprelucr"), n_el or 1))
+        else:
+            items.append((_cam_by(cams, "sinterizat", "prelucrat", nots=("neprelucr",)), n_el or 1))
+    if re.search(r"model|print", text):
+        items.append((_cam_by(cams, "model printat") or _cam_by(cams, "model"), 1))
+    if "gutier" in text:
+        items.append((_cam_by(cams, "gutier"), 1))
+    items = [(w, q_) for w, q_ in items if w]
+    sh = re.search(r"\b(bl[1-4]|[a-d][1-4](?:[.,]5)?)\b", text)
+    due = None
+    m = re.search(r"\b(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\b", f"{subject}\n{body}")
+    if m:
+        try:
+            y = int(m.group(3)) if m.group(3) else date.today().year
+            y = y + 2000 if y < 100 else y
+            d = date(y, int(m.group(2)), int(m.group(1)))
+            if not m.group(3) and d < date.today():
+                d = date(y + 1, d.month, d.day)
+            if 0 <= (d - date.today()).days <= 60:
+                due = d.isoformat()
+        except ValueError:
+            pass
+    ref = re.sub(r"^\s*((re|fw|fwd|tr)\s*:\s*)+", "", subject or "", flags=re.I).strip()[:80]
+    return dict(items=items, shade=sh.group(1).upper().replace(",", ".") if sh else "", due=due, ref=ref)
+
+
+def inbox_client(from_email):
+    """Clientul CAM după adresa de email a expeditorului (contul lui sau emailul din CRM)."""
+    if not from_email:
+        return None
+    u = q("SELECT id FROM users WHERE lower(email)=? AND role='doctor' AND division='cam' AND active=1", (from_email.lower(),), one=True)
+    if u:
+        return u["id"]
+    c = q("SELECT id FROM clinics WHERE division='cam' AND lower(emails) LIKE ?", (f"%{from_email.lower()}%",), one=True)
+    if c:
+        u = q("SELECT id FROM users WHERE clinic_id=? AND role='doctor' AND active=1 ORDER BY id LIMIT 1", (c["id"],), one=True)
+        return u["id"] if u else None
+    return None
+
+
+@app.route("/cam/comenzi-primite", methods=["GET", "POST"])
+@perm_required("case_create")
+def cam_inbox():
+    if request.method == "POST" and request.form.get("action") == "sync":
+        r = gmail_sync(force=True)
+        if r is None:
+            flash("Gmail nu e conectat încă. Pune parola de aplicație mai jos." if not gmail_creds()[1] else "Se verifică deja; încearcă peste un minut.", "error")
+        elif r.get("error"):
+            flash("Nu m-am putut conecta la Gmail: " + r["error"][:160], "error")
+        else:
+            flash(f"Verificat. {r['n']} {'comandă nouă' if r['n'] == 1 else 'comenzi noi'}." + (f" Mai sunt {r['left']} de citit; apasă din nou." if r["left"] else ""), "ok")
+        return redirect(url_for("cam_inbox"))
+    if request.method == "POST" and request.form.get("action") == "gmail":
+        if g.user["role"] != "admin":
+            abort(403)
+        pw = request.form.get("gmail_pass", "").replace(" ", "")
+        meta_set("gmail_user", request.form.get("gmail_user", GMAIL_DEFAULT).strip() or GMAIL_DEFAULT)
+        if request.form.get("disconnect"):
+            meta_set("gmail_pass", "")
+            flash("Gmail a fost deconectat.", "ok")
+        elif pw:
+            meta_set("gmail_pass", pw)
+            meta_set("gmail_last", "0")
+            r = gmail_sync(force=True)
+            if r and r.get("error"):
+                flash("Parola a fost salvată, dar conexiunea a eșuat: " + r["error"][:160], "error")
+            else:
+                flash("Gmail conectat. Emailurile cu lucrări din ultimele 2 zile și de acum încolo apar aici.", "ok")
+        return redirect(url_for("cam_inbox"))
+    gmail_sync()
+    tab = request.args.get("t", "nou")
+    rows = q("SELECT * FROM inbox_mail WHERE status=? ORDER BY id DESC LIMIT 200", ("nou" if tab == "nou" else tab,))
+    files = {}
+    for f in q(f"SELECT * FROM inbox_files WHERE mail_id IN ({','.join(str(r['id']) for r in rows) or '0'}) ORDER BY id"):
+        files.setdefault(f["mail_id"], []).append(f)
+    counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) AS n FROM inbox_mail GROUP BY status")}
+    user, pw = gmail_creds()
+    last = float(meta_get("gmail_last", "0") or 0)
+    return render_template("cam_inbox.html", rows=rows, files=files, tab=tab, counts=counts, gmail_user=user, connected=bool(pw),
+                           gmail_error=meta_get("gmail_error"), last=datetime.fromtimestamp(last).strftime("%d.%m %H:%M") if last else "")
+
+
+@app.route("/cam/comenzi-primite/<int:mail_id>", methods=["GET", "POST"])
+@perm_required("case_create")
+def cam_inbox_item(mail_id):
+    m = q("SELECT * FROM inbox_mail WHERE id=?", (mail_id,), one=True) or abort(404)
+    files = q("SELECT * FROM inbox_files WHERE mail_id=? ORDER BY id", (mail_id,))
+    if request.method == "POST":
+        f = request.form
+        act = f.get("action")
+        if act in ("ignore", "restore"):
+            ex("UPDATE inbox_mail SET status=?, handled_by=? WHERE id=?", ("respins" if act == "ignore" else "nou", g.user["id"], mail_id))
+            flash("Emailul a fost mutat la „Nu sunt comenzi”." if act == "ignore" else "Emailul e din nou în lista de verificat.", "ok")
+            return redirect(url_for("cam_inbox"))
+        if act == "attach":
+            cid = q("SELECT id FROM cases WHERE code=?", (f.get("code", "").strip().upper(),), one=True)
+            if not cid:
+                flash("Nu am găsit cazul cu acest cod.", "error")
+                return redirect(url_for("cam_inbox_item", mail_id=mail_id))
+            n = inbox_files_to_case(files, cid["id"])
+            ex("UPDATE inbox_mail SET status='preluat', case_id=?, handled_by=? WHERE id=?", (cid["id"], g.user["id"], mail_id))
+            log_event(cid["id"], f"Fișiere adăugate din email ({n}): {m['subject'][:80]}")
+            flash(f"Fișierele au fost adăugate la cazul {f.get('code').upper()}.", "ok")
+            return redirect(url_for("case_detail", case_id=cid["id"]))
+        if act == "create":
+            doctor_id = f.get("doctor_id", type=int)
+            if not doctor_id or not q("SELECT 1 FROM users WHERE id=? AND role='doctor' AND division='cam'", (doctor_id,), one=True):
+                flash("Alege laboratorul și tehnicianul.", "error")
+                return redirect(url_for("cam_inbox_item", mail_id=mail_id))
+            its = []
+            for k in range(1, 7):
+                wid, qty = f.get(f"wt{k}", type=int), f.get(f"qty{k}", type=float) or 0
+                if wid and qty > 0:
+                    its.append({"work_type_id": wid, "variant": "stl", "qty": int(qty) if float(qty).is_integer() else qty, "teeth": []})
+            items, err = parse_items(json.dumps(its), doctor_id)
+            if err or not items:
+                flash(err or "Adaugă cel puțin un serviciu.", "error")
+                return redirect(url_for("cam_inbox_item", mail_id=mail_id))
+            code = next_case_code("cam")
+            urgent = 1 if f.get("urgent") else 0
+            notes = (f.get("notes", "").strip() + (f"\n\nLink-uri din email:\n{m['links']}" if m["links"] else "")).strip()
+            case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity, due_date, notes,
+                            price_total, variant, currency, stage, work_summary, urgent, due_time, division, created_by)
+                            VALUES (?,?,?,?,'',?,?,?,?,?,'stl',?,'nou',?,?,?,'cam',?)""",
+                         (code, doctor_id, f.get("ref", "").strip()[:80], items[0]["wt"]["id"], f.get("shade", "").strip()[:40],
+                          sum(it["qty"] for it in items), f.get("due_date") or None, notes,
+                          round(sum(it["price"] for it in items), 2), items[0]["wt"]["currency"], items_summary(items), urgent,
+                          clean_time(f.get("due_time")) if f.get("due_date") else "", g.user["id"]))
+            for pos, it in enumerate(items):
+                ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
+                      VALUES (?,?,?,'',?,'stl',?,?)""", (case_id, pos, it["wt"]["id"], it["qty"], it["price"], it["wt"]["currency"]))
+            log_event(case_id, f"Caz creat din email ({m['from_email']}): {m['subject'][:80]}")
+            n = inbox_files_to_case(files, case_id)
+            if n:
+                log_event(case_id, f"Încărcate {n} fișiere din email")
+            ex("UPDATE inbox_mail SET status='preluat', case_id=?, handled_by=? WHERE id=?", (case_id, g.user["id"], mail_id))
+            flash(f"Cazul {code} a fost creat și dat în lucru.", "ok")
+            return redirect(url_for("case_detail", case_id=case_id))
+    guess = guess_order(m["subject"], m["body"], [x["filename"] for x in files])
+    doctors = q("""SELECT u.id, u.name, COALESCE(NULLIF(u.clinic,''), u.name) AS clinic FROM users u
+                   WHERE u.role='doctor' AND u.division='cam' AND u.active=1 ORDER BY clinic, u.name""")
+    cams = q("SELECT id, name, unit, price, currency FROM work_types WHERE division='cam' AND deleted=0 AND active=1 ORDER BY category, pos, id")
+    return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, doctors=doctors, cams=cams,
+                           client=inbox_client(m["from_email"]),
+                           models=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".stl", ".ply", ".obj")])
+
+
+def inbox_files_to_case(files, case_id):
+    folder = upload_dir(case_id)
+    os.makedirs(folder, exist_ok=True)
+    n = 0
+    for x in files:
+        src = os.path.join(upload_dir("inbox"), x["stored_name"])
+        if not storage.ensure_local_file("inbox", x["stored_name"], src):
+            continue
+        stored = uuid.uuid4().hex + os.path.splitext(x["filename"])[1].lower()
+        dst = os.path.join(folder, stored)
+        with open(src, "rb") as a, open(dst, "wb") as b:
+            b.write(a.read())
+        storage.push_file(case_id, stored, dst)
+        ex("INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size) VALUES (?,?,?,?,?,?)",
+           (case_id, g.user["id"], "scan", x["filename"], stored, os.path.getsize(dst)))
+        n += 1
+    return n
+
+
+@app.route("/cam/comenzi-primite/fisier/<int:file_id>")
+@perm_required("case_create")
+def cam_inbox_file(file_id):
+    x = q("SELECT * FROM inbox_files WHERE id=?", (file_id,), one=True) or abort(404)
+    path = os.path.join(upload_dir("inbox"), x["stored_name"])
+    if not storage.ensure_local_file("inbox", x["stored_name"], path):
+        abort(404)
+    return send_file(path, as_attachment=not request.args.get("inline"), download_name=x["filename"])
+
+
+@app.context_processor
+def inject_inbox_count():
+    if g.get("user") is None or not is_lab():
+        return {}
+    try:
+        n = q("SELECT COUNT(*) AS n FROM inbox_mail WHERE status='nou'", one=True)["n"]
+    except Exception:
+        get_db().rollback()
+        n = 0
+    return dict(inbox_new=n)
+
+
 # ---------------------------------------------------------------- Ecranul din laborator (TV)
 def screen_token(new=False):
     row = q("SELECT v FROM app_meta WHERE k='screen_token'", one=True)
@@ -2933,6 +3225,11 @@ def lab_screen(token):
 def lab_screen_data(token):
     """Ecranul întreabă la câteva secunde: tabloul actualizat + lucrările intrate între timp."""
     div = screen_auth(token)
+    if div == "cam":
+        try:
+            gmail_sync(budget=5.0)   # comenzile din email ajung în „Comenzi primite” și când e deschis doar ecranul
+        except Exception:
+            pass
     after_c, after_r, after_d = (request.args.get(k, 0, type=int) for k in ("c", "r", "d"))
     mc, mr, md = screen_marks(div)
     arrivals = screen_arrivals(div, after_c, after_r, after_d if "d" in request.args else md)
