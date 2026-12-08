@@ -227,7 +227,8 @@ MIGRATIONS = {
                    ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
                    ("deleted", "INTEGER NOT NULL DEFAULT 0"),    # șters din liste; rămâne doar pentru istoricul cazurilor
                    ("pos", "INTEGER NOT NULL DEFAULT 0")],       # ordinea în categorie
-    "cases": [("created_by", "INTEGER"),   # cine a creat cazul (un doctor poate trimite în numele unui coleg de clinică)
+    "cases": [("del_req_by", "INTEGER"), ("del_req_reason", "TEXT NOT NULL DEFAULT ''"), ("del_req_at", "TEXT"),  # cerere de ștergere
+              ("created_by", "INTEGER"),   # cine a creat cazul (un doctor poate trimite în numele unui coleg de clinică)
               ("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
               ("stage", "TEXT"), ("implant", "TEXT NOT NULL DEFAULT ''"),
@@ -1074,12 +1075,17 @@ def user_perms(u):
         return set()
     if is_owner(u):
         return set(PERM_KEYS)
+    perms = None
     if u["perms"]:
         try:
-            return {p for p in json.loads(u["perms"]) if p in PERM_KEYS}
+            perms = {p for p in json.loads(u["perms"]) if p in PERM_KEYS}
         except ValueError:
             pass
-    return set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+    if perms is None:
+        perms = set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+    if u["role"] != "admin":
+        perms.discard("case_prices")  # prețul clientului pe caz îl văd doar administratorii
+    return perms
 
 
 def can(*perms):
@@ -3073,6 +3079,94 @@ def inbox_files_to_case(files, case_id):
            (case_id, g.user["id"], "scan", x["filename"], stored, os.path.getsize(dst)))
         n += 1
     return n
+
+
+# ---------------------------------------------------------------- Ștergerea cazurilor
+# Administratorii secundari doar cer ștergerea; doar proprietarul șterge definitiv (cu „STERG”).
+def purge_case(case_id):
+    for f in q("SELECT stored_name FROM files WHERE case_id=?", (case_id,)):
+        try:
+            storage.delete_file(case_id, f["stored_name"])
+        except Exception:
+            pass
+        try:
+            os.remove(os.path.join(upload_dir(case_id), f["stored_name"]))
+        except OSError:
+            pass
+    for sql in ("DELETE FROM tech_work WHERE case_id=?", "DELETE FROM step_done WHERE case_id=?",
+                "DELETE FROM step_taken WHERE case_id=?", "DELETE FROM step_redo WHERE case_id=?",
+                "DELETE FROM case_reopens WHERE case_id=?", "DELETE FROM cam_defects WHERE case_id=?",
+                "DELETE FROM comments WHERE case_id=?", "DELETE FROM files WHERE case_id=?",
+                "DELETE FROM events WHERE case_id=?", "DELETE FROM notif_log WHERE case_id=?",
+                "UPDATE stock_moves SET case_id=NULL WHERE case_id=?", "UPDATE inbox_mail SET case_id=NULL WHERE case_id=?",
+                "DELETE FROM case_items WHERE case_id=?", "DELETE FROM cases WHERE id=?"):
+        try:
+            ex(sql, (case_id,))
+        except Exception:
+            get_db().rollback()
+
+
+@app.route("/cazuri/<int:case_id>/stergere", methods=["POST"])
+@login_required
+def case_deletion(case_id):
+    c = get_case_or_404(case_id)
+    act, me = request.form.get("action"), g.user
+    back = request.form.get("next") or url_for("case_detail", case_id=case_id)
+    if not back.startswith("/"):
+        back = url_for("case_detail", case_id=case_id)
+    if me["role"] != "admin":
+        abort(403)
+    if act == "request" and not is_owner():
+        reason = request.form.get("reason", "").strip()[:300]
+        if not reason:
+            flash("Scrie motivul pentru care ceri ștergerea.", "error")
+            return redirect(back)
+        ex("UPDATE cases SET del_req_by=?, del_req_reason=?, del_req_at=datetime('now') WHERE id=?",
+           (me["id"], reason, case_id))
+        log_event(case_id, f"Ștergere solicitată: {reason}")
+        flash("Cererea de ștergere a fost trimisă proprietarului.", "ok")
+        return redirect(back)
+    if act == "cancel" and c["del_req_by"] and (is_owner() or c["del_req_by"] == me["id"]):
+        ex("UPDATE cases SET del_req_by=NULL, del_req_reason='', del_req_at=NULL WHERE id=?", (case_id,))
+        log_event(case_id, "Cererea de ștergere a fost respinsă" if is_owner() else "Cererea de ștergere a fost anulată")
+        flash("Cererea de ștergere a fost " + ("respinsă." if is_owner() else "anulată."), "ok")
+        return redirect(back)
+    if act == "delete" and is_owner():
+        if request.form.get("confirm", "").strip().upper() != "STERG":
+            flash("Ștergerea nu s-a făcut: trebuie scris STERG.", "error")
+            return redirect(back)
+        code = c["code"]
+        purge_case(case_id)
+        flash(f"Cazul {code} a fost șters definitiv.", "ok")
+        nxt = request.form.get("after") or ""
+        return redirect(nxt if nxt.startswith("/") else url_for("cases"))
+    abort(403)
+
+
+@app.route("/admin/cereri-stergere")
+@login_required
+def case_delete_requests():
+    if not is_owner():
+        abort(403)
+    rows = q("""SELECT c.id, c.code, c.patient_code, c.status, c.division, c.del_req_reason, c.del_req_at,
+                       COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name, d.name AS doctor_name, d.clinic AS clinic,
+                       r.name AS req_name
+                FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN work_types w ON w.id=c.work_type_id
+                LEFT JOIN users r ON r.id=c.del_req_by
+                WHERE c.del_req_by IS NOT NULL ORDER BY c.del_req_at""")
+    return render_template("case_delete_requests.html", rows=rows)
+
+
+@app.context_processor
+def inject_del_requests():
+    if g.get("user") is None or not is_owner():
+        return {}
+    try:
+        n = q("SELECT COUNT(*) AS n FROM cases WHERE del_req_by IS NOT NULL", one=True)["n"]
+    except Exception:
+        get_db().rollback()
+        n = 0
+    return dict(del_req_n=n)
 
 
 @app.route("/cam/comenzi-primite/fisier/<int:file_id>")

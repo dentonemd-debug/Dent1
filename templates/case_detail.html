@@ -342,7 +342,8 @@
     {% if can('work_log', 'salaries') %}
     {% from '_ops.html' import ops_picker %}
     <div class="card" id="manopere">
-      <h2>Plăți tehnicieni</h2>
+      <h2>{{ 'Plăți tehnicieni' if can('salaries') else 'Plata mea pe acest caz' }}</h2>
+      {% set work = work if can('salaries') else work|selectattr('tech_id', 'equalto', g.user.id)|list %}
       {% if work %}
       <table class="mini">
         {% for w in work %}<tr><td>{{ w.op_name }} ×{{ '%g'|format(w.qty) }}<div class="muted small">{{ w.tech_name }} · {{ w.done_on|d }}</div></td>
@@ -406,6 +407,8 @@
       </form>
     </div>
     {% endif %}
+
+    {% from '_delcase.html' import del_card with context %}{{ del_card(c) }}
 
     <div class="card">
       <h2>Istoric</h2>

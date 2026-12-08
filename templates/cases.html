@@ -53,7 +53,7 @@
     {% for c in rows %}
       {% set late = c.due_date and c.due_date < today and c.status not in ('gata','livrat','anulat') %}
       <tr class="click{{ ' prio' if c.urgent and c.status not in ('gata','livrat','anulat') }}" data-href="{{ url_for('case_detail', case_id=c.id) }}">
-        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a>{% if c.urgent and c.status not in ('gata','livrat','anulat') %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}{% if c.redo_open %} <span class="badge redo-b">↻ Refacere{% if c.redo_count > 1 %} #{{ c.redo_count }}{% endif %}</span>{% endif %}</td>
+        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a>{% if c.urgent and c.status not in ('gata','livrat','anulat') %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}{% if c.redo_open %} <span class="badge redo-b">↻ Refacere{% if c.redo_count > 1 %} #{{ c.redo_count }}{% endif %}</span>{% endif %}{% if c.del_req_by and g.user.role == 'admin' %} <span class="badge delreq-b">ștergere solicitată</span>{% endif %}</td>
         <td>{{ c.patient_code }}</td>
         {% if g.user.role != 'doctor' %}<td>{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>{% endif %}
         <td>{{ c.work_name or '—' }}{% if c.quantity > 1 and not c.work_summary %} <span class="muted">×{{ c.quantity }}</span>{% endif %}</td>

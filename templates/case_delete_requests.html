@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% from '_delcase.html' import del_button, del_dialogs with context %}
+{% block title %}Cereri de ștergere{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Cereri de ștergere</h1>
+  <p class="muted">Cazurile pe care administratorii au cerut să fie șterse. Doar tu le poți șterge definitiv.</p></div></div>
+{% if rows %}
+<div class="card" style="padding:0;overflow:auto"><table>
+  <thead><tr><th>Cod</th><th>Pacient · clinică</th><th>Lucrare</th><th>Motiv</th><th>Cerut de</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="nowrap"><a href="{{ url_for('case_detail', case_id=r.id) }}"><b>{{ r.code }}</b></a><div class="muted small">{{ STATUS_LABEL[r.status] }}</div></td>
+    <td>{{ r.patient_code or '—' }}<div class="muted small">{{ r.clinic or r.doctor_name }}</div></td>
+    <td>{{ r.work_name or '—' }}</td>
+    <td>„{{ r.del_req_reason }}”</td>
+    <td class="nowrap">{{ r.req_name or '—' }}<div class="muted small">{{ r.del_req_at|dt }}</div></td>
+    <td class="nowrap right"><form method="post" action="{{ url_for('case_deletion', case_id=r.id) }}" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('case_delete_requests') }}">
+        <button class="btn sm" name="action" value="cancel">Respinge</button></form>
+      {{ del_button(r, next=url_for('case_delete_requests'), after=url_for('case_delete_requests')) }}</td>
+  </tr>{% endfor %}</tbody></table></div>
+{{ del_dialogs() }}
+{% else %}<div class="card muted" style="text-align:center;padding:30px">Nicio cerere de ștergere.</div>{% endif %}
+{% endblock %}

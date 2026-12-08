@@ -1,0 +1,64 @@
+{# Ștergerea cazului: proprietarul șterge definitiv (2 ferestre + STERG); ceilalți administratori doar cer ștergerea. #}
+{% macro del_button(c, next='', after='', label='Șterge definitiv', cls='btn sm danger') %}
+<button type="button" class="{{ cls }}" data-delcase="{{ c.id }}" data-code="{{ c.code }}"
+  data-url="{{ url_for('case_deletion', case_id=c.id) }}" data-next="{{ next }}" data-after="{{ after }}">{{ label }}</button>
+{% endmacro %}
+
+{% macro del_dialogs() %}
+<dialog class="dlg" id="dc1"><div class="dlg-b">
+  <h3 style="margin:0 0 8px">Ștergi cazul <span data-dc-code></span>?</h3>
+  <p class="muted" style="margin:0 0 14px">Se șterg și fișierele, pozele, etapele bifate, manoperele tehnicienilor și istoricul cazului.</p>
+  <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn" data-dc-close>Renunță</button>
+    <button type="button" class="btn danger" id="dc-next">Continuă</button></div></div></dialog>
+<dialog class="dlg" id="dc2"><form method="post" class="dlg-b" id="dc-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete">
+  <input type="hidden" name="next"><input type="hidden" name="after">
+  <h3 style="margin:0 0 8px;color:var(--danger)">Confirmare finală · <span data-dc-code></span></h3>
+  <p style="margin:0 0 8px">Scrie <b>STERG</b> ca să ștergi definitiv. Cazul nu se mai poate recupera.</p>
+  <input name="confirm" id="dc-in" autocomplete="off" placeholder="STERG" style="width:100%;margin-bottom:12px">
+  <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" class="btn" data-dc-close>Renunță</button>
+    <button class="btn danger" id="dc-go" disabled>🗑 Șterge definitiv</button></div></form></dialog>
+<script>
+(() => {
+  const d1 = document.getElementById('dc1'), d2 = document.getElementById('dc2'), f = document.getElementById('dc-form'),
+        inp = document.getElementById('dc-in'), go = document.getElementById('dc-go');
+  let cur = null;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-delcase]'); if (!b) return;
+    cur = b; document.querySelectorAll('[data-dc-code]').forEach(s => s.textContent = b.dataset.code); d1.showModal();
+  });
+  document.querySelectorAll('[data-dc-close]').forEach(x => x.onclick = () => { d1.close(); d2.close(); });
+  document.getElementById('dc-next').onclick = () => {
+    d1.close(); f.action = cur.dataset.url; f.next.value = cur.dataset.next || ''; f.after.value = cur.dataset.after || '';
+    inp.value = ''; go.disabled = true; d2.showModal(); inp.focus();
+  };
+  inp.addEventListener('input', () => { go.disabled = inp.value.trim().toUpperCase() !== 'STERG'; });
+})();
+</script>
+{% endmacro %}
+
+{% macro del_card(c) %}
+{% if g.user.role == 'admin' %}
+<div class="card delzone">
+  <h2>Ștergere caz</h2>
+  {% if c.del_req_by %}<div class="delreq">⚠ <b>Ștergere solicitată</b>{% if c.del_req_reason %}: „{{ c.del_req_reason }}”{% endif %}<div class="muted small">{{ c.del_req_at|dt }}</div></div>{% endif %}
+  {% if is_owner() %}
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      {% if c.del_req_by %}<form method="post" action="{{ url_for('case_deletion', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm" name="action" value="cancel">Respinge cererea</button></form>{% endif %}
+      {{ del_button(c, label='🗑 Șterge cazul definitiv') }}
+    </div>
+    {{ del_dialogs() }}
+  {% elif c.del_req_by %}
+    {% if c.del_req_by == g.user.id %}<form method="post" action="{{ url_for('case_deletion', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm" name="action" value="cancel">Anulează cererea</button></form>
+    {% else %}<p class="muted small" style="margin:0">Așteaptă decizia proprietarului.</p>{% endif %}
+  {% else %}
+    <form method="post" action="{{ url_for('case_deletion', case_id=c.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="request">
+      <div class="field"><label>Motivul ștergerii *</label><input name="reason" required maxlength="300" placeholder="ex. caz dublat, introdus din greșeală"></div>
+      <button class="btn sm">Solicită ștergerea</button>
+      <p class="muted small" style="margin:6px 0 0">Doar proprietarul poate șterge definitiv. Cererea ajunge la el.</p>
+    </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}

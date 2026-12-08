@@ -43,6 +43,7 @@
         <a href="{{ url_for('case_new') }}" class="{{ 'on' if ep == 'case_new' }}">{{ D.new }}</a>
       {% endif %}
       {% if D.key == 'cam' and can('case_create') %}<a href="{{ url_for('cam_inbox') }}" class="{{ 'on' if ep in ('cam_inbox','cam_inbox_item') }}">Comenzi primite{% if inbox_new %} <span class="nav-badge">{{ inbox_new }}</span>{% endif %}</a>{% endif %}
+      {% if del_req_n %}<a href="{{ url_for('case_delete_requests') }}" class="{{ 'on' if ep == 'case_delete_requests' }}">Cereri de ștergere <span class="nav-badge">{{ del_req_n }}</span></a>{% endif %}
       {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}
       <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ D.my_cases if g.user.role == 'doctor' else D.cases }}</a>
       {% if g.user.role == 'doctor' %}
