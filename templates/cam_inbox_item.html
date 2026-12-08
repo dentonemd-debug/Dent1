@@ -13,7 +13,9 @@
     {% if m.links %}<div style="margin-top:10px"><b class="small">Link-uri cu fișiere</b> <span class="muted small">— descarcă-le și încarcă-le în caz după creare</span>
       {% for l in m.links.split('\n') %}<div><a href="{{ l }}" target="_blank" rel="noopener">🔗 {{ l[:90] }}{{ '…' if l|length > 90 }}</a></div>{% endfor %}</div>{% endif %}
   </div>
-  <div class="card"><h2>Fișiere · {{ files|length }}</h2>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Fișiere · {{ files|length }}</h2>
+    {% if files|length > 1 %}<button type="button" class="btn sm" id="ib-zip" data-name="{{ (m.subject or 'email')|replace('/', ' ') }}"
+      data-files='[{% for x in files %}{"n":{{ x.filename|tojson }},"u":"{{ url_for('cam_inbox_file', file_id=x.id) }}"}{{ "," if not loop.last }}{% endfor %}]'>⬇ Descarcă toate (.zip)</button>{% endif %}</div>
     {% for f in files %}<div class="row" style="justify-content:space-between;padding:4px 0"><span>📎 {{ f.filename }}</span><a class="small" href="{{ url_for('cam_inbox_file', file_id=f.id) }}">{{ (f.size / 1048576)|round(1) }} MB ⬇</a></div>{% else %}<p class="ib-nofile">{{ "⚠ Fără fișiere atașate — vezi link-urile de mai sus." if m.links else "⚠ Emailul nu are fișiere. Cere-le clientului sau adaugă-le după ce creezi cazul." }}</p>{% endfor %}
     {% if models %}
     <div class="viewer" id="viewer" style="margin-top:10px;height:340px"
@@ -72,6 +74,31 @@
   };
   doc?.addEventListener('change', upd); upd();
 })();
+</script>
+<script src="{{ url_for('static', filename='jszip.min.js') }}"></script>
+<script>
+document.getElementById('ib-zip')?.addEventListener('click', async e => {
+  const b = e.currentTarget, list = JSON.parse(b.dataset.files), lbl = b.textContent;
+  b.disabled = true;
+  try {
+    const zip = new JSZip(), used = {};
+    for (let i = 0; i < list.length; i++) {
+      b.textContent = `Se pregătește ${i + 1}/${list.length}…`;
+      const r = await fetch(list[i].u, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error(list[i].n);
+      let n = list[i].n;
+      if (used[n]) { const k = n.lastIndexOf('.'); n = (k > 0 ? n.slice(0, k) : n) + ` (${used[list[i].n]})` + (k > 0 ? n.slice(k) : ''); }
+      used[list[i].n] = (used[list[i].n] || 0) + 1;
+      zip.file(n, await r.blob());
+    }
+    b.textContent = 'Se arhivează…';
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = (b.dataset.name.trim() || 'email') + '.zip'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  } catch (err) { alert('Nu s-a putut descărca: ' + err.message); }
+  b.disabled = false; b.textContent = lbl;
+});
 </script>
 <script>document.getElementById('ib-more')?.addEventListener('click',()=>{const h=[...document.querySelectorAll('.ib-item')].find(x=>x.style.display==='none');if(h)h.style.display='';});</script>
 {% if models %}
