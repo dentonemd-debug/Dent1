@@ -25,7 +25,7 @@
 {% endblock %}
 {% block content %}
 <div class="head"><div><h1>Comenzi primite · email</h1>
-  <p class="muted">Emailurile cu lucrări (STL, PLY, OBJ, ZIP, exocad sau link Google Drive) de pe <b>{{ gmail_user }}</b>. Le verifici, completezi și le dai în lucru.</p></div>
+  <p class="muted">Toate emailurile primite (cu sau fără fișiere) de pe <b>{{ gmail_user }}</b>. Le verifici, completezi și le dai în lucru.</p></div>
   <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="sync"><button class="btn">↻ Verifică acum</button></form>
 </div>
 {% if not connected %}
@@ -64,7 +64,8 @@
     <div class="ib-s">{{ m.subject or '(fără subiect)' }}</div>
     <div class="muted small ib-b">{{ m.body[:160] }}</div></div>
   <div class="ib-r"><span class="muted small">{{ m.received_at[:16]|replace('T',' ') if m.received_at else m.created_at|dt }}</span>
-    <div class="ib-f">{% for f in files.get(m.id, []) %}<span class="ib-chip">📎 {{ f.filename }}</span>{% endfor %}{% if m.links %}<span class="ib-chip lnk">🔗 link{{ 'uri' if m.links.count('\n') else '' }}</span>{% endif %}</div>
+    <div class="ib-f">{% for f in files.get(m.id, []) %}<span class="ib-chip">📎 {{ f.filename }}</span>{% endfor %}{% if m.links %}<span class="ib-chip lnk">🔗 link{{ 'uri' if m.links.count('\n') else '' }}</span>{% endif %}
+      {% if not files.get(m.id) and not m.links %}<span class="ib-chip nofile">⚠ fără fișiere</span>{% endif %}</div>
     {% if m.case_id %}<span class="ib-chip ok">✓ caz creat</span>{% endif %}</div>
 </a>
 {% else %}<div class="card muted" style="text-align:center;padding:30px">{{ 'Nicio comandă nouă de verificat.' if tab == 'nou' else 'Nimic aici.' }}</div>{% endfor %}

@@ -95,7 +95,7 @@ body{padding-top:calc(1.6vw + 26px)}
 (() => {
   const TOKEN = {{ token|tojson }}, DIV = {{ div|tojson }};
   const BASE = '/tv/' + encodeURIComponent(TOKEN), Q = DIV === 'lab' ? '' : '&parte=' + DIV;
-  let markC = {{ mark_case }}, markR = {{ mark_reopen }}, markD = {{ mark_done }};
+  let markC = {{ mark_case }}, markR = {{ mark_reopen }}, markD = {{ mark_done }}, markE = {{ mark_mail }};
   const $ = id => document.getElementById(id);
   const clock = () => { const d = new Date(); $('clk').textContent = d.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
     $('day').textContent = d.toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' }); };
@@ -141,11 +141,11 @@ body{padding-top:calc(1.6vw + 26px)}
     if (!pending.length) { $('toast').classList.remove('show'); return; }
     const a = pending[pending.length - 1];
     $('toast').className = 'toast show' + (a.kind === 'refacere' ? ' redo' : '') + (a.urgent ? ' urg' : '');
-    $('tk').textContent = (a.urgent ? 'URGENT · ' : '') + (a.kind === 'refacere' ? 'REFACERE' : a.kind === 'deblocat' ? 'LUCRARE NOUĂ · SEPARAREA E GATA' : a.kind === 'dela1lab' ? 'LUCRARE NOUĂ · DE LA 1LAB' : 'LUCRARE NOUĂ');
+    $('tk').textContent = (a.urgent ? 'URGENT · ' : '') + (a.kind === 'refacere' ? 'REFACERE' : a.kind === 'deblocat' ? 'LUCRARE NOUĂ · SEPARAREA E GATA' : a.kind === 'dela1lab' ? 'LUCRARE NOUĂ · DE LA 1LAB' : a.kind === 'email' ? 'COMANDĂ PE EMAIL · AȘTEAPTĂ CONFIRMARE' : 'LUCRARE NOUĂ');
     $('tw').textContent = a.work;
     $('tc').textContent = (a.clinic ? 'de la ' + a.clinic + ' · ' : '') + a.code + (a.due ? ' · termen ' + a.due.split('-').reverse().slice(0, 2).join('.') : '');
     $('tm').textContent = pending.length > 1 ? '+ încă ' + (pending.length - 1) + ' lucrări intrate acum' : '';
-    $('toast').onclick = () => { hideToast(); openCase(a.id); };
+    $('toast').onclick = () => { hideToast(); if (a.id) openCase(a.id); };
     clearTimeout(toastT); toastT = setTimeout(hideToast, 30000);
   };
   const hideToast = () => { pending = []; $('toast').classList.remove('show'); };
@@ -175,7 +175,7 @@ body{padding-top:calc(1.6vw + 26px)}
   const iso = d => d.toISOString().slice(0, 19).replace('T', ' ');
   const nightKey = () => 'tv-night-' + new Date().toISOString().slice(0, 10);
   const poll = async () => {
-    let url = BASE + '/date?c=' + markC + '&r=' + markR + '&d=' + markD + Q;
+    let url = BASE + '/date?c=' + markC + '&r=' + markR + '&d=' + markD + '&e=' + markE + Q;
     const now = new Date();
     const wantNight = soundOn && !quiet(now) && now.getHours() < 12 && !localStorage.getItem(nightKey());
     if (wantNight) {
@@ -186,14 +186,15 @@ body{padding-top:calc(1.6vw + 26px)}
     try {
       const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw 0;
       const d = await r.json();
-      $('board').innerHTML = d.board; markC = d.c; markR = d.r; markD = d.d;
+      $('board').innerHTML = d.board; markC = d.c; markR = d.r; markD = d.d; if (d.e != null) markE = d.e;
       $('live').textContent = 'Actualizat ' + now.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('live').className = '';
       if (wantNight && 'night' in d) {
         try { localStorage.setItem(nightKey(), '1'); } catch (_) {}
         if (d.night > 0) announce(d.night === 1 ? 'Peste noapte a intrat o lucrare nouă. Acordați atenție.' : 'Peste noapte au intrat ' + d.night + ' lucrări noi. Acordați atenție.');
       }
       d.arrivals.forEach(a => {
-        fresh.set(a.id, Date.now() + 5 * 60000); pending.push(a);
+        if (a.id) fresh.set(a.id, Date.now() + 5 * 60000); pending.push(a);
+        if (a.kind === 'email') announce('Comandă nouă pe email' + (a.clinic ? ' de la ' + a.clinic : '') + '. Așteaptă confirmare.'); else
         if (a.kind === 'dela1lab') announce((a.urgent ? 'Atenție, urgent! ' : '') + 'Lucrare de la 1LAB: ' + low(a.work) + '.'); else
         announce((a.urgent ? 'Atenție, urgent! ' : '') + (a.kind === 'refacere' ? 'Refacere' : 'Lucrare nouă') + (a.clinic ? ' de la ' + a.clinic : '') + ': ' + low(a.work) + '.' + (a.kind === 'deblocat' ? ' Separarea este gata.' : ''));
         if (a.urgent) announce('Repet: ' + (a.kind === 'refacere' ? 'refacere' : 'lucrare nouă') + ', ' + low(a.work) + '.');

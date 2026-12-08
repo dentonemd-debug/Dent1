@@ -14,7 +14,7 @@
       {% for l in m.links.split('\n') %}<div><a href="{{ l }}" target="_blank" rel="noopener">🔗 {{ l[:90] }}{{ '…' if l|length > 90 }}</a></div>{% endfor %}</div>{% endif %}
   </div>
   <div class="card"><h2>Fișiere · {{ files|length }}</h2>
-    {% for f in files %}<div class="row" style="justify-content:space-between;padding:4px 0"><span>📎 {{ f.filename }}</span><a class="small" href="{{ url_for('cam_inbox_file', file_id=f.id) }}">{{ (f.size / 1048576)|round(1) }} MB ⬇</a></div>{% else %}<p class="muted small">Fără atașamente (vezi link-urile).</p>{% endfor %}
+    {% for f in files %}<div class="row" style="justify-content:space-between;padding:4px 0"><span>📎 {{ f.filename }}</span><a class="small" href="{{ url_for('cam_inbox_file', file_id=f.id) }}">{{ (f.size / 1048576)|round(1) }} MB ⬇</a></div>{% else %}<p class="ib-nofile">{{ "⚠ Fără fișiere atașate — vezi link-urile de mai sus." if m.links else "⚠ Emailul nu are fișiere. Cere-le clientului sau adaugă-le după ce creezi cazul." }}</p>{% endfor %}
     {% if models %}
     <div class="viewer" id="viewer" style="margin-top:10px;height:340px"
          data-models='[{% for x in models %}{"id":{{ x.id }},"name":{{ x.filename|tojson }},"kind":"scan","url":"{{ url_for('cam_inbox_file', file_id=x.id, inline=1) }}"}{{ "," if not loop.last }}{% endfor %}]'>

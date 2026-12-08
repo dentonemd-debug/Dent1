@@ -1,4 +1,4 @@
-"""Import automat din Gmail: emailurile cu lucrări (STL / PLY / OBJ / ZIP / exocad sau link Google Drive)
+"""Import automat din Gmail: toate emailurile primite (cu sau fără STL / PLY / OBJ / ZIP / exocad / link)
 ajung în „Comenzi primite” la 1LAB CAM. Conexiune IMAP cu o parolă de aplicație Google (nu parola contului)."""
 import email
 import imaplib
@@ -73,7 +73,8 @@ def fetch(user, password, since, known, save, budget=7.0, limit=6):
     try:
         M.login(user, password)
         M.select("INBOX", readonly=False)
-        query = f'after:{since} -label:{LABEL} (has:attachment OR drive.google.com OR wetransfer OR we.tl OR dropbox)'
+        # toate emailurile primite (și cele fără fișiere), fără reclame / rețele sociale / notificări automate
+        query = f'after:{since} -label:{LABEL} -category:promotions -category:social -category:updates -category:forums'
         typ, data = M.uid("search", None, "X-GM-RAW", '"' + query.replace('"', "") + '"')
         uids = (data[0] or b"").split() if typ == "OK" else []
         for uid in uids[:limit]:
@@ -84,7 +85,7 @@ def fetch(user, password, since, known, save, budget=7.0, limit=6):
                 continue
             seen += 1
             m = parse(d[0][1])
-            if (m["files"] or m["links"]) and not (m["msg_id"] and known(m["msg_id"])):
+            if not (m["msg_id"] and known(m["msg_id"])):
                 save(m)
                 out.append(m["subject"])
             M.uid("store", uid, "+X-GM-LABELS", f'("{LABEL}")')

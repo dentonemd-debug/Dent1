@@ -3146,7 +3146,12 @@ def screen_board(div):
                  late=sum(1 for r in rows if r["c"]["due_date"] and r["c"]["due_date"] < today_s),
                  today=sum(1 for r in rows if r["c"]["due_date"] == today_s),
                  wait=sum(1 for r in rows if r["cur"] and not r["cur"]["working"]))
-    return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div],
+    inbox = []
+    if div == "cam":
+        inbox = q("""SELECT m.id, m.from_name, m.from_email, m.subject, m.received_at,
+                     (SELECT COUNT(*) FROM inbox_files f WHERE f.mail_id=m.id) AS n_files, m.links
+                     FROM inbox_mail m WHERE m.status='nou' ORDER BY m.received_at DESC, m.id DESC LIMIT 30""")
+    return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div], inbox=inbox,
                 tomorrow_s=date.fromordinal(date.today().toordinal() + 1).isoformat())
 
 
@@ -3217,6 +3222,10 @@ def screen_marks(div):
     return mc, mr, md
 
 
+def inbox_mark():
+    return q("SELECT MAX(id) AS m FROM inbox_mail", one=True)["m"] or 0
+
+
 @app.route("/ecran/<token>")
 @app.route("/tv/<token>", endpoint="lab_screen_short")
 def lab_screen(token):
@@ -3226,7 +3235,8 @@ def lab_screen(token):
     xmas = (t.month == 12) or (t.month == 1 and t.day <= 10)   # tema de sărbători: 1 decembrie – 10 ianuarie
     if request.args.get("tema") in ("craciun", "off"):
         xmas = request.args.get("tema") == "craciun"
-    return render_template("screen.html", token=token, div=div, mark_case=mc, mark_reopen=mr, mark_done=md, xmas=xmas, **screen_board(div))
+    return render_template("screen.html", token=token, div=div, mark_case=mc, mark_reopen=mr, mark_done=md, mark_mail=inbox_mark(),
+                           xmas=xmas, **screen_board(div))
 
 
 @app.route("/tv/<token>/date")
@@ -3241,8 +3251,13 @@ def lab_screen_data(token):
     after_c, after_r, after_d = (request.args.get(k, 0, type=int) for k in ("c", "r", "d"))
     mc, mr, md = screen_marks(div)
     arrivals = screen_arrivals(div, after_c, after_r, after_d if "d" in request.args else md)
+    if div == "cam":
+        after_e = request.args.get("e", 0, type=int)
+        for m in q("SELECT id, from_name, from_email, subject FROM inbox_mail WHERE id>? AND status='nou' ORDER BY id", (after_e,)):
+            arrivals.append(dict(kind="email", id=None, code="email", work=m["subject"] or "(fără subiect)",
+                                 clinic=m["from_name"] or m["from_email"], urgent=False, due=""))
     out = dict(board=render_template("_screen_board.html", **screen_board(div)), arrivals=arrivals,
-               c=max(mc, after_c), r=max(mr, after_r), d=max(md, after_d))
+               c=max(mc, after_c), r=max(mr, after_r), d=max(md, after_d), e=inbox_mark())
     # Rezumatul de dimineață: câte lucrări au intrat între două momente (ecranul trimite orele în UTC)
     frm, to = request.args.get("from", ""), request.args.get("to", "")
     if re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", frm) and re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", to):
