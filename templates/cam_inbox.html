@@ -1,5 +1,28 @@
 {% extends 'base.html' %}
-{% block title %}Comenzi primite{% endblock %}
+{% block title %}Comenzi primite{% if connected %}
+<script>
+(async () => {
+  const box = document.getElementById('ibsync'), txt = box.querySelector('span');
+  let got = 0;
+  for (let i = 0; i < 40; i++) {
+    let d;
+    try {
+      const fd = new FormData(); fd.append('csrf_token', {{ csrf_token()|tojson }});
+      const r = await fetch({{ url_for('cam_inbox_sync')|tojson }}, { method: 'POST', body: fd, credentials: 'same-origin' });
+      d = await r.json();
+    } catch (_) { break; }
+    if (d.error) { box.hidden = false; txt.textContent = '⚠ ' + d.error; return; }
+    if (d.busy) { if (i === 0) await new Promise(r => setTimeout(r, 4000)); else break; continue; }
+    got += d.n;
+    if (d.left > 0 || d.n) { box.hidden = false; txt.textContent = `Se importă din Gmail… ${got} noi până acum` + (d.left ? `, mai sunt ~${d.left} de citit` : ''); }
+    if (!d.left) break;
+  }
+  if (got) location.reload();
+  else box.hidden = true;
+})();
+</script>
+{% endif %}
+{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Comenzi primite · email</h1>
   <p class="muted">Emailurile cu lucrări (STL, PLY, OBJ, ZIP, exocad sau link Google Drive) de pe <b>{{ gmail_user }}</b>. Le verifici, completezi și le dai în lucru.</p></div>
@@ -29,6 +52,7 @@
       <button class="btn sm">Salvează</button><button class="btn sm danger" name="disconnect" value="1" onclick="return confirm('Deconectezi Gmail?')">Deconectează</button></form></details>{% endif %}
 </div>
 {% endif %}
+{% if connected %}<div class="ib-sync" id="ibsync" hidden>⏳ <span>Se citesc emailurile noi…</span></div>{% endif %}
 <div class="tabs" style="margin-bottom:12px">
   <a href="{{ url_for('cam_inbox') }}" class="{{ 'on' if tab == 'nou' }}">De verificat <b>{{ counts.get('nou', 0) }}</b></a>
   <a href="{{ url_for('cam_inbox', t='preluat') }}" class="{{ 'on' if tab == 'preluat' }}">Date în lucru <b>{{ counts.get('preluat', 0) }}</b></a>
@@ -44,4 +68,27 @@
     {% if m.case_id %}<span class="ib-chip ok">✓ caz creat</span>{% endif %}</div>
 </a>
 {% else %}<div class="card muted" style="text-align:center;padding:30px">{{ 'Nicio comandă nouă de verificat.' if tab == 'nou' else 'Nimic aici.' }}</div>{% endfor %}
+{% if connected %}
+<script>
+(async () => {
+  const box = document.getElementById('ibsync'), txt = box.querySelector('span');
+  let got = 0;
+  for (let i = 0; i < 40; i++) {
+    let d;
+    try {
+      const fd = new FormData(); fd.append('csrf_token', {{ csrf_token()|tojson }});
+      const r = await fetch({{ url_for('cam_inbox_sync')|tojson }}, { method: 'POST', body: fd, credentials: 'same-origin' });
+      d = await r.json();
+    } catch (_) { break; }
+    if (d.error) { box.hidden = false; txt.textContent = '⚠ ' + d.error; return; }
+    if (d.busy) { if (i === 0) await new Promise(r => setTimeout(r, 4000)); else break; continue; }
+    got += d.n;
+    if (d.left > 0 || d.n) { box.hidden = false; txt.textContent = `Se importă din Gmail… ${got} noi până acum` + (d.left ? `, mai sunt ~${d.left} de citit` : ''); }
+    if (!d.left) break;
+  }
+  if (got) location.reload();
+  else box.hidden = true;
+})();
+</script>
+{% endif %}
 {% endblock %}

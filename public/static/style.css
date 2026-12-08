@@ -653,3 +653,4 @@ tr.u-off td:not(:last-child){opacity:.5}
 .nav-badge{display:inline-block;background:#A8213F;color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:0 7px;margin-left:4px;vertical-align:1px}
 .ib-item select{flex:1;min-width:0}.ib-item input{width:84px !important;flex:none}
 .ib-urg{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-weight:600}.ib-urg input{width:auto;margin:0}
+.ib-sync{background:#eef2ff;color:#3b4aa0;border-radius:10px;padding:9px 12px;margin:0 0 12px;font-weight:600;font-size:14px}

@@ -2838,7 +2838,7 @@ def gmail_sync(force=False, budget=7.0):
             ex("INSERT INTO inbox_files (mail_id, filename, stored_name, size) VALUES (?,?,?,?)", (mid, fn[:200], stored, len(data)))
 
     try:
-        got, left = gmailimport.fetch(user, pw, since, known, save, budget=budget)
+        got, left = gmailimport.fetch(user, pw, since, known, save, budget=budget, limit=25)
         meta_set("gmail_error", "")
         return dict(n=len(got), left=left)
     except Exception as e:   # parolă greșită, IMAP indisponibil etc.: se arată în pagină
@@ -2952,9 +2952,8 @@ def cam_inbox():
             else:
                 flash("Gmail conectat. Emailurile cu lucrări din ultimele 2 zile și de acum încolo apar aici.", "ok")
         return redirect(url_for("cam_inbox"))
-    gmail_sync()
     tab = request.args.get("t", "nou")
-    rows = q("SELECT * FROM inbox_mail WHERE status=? ORDER BY id DESC LIMIT 200", ("nou" if tab == "nou" else tab,))
+    rows = q("SELECT * FROM inbox_mail WHERE status=? ORDER BY received_at DESC, id DESC LIMIT 200", ("nou" if tab == "nou" else tab,))
     files = {}
     for f in q(f"SELECT * FROM inbox_files WHERE mail_id IN ({','.join(str(r['id']) for r in rows) or '0'}) ORDER BY id"):
         files.setdefault(f["mail_id"], []).append(f)
@@ -2963,6 +2962,15 @@ def cam_inbox():
     last = float(meta_get("gmail_last", "0") or 0)
     return render_template("cam_inbox.html", rows=rows, files=files, tab=tab, counts=counts, gmail_user=user, connected=bool(pw),
                            gmail_error=meta_get("gmail_error"), last=datetime.fromtimestamp(last).strftime("%d.%m %H:%M") if last else "")
+
+
+@app.route("/cam/comenzi-primite/sincronizare", methods=["POST"])
+@perm_required("case_create")
+def cam_inbox_sync():
+    """Pagina cheamă asta în buclă cât timp mai sunt emailuri de citit (fiecare cerere citește cât încape în câteva secunde)."""
+    r = gmail_sync(force=True, budget=8.0) or {}
+    return jsonify(n=r.get("n", 0), left=r.get("left", 0), error=r.get("error", ""), busy=not r,
+                   total=q("SELECT COUNT(*) AS n FROM inbox_mail WHERE status='nou'", one=True)["n"])
 
 
 @app.route("/cam/comenzi-primite/<int:mail_id>", methods=["GET", "POST"])
