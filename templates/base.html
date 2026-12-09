@@ -56,7 +56,7 @@
         <a href="{{ url_for('scanner') }}">Scanează QR</a>
         {% if D.key == 'cam' %}<a href="{{ url_for('cam_batches') }}" class="{{ 'on' if ep == 'cam_batches' }}">Șarje</a>{% endif %}{% endif %}
         {% if can('stock') %}<a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>{% endif %}
-        {% if can('work_log') and not can('salaries') %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
+        {% if can('work_log') and not can('salaries') and sees_own_pay() %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
       {% endif %}
       {% if can('crm', 'price_list') %}
         <div class="sep">Clienți</div>

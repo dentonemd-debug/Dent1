@@ -1041,6 +1041,11 @@ def is_lab():
     return g.user is not None and g.user["role"] in STAFF_ROLES
 
 
+def sees_own_pay(u=None):
+    """„Manoperele mele” (salariul pe manopere) — doar pentru cei care lucrează la 1LAB; la 1LAB CAM salariul e fix."""
+    return can("salaries") or "lab" in user_divs(u)
+
+
 def user_divs(u=None):
     """Părțile la care are acces utilizatorul, în ordine (lab, cam)."""
     u = u if u is not None else g.get("user")
@@ -1246,7 +1251,7 @@ def next_stage(c):
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
-                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, is_owner=is_owner, today=date.today().isoformat(),
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, is_owner=is_owner, today=date.today().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
@@ -4325,7 +4330,7 @@ def admin_fixed_salary(tech_id):
 @app.route("/salarizare/<int:tech_id>")
 @roles_required(*STAFF_ROLES)
 def salary_view(tech_id):
-    if not can("salaries") and tech_id != g.user["id"]:
+    if not can("salaries") and (tech_id != g.user["id"] or not sees_own_pay()):
         abort(404)
     p = report_period() if (request.args.get("de") or request.args.get("luna") or can("salaries")) else _this_month()
     return render_template("salary_view.html", d=salary_data(tech_id, p), p=p, presets=report_presets())
@@ -4342,6 +4347,8 @@ def _this_month():
 @app.route("/manoperele-mele")
 @roles_required(*STAFF_ROLES)
 def my_work():
+    if not sees_own_pay():
+        abort(404)
     return redirect(url_for("admin_salaries") if can("salaries") else url_for("salary_view", tech_id=g.user["id"]))
 
 
@@ -4349,7 +4356,7 @@ def my_work():
 @roles_required(*STAFF_ROLES)
 def salary_file(tech_id, fmt):
     import reports
-    if fmt not in ("pdf", "xlsx") or (not can("salaries") and tech_id != g.user["id"]):
+    if fmt not in ("pdf", "xlsx") or (not can("salaries") and (tech_id != g.user["id"] or not sees_own_pay())):
         abort(404)
     p = report_period() if (request.args.get("de") or request.args.get("luna")) else _this_month()
     d = salary_data(tech_id, p)
