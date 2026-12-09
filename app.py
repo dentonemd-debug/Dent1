@@ -507,6 +507,12 @@ def migrate():
         changed = True
     if seed_cam_link(db):
         changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='inbox_reset_20261209'").fetchone():
+        # cerut de proprietar: „Comenzi primite” pornește de la zero; emailurile vechi se arhivează (ascunse, nu șterse),
+        # ca să nu fie importate din nou din Gmail
+        db.execute("UPDATE inbox_mail SET status='arhivat' WHERE status IN ('nou','preluat','respins')")
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('inbox_reset_20261209', '1')")
+        changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='case_links_split'").fetchone():
         # cazurile create din email: link-urile lungi din observații devin listă scurtă
         import filelinks as _fl
