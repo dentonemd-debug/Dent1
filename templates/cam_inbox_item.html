@@ -33,7 +33,9 @@
     <div class="field"><label>Unde intră lucrarea *</label>
       <div class="seg-radio">{% for dv in divs %}<label><input type="radio" name="div" value="{{ dv }}" {{ 'checked' if dv == guess_div }} data-ib-div><span>{{ DIVISIONS[dv].name }} · {{ 'clinici' if dv == 'lab' else 'laboratoare' }}</span></label>{% endfor %}</div>
       <div class="muted small" style="margin-top:4px">{% if guess_div %}Propus după expeditor (client {{ DIVISIONS[guess_div].name }}) — poți schimba.{% else %}Expeditorul nu e client nici la 1LAB, nici la 1LAB CAM — alege laboratorul.{% endif %}</div></div>
-    {% else %}<input type="hidden" name="div" value="{{ divs[0] }}">{% endif %}
+    {% else %}<input type="hidden" name="div" value="{{ divs[0] }}">
+      {% if other %}<div class="callout" style="margin-bottom:12px">⚠ Expeditorul este client <b>{{ DIVISIONS[other].name }}</b>, dar contul tău are acces doar la <b>{{ DIVISIONS[divs[0]].name }}</b>. Comanda trebuie dată în lucru de cineva cu acces la {{ DIVISIONS[other].name }} — sau cere administratorului principal acces (Utilizatori → Echipa).</div>{% endif %}
+    {% endif %}
     {% for dv in divs %}{% set X = P[dv] %}
     <div class="ib-part" data-part="{{ dv }}" {{ 'hidden' if dv != guess_div }}>
     <div class="field"><label>{{ 'Doctor · clinică *' if dv == 'lab' else 'Laborator · tehnician *' }}</label>

@@ -3111,9 +3111,13 @@ def cam_inbox_item(mail_id):
                                      for w in ids if w in cp}
         P[dv] = dict(doctors=doctors, wts=wts, dprices=dprices, client=inbox_client(m["from_email"], dv))
     guess_div = inbox_guess_div(m["from_email"], {d: P[d]["client"] for d in divs})
+    other = None  # expeditorul e client al laboratorului la care utilizatorul nu are acces
     if len(divs) == 1:
         guess_div = divs[0]
-    return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, P=P, divs=divs, guess_div=guess_div,
+        od = "lab" if divs[0] == "cam" else "cam"
+        if not P[divs[0]]["client"] and inbox_client(m["from_email"], od):
+            other = od
+    return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, P=P, divs=divs, guess_div=guess_div, other=other,
                            models=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".stl", ".ply", ".obj")])
 
 
