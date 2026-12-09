@@ -1939,6 +1939,7 @@ def case_detail(case_id):
     work_types = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
                       ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (c["division"],)), c["division"]) if can("case_prices") else []
     models = [f for f in files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
+    tex_files = [f for f in files if os.path.splitext(f["filename"])[1].lower() in (".mtl", ".jpg", ".jpeg", ".png")]
     images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
     dicoms = [f for f in files if is_dicom_file(f)]
     prices = client_prices(c["doctor_id"]) if can("case_prices") else {}
@@ -1952,7 +1953,7 @@ def case_detail(case_id):
     reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
                    WHERE r.case_id=? ORDER BY r.id""", (case_id,))
     return render_template("case_detail.html", c=c, files=files, comments=comments, events=events, reopens=reopens,
-                           techs=techs, stock=stock, models=models, images=images, dicoms=dicoms,
+                           techs=techs, stock=stock, models=models, tex_files=tex_files, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
                            ITEM_COLORS=ITEM_COLORS, work=case_work(case_id) if is_lab() else [],
@@ -3233,7 +3234,8 @@ def cam_inbox_item(mail_id):
         if not P[divs[0]]["client"] and inbox_client(m["from_email"], od):
             other = od
     return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, P=P, divs=divs, guess_div=guess_div, other=other,
-                           models=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".stl", ".ply", ".obj")])
+                           models=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".stl", ".ply", ".obj")],
+                           tex_files=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".mtl", ".jpg", ".jpeg", ".png")])
 
 
 @app.route("/cazuri/<int:case_id>/link-import", methods=["POST"])

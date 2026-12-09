@@ -5,9 +5,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 
 const el = document.getElementById('viewer');
 const models = JSON.parse(el.dataset.models || '[]');
+const extras = JSON.parse(el.dataset.extras || '[]');   // .mtl + texturi (jpg/png) pentru OBJ color
 const many = models.length > 1;
 
 // ---------- nume scurte și grupare ----------
@@ -21,7 +23,7 @@ function describe(name) {
   let rest = parts.filter(p => !/^cad$/i.test(p)).join(' ').trim();
   let short;
   if (teeth.length) short = teeth.join('-') + (rest ? ' · ' + rest : '');
-  else short = name.replace(/\.[^.]+$/, '');
+  else short = name.replace(/\.[^.]+$/, '').replace(/^\d{1,2}[.\-_]\d{1,2}[.\-_]\d{2,4}[\s\-_]*/, '');
   if (short.length > 38) short = short.slice(0, 36) + '…';
   const low = name.toLowerCase();
   let jaw = '';
@@ -70,7 +72,7 @@ const meshes = {};
 // ---------- stare ----------
 let mode = 'all';          // all = toate bifate · one = doar selectat
 let selected = ordered[0]?.id;
-let colors = many, transparent = false, showLabels = false;
+let colors = many, transparent = false, showLabels = false, real = true;
 
 function material(m, vertexColors) {
   return new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors, roughness: 0.55, metalness: 0.05,
@@ -81,10 +83,18 @@ function paint() {
     const o = meshes[m.id]; if (!o) return;
     o.traverse(c => {
       if (!c.isMesh) return;
-      const mat = c.material;
-      if (!mat.vertexColors) mat.color.setHex(colors ? m.color : (BASE[m.kind] || BASE.default));
+      (Array.isArray(c.material) ? c.material : [c.material]).forEach(mat => {
+      const r = mat.userData.real;           // culorile din scanner (culori pe vârfuri sau textură)
+      const useReal = !!r && real;
+      if (r) {
+        const vc = useReal && r.vc, map = useReal ? r.map : null;
+        if (mat.vertexColors !== vc || mat.map !== map) { mat.vertexColors = vc; mat.map = map; mat.needsUpdate = true; }
+      }
+      if (useReal) mat.color.setHex(0xffffff);
+      else mat.color.setHex(colors ? m.color : (BASE[m.kind] || BASE.default));
       mat.opacity = transparent ? 0.55 : 1; mat.depthWrite = !transparent;
-      mat.emissive.setHex(many && m.id === selected && mode === 'all' ? 0x333333 : 0x000000);
+      mat.emissive?.setHex(many && m.id === selected && mode === 'all' ? 0x333333 : 0x000000);
+      });
     });
     o.visible = mode === 'one' ? m.id === selected : m.on;
   });
@@ -121,6 +131,8 @@ let modeSeg;
 if (many) modeSeg = seg([['all', 'Toate bifate'], ['one', 'Doar selectat']], mode, k => { mode = k; paint(); view(); });
 btn('Transparență', false, b => { transparent = !transparent; b.classList.toggle('on', transparent); paint(); });
 if (many) btn('Culori', colors, b => { colors = !colors; b.classList.toggle('on', colors); paint(); });
+const realBtn = btn('Culori reale', true, b => { real = !real; b.classList.toggle('on', real); paint(); });
+realBtn.hidden = true; realBtn.title = 'Culorile din programul de scanare (PLY / OBJ color)';
 btn('Etichete dinți', false, b => { showLabels = !showLabels; b.classList.toggle('on', showLabels); labels.hidden = !showLabels; });
 const viewSeg = seg([['top', 'Sus'], ['side', 'Lateral'], ['under', 'Dedesubt']], '', k => view(k));
 btn('Centrează', false, () => view());
@@ -237,12 +249,48 @@ function drawLabels() {
 }
 
 // ---------- încărcare ----------
+function tagReal(o) {
+  let any = false;
+  o.traverse(c => {
+    if (!c.isMesh) return;
+    (Array.isArray(c.material) ? c.material : [c.material]).forEach(mat => {
+      const vc = !!c.geometry.getAttribute('color'), map = mat.map || null;
+      if (vc || map) { mat.userData.real = { vc, map }; any = true; }
+    });
+  });
+  return any;
+}
+const base = n => n.split(/[\\/]/).pop().toLowerCase();
+function objMaterials(m) {
+  // .mtl cu același nume ca .obj (sau singurul .mtl din caz); texturile se caută după numele fișierului
+  const stem = m.name.replace(/\.[^.]+$/, '').toLowerCase();
+  const mtls = extras.filter(x => /\.mtl$/i.test(x.name));
+  const mtl = mtls.find(x => x.name.replace(/\.[^.]+$/, '').toLowerCase() === stem) || (mtls.length === 1 ? mtls[0] : null);
+  if (!mtl) return Promise.resolve(null);
+  const mgr = new THREE.LoadingManager();
+  mgr.setURLModifier(u => { const hit = extras.find(x => base(x.name) === base(decodeURIComponent(u))); return hit ? hit.url : u; });
+  return fetch(mtl.url, { credentials: 'same-origin' }).then(r => r.text()).then(txt => {
+    const mats = new MTLLoader(mgr).parse(txt, ''); mats.preload(); return mats;
+  }).catch(() => null);
+}
 function load(m) {
   const ext = m.name.split('.').pop().toLowerCase();
   return new Promise((resolve, reject) => {
-    if (ext === 'stl') new STLLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, false))); }, undefined, reject);
+    if (ext === 'stl') new STLLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, !!g.hasColors))); }, undefined, reject);
     else if (ext === 'ply') new PLYLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, !!g.getAttribute('color')))); }, undefined, reject);
-    else if (ext === 'obj') new OBJLoader().load(m.url, o => { o.traverse(c => { if (c.isMesh) c.material = material(m, false); }); resolve(o); }, undefined, reject);
+    else if (ext === 'obj') objMaterials(m).then(mats => {
+      const L = new OBJLoader(); if (mats) L.setMaterials(mats);
+      L.load(m.url, o => {
+        o.traverse(c => {
+          if (!c.isMesh) return;
+          const old = Array.isArray(c.material) ? c.material[0] : c.material;
+          const mat = material(m, !!c.geometry.getAttribute('color'));
+          if (mats && old && old.map) mat.map = old.map;
+          c.material = mat;
+        });
+        resolve(o);
+      }, undefined, reject);
+    });
     else reject(new Error('format necunoscut'));
   });
 }
@@ -252,6 +300,7 @@ function load(m) {
     status.textContent = `Se încarcă ${++n} / ${ordered.length}…`;
     try {
       const o = await load(m);
+      if (tagReal(o)) { m.hasColor = true; realBtn.hidden = false; }
       group.add(o); meshes[m.id] = o; paint();
       if (!fitted) { view(); fitted = true; }
     } catch (e) {
