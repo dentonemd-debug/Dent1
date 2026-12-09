@@ -669,3 +669,41 @@ tr.u-off td:not(:last-child){opacity:.5}
 .lk-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
 .lk-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}.lk-row:last-of-type{border-bottom:0}
 .lk-nm{flex:1;min-width:0}.lk-nm b{display:block;font-weight:600;overflow-wrap:anywhere}.lk-ic{flex:none}
+
+/* Viewer 3D cu listă de modele */
+.viewer.v3{display:grid;grid-template-columns:1fr;height:460px;padding:0}
+.viewer.v3-many{grid-template-columns:260px 1fr;height:540px}
+.v3-side{background:#1b1e24;border-right:1px solid #2a2e35;display:flex;flex-direction:column;min-height:0;color:#e5e7eb;z-index:3}
+.v3-top{display:flex;gap:6px;padding:10px;border-bottom:1px solid #2a2e35}
+.v3-top input{flex:1;min-width:0;background:#111418;border:1px solid #2f343c;border-radius:8px;color:#e5e7eb;padding:6px 9px;font:inherit;font-size:13px}
+.v3-top button,.v3-bar button,.v3-nav button{background:rgba(255,255,255,.08);color:#e5e7eb;border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:5px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.v3-bar button.on{background:#fff;color:#111;border-color:#fff}
+.v3-list{overflow-y:auto;flex:1;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:#3a404a transparent}
+.v3-grp{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 4px;font-size:10.5px;letter-spacing:.1em;color:#8a919c;font-weight:700}
+.v3-grp[hidden]{display:none}
+.v3-it{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:13px;cursor:pointer;border-left:3px solid transparent}
+.v3-it:hover{background:#242830}.v3-it.sel{background:#2a2f37;border-left-color:#fff;font-weight:700}
+.v3-it[hidden]{display:none}.v3-it.err{color:#f87171}
+.v3-it input,.v3-grp input{width:15px;height:15px;margin:0;accent-color:#e5e7eb;flex:none;cursor:pointer}
+.v3-it .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.v3-it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v3-it small{color:#8a919c;font-weight:400;flex:none}
+.v3-stage{position:relative;min-width:0;min-height:0;overflow:hidden}
+.v3-stage canvas{display:block}
+.v3-bar{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+.v3-seg{display:inline-flex;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:2px}
+.v3-seg button{border:0!important;background:none!important;color:#cbd0d7!important;padding:4px 9px!important}
+.v3-seg button.on{background:#fff!important;color:#111!important}
+.v3-bar .v3-dl{background:#fff;color:#111;border-color:#fff}
+.v3-foot{position:absolute;left:12px;right:12px;bottom:10px;display:flex;align-items:center;gap:12px;z-index:2;color:#8a929e;font-size:12px}
+.v3-hint{flex:1;min-width:0}.v3-status{color:#e5e7eb}
+.v3-nav{display:flex;align-items:center;gap:8px;color:#e5e7eb;font-size:13px}.v3-nav .muted{color:#8a919c}
+.v3-labels{position:absolute;inset:0;pointer-events:none;z-index:1}.v3-labels[hidden]{display:none}
+.v3-tag{position:absolute;left:0;top:0;background:rgba(255,255,255,.92);color:#111;font-size:11px;font-weight:800;border-radius:5px;padding:1px 6px;white-space:nowrap}
+.v3-tag[hidden]{display:none}
+.viewer.v3-full{position:fixed;inset:10px;z-index:200;height:auto;border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.7)}
+body.v3-lock{overflow:hidden}
+@media (max-width:760px){.viewer.v3-many{grid-template-columns:1fr;grid-template-rows:190px 1fr;height:640px}
+  .v3-side{border-right:0;border-bottom:1px solid #2a2e35}.v3-hint{display:none}}
+.v3-dlb{margin:8px 10px 10px;background:#fff;color:#111;border:0;border-radius:8px;padding:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.v3-bar button{padding:4px 9px}.v3-bar{gap:5px}

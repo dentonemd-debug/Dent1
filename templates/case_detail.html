@@ -79,7 +79,7 @@
       </div>
       <div data-pane="models" {{ 'hidden' if tab0 != 'models' }}>
         <div class="viewer" id="viewer"
-             data-models='[{% for m in models %}{"id":{{ m.id }},"name":{{ m.filename|tojson }},"kind":"{{ m.kind }}","url":"{{ url_for('file_download', file_id=m.id, inline=1) }}"}{{ "," if not loop.last }}{% endfor %}]'>
+             data-models='[{% for m in models %}{"id":{{ m.id }},"name":{{ m.filename|tojson }},"kind":"{{ m.kind }}","size":{{ m.size or 0 }},"url":"{{ url_for('file_download', file_id=m.id, inline=1) }}"}{{ "," if not loop.last }}{% endfor %}]'>
           {% if not models %}<div class="empty">Niciun fișier STL / PLY / OBJ încă.</div>{% endif %}
           <div class="bar"></div>
           {% if models %}<div class="hint">Rotește: click stânga · Mută: click dreapta · Zoom: rotița</div>{% endif %}

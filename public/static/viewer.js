@@ -1,4 +1,5 @@
-// Viewer 3D pentru STL / PLY / OBJ (three.js)
+// Viewer 3D pentru STL / PLY / OBJ (three.js): listă cu modele în stânga (nume scurte, grupate pe arcade),
+// bifare / pe rând / doar selectat, culori, etichete dinți, vederi rapide, ecran mare, descărcare bifate.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -7,96 +8,289 @@ import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 
 const el = document.getElementById('viewer');
 const models = JSON.parse(el.dataset.models || '[]');
-const bar = el.querySelector('.bar');
+const many = models.length > 1;
+
+// ---------- nume scurte și grupare ----------
+const FDI = /^([1-4][1-8])$/;
+function describe(name) {
+  let base = name.replace(/\.[^.]+$/, '');
+  base = base.replace(/^\d{4}-\d{2}-\d{2}_\d+-\d+-/, '');          // „2026-12-01_00020-001-”
+  const parts = base.split(/[-_ ]+/);
+  const teeth = [];
+  while (parts.length && FDI.test(parts[0])) teeth.push(parts.shift());
+  let rest = parts.filter(p => !/^cad$/i.test(p)).join(' ').trim();
+  let short;
+  if (teeth.length) short = teeth.join('-') + (rest ? ' · ' + rest : '');
+  else short = name.replace(/\.[^.]+$/, '');
+  if (short.length > 38) short = short.slice(0, 36) + '…';
+  const low = name.toLowerCase();
+  let jaw = '';
+  if (teeth.length) jaw = (teeth[0][0] === '1' || teeth[0][0] === '2') ? 'sus' : 'jos';
+  else if (/upper|maxil|superior|\bsus\b/.test(low)) jaw = 'sus';
+  else if (/lower|mandib|inferior|\bjos\b/.test(low)) jaw = 'jos';
+  return { short, teeth, jaw, tooth: teeth.length ? +teeth[0] : 999 };
+}
+const PALETTE = [0xf2c94c, 0x56ccf2, 0xff6b6b, 0x6fcf97, 0xbb6bd9, 0xf2994a, 0x2d9cdb, 0xeb5757, 0x27ae60, 0x9b51e0,
+                 0xe0b04a, 0x4fd1c5, 0xf687b3, 0xa3e635, 0x60a5fa, 0xfb923c, 0xc084fc, 0x34d399, 0xfacc15, 0x38bdf8];
+const BASE = { scan: 0xe8dccb, design: 0x5fd0c0, default: 0xd8d8d8 };
+models.forEach((m, i) => { Object.assign(m, describe(m.name)); m.color = PALETTE[i % PALETTE.length]; m.on = true; });
+const GROUPS = [['design', 'DESIGN CAD'], ['sus', 'ARCADA SUPERIOARĂ'], ['jos', 'ARCADA INFERIOARĂ'], ['', 'ALTE FIȘIERE']];
+const groupOf = m => (m.kind === 'design' && models.some(x => x.kind !== 'design')) ? 'design' : m.jaw;
+const ordered = [...models].sort((a, b) => GROUPS.findIndex(g => g[0] === groupOf(a)) - GROUPS.findIndex(g => g[0] === groupOf(b))
+  || a.tooth - b.tooth || a.name.localeCompare(b.name));
+
+// ---------- schelet ----------
+el.querySelector('.bar')?.remove(); el.querySelector('.hint')?.remove();
+el.classList.add('v3'); if (many) el.classList.add('v3-many');
+const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const side = many ? h('div', 'v3-side') : null;
+const stage = h('div', 'v3-stage');
+const bar = h('div', 'v3-bar');
+const foot = h('div', 'v3-foot');
+const labels = h('div', 'v3-labels');
+stage.append(bar, labels, foot);
+if (side) el.append(side);
+el.append(stage);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-el.appendChild(renderer.domElement);
-
+stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1));
 const key = new THREE.DirectionalLight(0xffffff, 1.4);
 camera.add(key); key.position.set(30, 40, 60);
 scene.add(camera);
-
-// Scanările în culoare os/gingie, designul laboratorului evidențiat
-const COLORS = { scan: 0xe8dccb, design: 0x5fd0c0, default: 0xd8d8d8 };
 const group = new THREE.Group();
 scene.add(group);
 const meshes = {};
 
-function material(kind, vertexColors) {
-  return new THREE.MeshStandardMaterial({
-    color: vertexColors ? 0xffffff : (COLORS[kind] || COLORS.default),
-    vertexColors, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide,
-    transparent: true, opacity: 1,
+// ---------- stare ----------
+let mode = 'all';          // all = toate bifate · one = doar selectat
+let selected = ordered[0]?.id;
+let colors = many, transparent = false, showLabels = false;
+
+function material(m, vertexColors) {
+  return new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors, roughness: 0.55, metalness: 0.05,
+    side: THREE.DoubleSide, transparent: true, opacity: 1 });
+}
+function paint() {
+  models.forEach(m => {
+    const o = meshes[m.id]; if (!o) return;
+    o.traverse(c => {
+      if (!c.isMesh) return;
+      const mat = c.material;
+      if (!mat.vertexColors) mat.color.setHex(colors ? m.color : (BASE[m.kind] || BASE.default));
+      mat.opacity = transparent ? 0.55 : 1; mat.depthWrite = !transparent;
+      mat.emissive.setHex(many && m.id === selected && mode === 'all' ? 0x333333 : 0x000000);
+    });
+    o.visible = mode === 'one' ? m.id === selected : m.on;
   });
+  syncList();
 }
 
-function fit() {
-  const box = new THREE.Box3();
-  Object.values(meshes).forEach(m => { if (m.visible) box.expandByObject(m); });
-  if (box.isEmpty()) return;
-  const size = box.getSize(new THREE.Vector3()).length();
-  const center = box.getCenter(new THREE.Vector3());
-  controls.target.copy(center);
-  camera.position.copy(center).add(new THREE.Vector3(0, -size * 0.6, size * 1.1));
+function box() {
+  const b = new THREE.Box3();
+  Object.values(meshes).forEach(o => { if (o.visible) b.expandByObject(o); });
+  return b;
+}
+function view(dir = 'home') {
+  const b = box(); if (b.isEmpty()) return;
+  const size = b.getSize(new THREE.Vector3()).length(), c = b.getCenter(new THREE.Vector3());
+  const v = { home: [0, -0.6, 1.1], top: [0, 0, 1.25], side: [1.25, 0, 0.25], under: [0, 0, -1.25] }[dir];
+  controls.target.copy(c);
+  camera.position.copy(c).add(new THREE.Vector3(v[0] * size, v[1] * size, v[2] * size));
   camera.near = size / 100; camera.far = size * 20; camera.updateProjectionMatrix();
   controls.update();
 }
 
-function addButton(label, onClick, on = true) {
-  const b = document.createElement('button');
-  b.textContent = label; b.className = on ? 'on' : '';
-  b.addEventListener('click', () => onClick(b));
-  bar.appendChild(b);
-  return b;
+// ---------- bara de sus ----------
+function btn(label, on, fn, cls = '') {
+  const b = h('button', cls + (on ? ' on' : ''), label); b.type = 'button';
+  b.addEventListener('click', () => fn(b)); bar.append(b); return b;
+}
+function seg(opts, cur, fn) {
+  const s = h('span', 'v3-seg');
+  opts.forEach(([k, l]) => { const b = h('button', k === cur ? 'on' : '', l); b.type = 'button';
+    b.onclick = () => { s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(k); }; s.append(b); });
+  bar.append(s); return s;
+}
+let modeSeg;
+if (many) modeSeg = seg([['all', 'Toate bifate'], ['one', 'Doar selectat']], mode, k => { mode = k; paint(); view(); });
+btn('Transparență', false, b => { transparent = !transparent; b.classList.toggle('on', transparent); paint(); });
+if (many) btn('Culori', colors, b => { colors = !colors; b.classList.toggle('on', colors); paint(); });
+btn('Etichete dinți', false, b => { showLabels = !showLabels; b.classList.toggle('on', showLabels); labels.hidden = !showLabels; });
+const viewSeg = seg([['top', 'Sus'], ['side', 'Lateral'], ['under', 'Dedesubt']], '', k => view(k));
+btn('Centrează', false, () => view());
+const fsBtn = btn('⤢ Ecran mare', false, b => {
+  const on = el.classList.toggle('v3-full'); b.classList.toggle('on', on); document.body.classList.toggle('v3-lock', on); resize();
+});
+labels.hidden = true;
+
+// ---------- lista din stânga ----------
+const rows = {};
+let search;
+if (side) {
+  const top = h('div', 'v3-top');
+  search = h('input'); search.placeholder = 'Caută: 14, inlay…';
+  const all = h('button', '', '✓ Toate'); all.type = 'button';
+  all.onclick = () => { const any = models.some(m => !m.on); models.forEach(m => m.on = any); mode = 'all'; setMode(); paint(); };
+  top.append(search, all);
+  const list = h('div', 'v3-list');
+  const dl = h('button', 'v3-dlb', '⬇ Descarcă bifate (.zip)'); dl.type = 'button'; dl.onclick = () => downloadChecked(dl);
+  side.append(top, list, dl);
+  GROUPS.forEach(([g, title]) => {
+    const ms = ordered.filter(m => groupOf(m) === g);
+    if (!ms.length) return;
+    const showHead = new Set(ordered.map(groupOf)).size > 1;
+    const head = h('div', 'v3-grp', `<span>${title} · ${ms.length}</span><input type="checkbox" checked title="Arată / ascunde tot grupul">`);
+    head.hidden = !showHead;
+    const gcb = head.querySelector('input');
+    gcb.onchange = () => { ms.forEach(m => m.on = gcb.checked); mode = 'all'; setMode(); paint(); };
+    list.append(head);
+    ms.forEach(m => {
+      const r = h('div', 'v3-it');
+      r.title = m.name;
+      r.innerHTML = `<input type="checkbox" checked><span class="dot"></span><span class="nm"></span><small></small>`;
+      r.querySelector('.nm').textContent = m.short;
+      r.querySelector('small').textContent = m.size ? (m.size / 1048576).toFixed(1) + ' MB' : '';
+      r.querySelector('.dot').style.background = '#' + m.color.toString(16).padStart(6, '0');
+      r.querySelector('input').onchange = e => { m.on = e.target.checked; if (mode === 'one') { mode = 'all'; setMode(); } paint(); };
+      r.addEventListener('click', e => { if (e.target.tagName !== 'INPUT') select(m.id, true); });
+      list.append(r); rows[m.id] = { r, m, head: gcb, ms };
+    });
+  });
+  search.oninput = () => {
+    const t = search.value.trim().toLowerCase();
+    Object.values(rows).forEach(({ r, m }) => { r.hidden = !!t && !(m.short + ' ' + m.name).toLowerCase().includes(t); });
+  };
+}
+function setMode() { modeSeg?.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', (i === 0) === (mode === 'all'))); }
+function syncList() {
+  Object.values(rows).forEach(({ r, m, head, ms }) => {
+    r.querySelector('input').checked = m.on;
+    r.classList.toggle('sel', m.id === selected);
+    r.querySelector('.dot').style.opacity = colors ? 1 : 0.25;
+    head.checked = ms.every(x => x.on); head.indeterminate = !head.checked && ms.some(x => x.on);
+  });
+  const i = ordered.findIndex(m => m.id === selected);
+  const dlb = side?.querySelector('.v3-dlb'); if (dlb && !dlb.disabled) dlb.textContent = `⬇ Descarcă bifate (${models.filter(m => m.on).length}) · .zip`;
+  if (pos) pos.textContent = `${i + 1} / ${ordered.length}`;
+}
+function select(id, fromList) {
+  selected = id; paint();
+  if (mode === 'one') view();
+  if (!fromList) rows[id]?.r.scrollIntoView({ block: 'nearest' });
 }
 
-function load(m) {
-  const ext = m.name.split('.').pop().toLowerCase();
-  return new Promise((resolve, reject) => {
-    const done = obj => resolve(obj);
-    if (ext === 'stl') new STLLoader().load(m.url, g => { g.computeVertexNormals(); done(new THREE.Mesh(g, material(m.kind, false))); }, undefined, reject);
-    else if (ext === 'ply') new PLYLoader().load(m.url, g => {
-      g.computeVertexNormals();
-      done(new THREE.Mesh(g, material(m.kind, !!g.getAttribute('color'))));
-    }, undefined, reject);
-    else if (ext === 'obj') new OBJLoader().load(m.url, o => { o.traverse(c => { if (c.isMesh) c.material = material(m.kind, false); }); done(o); }, undefined, reject);
-    else reject(new Error('format necunoscut'));
+// ---------- jos: indicații + pe rând ----------
+foot.append(h('span', 'v3-hint', 'Rotește: click stânga · Mută: click dreapta · Zoom: rotița' + (many ? ' · Click pe model = îl alegi în listă' : '')));
+let pos = null;
+const status = h('span', 'v3-status');
+foot.append(status);
+if (many) {
+  const nav = h('span', 'v3-nav');
+  const prev = h('button', '', '◀'), next = h('button', '', '▶'); prev.type = next.type = 'button';
+  pos = h('b');
+  nav.append(prev, h('span', 'muted', 'pe rând'), pos, next);
+  const step = d => {
+    const vis = ordered.filter(m => !rows[m.id]?.r.hidden);
+    const i = vis.findIndex(m => m.id === selected);
+    const n = vis[(i + d + vis.length) % vis.length]; if (!n) return;
+    mode = 'one'; setMode(); select(n.id); view();
+  };
+  prev.onclick = () => step(-1); next.onclick = () => step(1);
+  foot.append(nav);
+}
+
+// ---------- click pe model ----------
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let down = null;
+renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!many || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(Object.values(meshes).filter(o => o.visible), true)[0];
+  if (!hit) return;
+  const id = Object.keys(meshes).find(k => { let p = hit.object; while (p) { if (p === meshes[k]) return true; p = p.parent; } return false; });
+  if (id) select(+id);
+});
+
+// ---------- etichete dinți ----------
+const tags = {};
+function drawLabels() {
+  if (!showLabels) return;
+  const w = renderer.domElement.clientWidth, hh = renderer.domElement.clientHeight;
+  models.forEach(m => {
+    const o = meshes[m.id];
+    let t = tags[m.id];
+    if (!o || !o.visible) { if (t) t.hidden = true; return; }
+    if (!t) { t = tags[m.id] = h('span', 'v3-tag', m.teeth.length ? m.teeth.join('-') : m.short); labels.append(t); }
+    const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).project(camera);
+    t.hidden = c.z > 1;
+    t.style.transform = `translate(${(c.x + 1) / 2 * w}px, ${(1 - c.y) / 2 * hh}px) translate(-50%, -140%)`;
   });
 }
 
+// ---------- încărcare ----------
+function load(m) {
+  const ext = m.name.split('.').pop().toLowerCase();
+  return new Promise((resolve, reject) => {
+    if (ext === 'stl') new STLLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, false))); }, undefined, reject);
+    else if (ext === 'ply') new PLYLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, !!g.getAttribute('color')))); }, undefined, reject);
+    else if (ext === 'obj') new OBJLoader().load(m.url, o => { o.traverse(c => { if (c.isMesh) c.material = material(m, false); }); resolve(o); }, undefined, reject);
+    else reject(new Error('format necunoscut'));
+  });
+}
 (async () => {
-  for (const m of models) {
-    const btn = addButton('…' + m.name, () => {}, true);
+  let n = 0, fitted = false;
+  for (const m of ordered) {
+    status.textContent = `Se încarcă ${++n} / ${ordered.length}…`;
     try {
-      const obj = await load(m);
-      group.add(obj); meshes[m.id] = obj;
-      btn.textContent = m.name;
-      btn.onclick = null;
-      btn.addEventListener('click', () => { obj.visible = !obj.visible; btn.className = obj.visible ? 'on' : ''; });
+      const o = await load(m);
+      group.add(o); meshes[m.id] = o; paint();
+      if (!fitted) { view(); fitted = true; }
     } catch (e) {
-      btn.textContent = '⚠ ' + m.name; btn.title = 'Nu s-a putut încărca';
+      const r = rows[m.id]?.r; if (r) { r.classList.add('err'); r.querySelector('small').textContent = '⚠ nu se poate deschide'; }
     }
   }
-  fit();
-  let transparent = false;
-  addButton('Transparență', b => {
-    transparent = !transparent; b.className = transparent ? 'on' : '';
-    group.traverse(c => { if (c.isMesh) { c.material.opacity = transparent ? 0.55 : 1; c.material.depthWrite = !transparent; } });
-  }, false);
-  addButton('Centrează', fit, false);
+  status.textContent = '';
+  paint(); view();
 })();
 
-function resize() {
-  const w = el.clientWidth, h = el.clientHeight;
-  renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+// ---------- descărcare bifate (.zip) ----------
+async function downloadChecked(b) {
+  const list = models.filter(m => m.on);
+  if (!list.length) return;
+  if (!window.JSZip) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/static/jszip.min.js'; s.onload = res; s.onerror = rej; document.head.append(s); });
+  const lbl = b.textContent; b.disabled = true;
+  try {
+    const zip = new JSZip(), used = {};
+    for (let i = 0; i < list.length; i++) {
+      b.textContent = `Se pregătește ${i + 1}/${list.length}…`;
+      const r = await fetch(list[i].url, { credentials: 'same-origin' });
+      let nm = list[i].name; used[nm] = (used[nm] || 0) + 1; if (used[nm] > 1) nm = nm.replace(/(\.[^.]+)?$/, ` (${used[nm]})$1`);
+      zip.file(nm, await r.blob());
+    }
+    b.textContent = 'Se arhivează…';
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = (document.title.split('·')[0].trim() || 'modele') + ' - modele.zip'; document.body.append(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  } catch (_) { alert('Nu s-au putut descărca toate fișierele.'); }
+  b.disabled = false; b.textContent = lbl;
 }
-new ResizeObserver(resize).observe(el);
+
+// ---------- dimensiuni + randare ----------
+function resize() {
+  const w = stage.clientWidth, hh = stage.clientHeight;
+  renderer.setSize(w, hh); camera.aspect = w / hh; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && el.classList.contains('v3-full')) fsBtn.click(); });
 resize();
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); drawLabels(); });
