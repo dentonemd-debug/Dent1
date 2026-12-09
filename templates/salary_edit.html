@@ -29,7 +29,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="n" value="{{ rows|length }}" data-n>
   <div class="card table-card" style="margin-bottom:16px;overflow-x:auto">
-    <table class="edit-table">
+    <table class="m-cards edit-table">
       <thead><tr><th title="Bifat = apare în raport">În raport</th><th>Data</th><th>Cod caz</th><th>Pacient</th><th>Clinică</th><th style="min-width:220px">Manoperă</th>
         <th>Dinți</th><th style="width:64px">Cant.</th><th style="width:90px">Tarif</th><th style="width:74px">Monedă</th><th class="right">Sumă</th><th></th></tr></thead>
       <tbody data-rows>

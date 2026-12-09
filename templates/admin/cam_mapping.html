@@ -7,7 +7,7 @@
 {% for cat, items in groups.items() %}
 <div class="card table-card" style="margin-bottom:14px">
   <div style="padding:12px 16px 4px"><h2 style="margin:0">{{ cat }}</h2></div>
-  <table>
+  <table class="m-cards">
     <thead><tr><th>Lucrare 1LAB</th><th>La CAM se numără ca</th><th>Cantitate</th><th>A doua piesă (opțional)</th><th>Cantitate</th></tr></thead>
     <tbody>
     {% for w in items %}{% set m = maps.get(w.id, []) %}

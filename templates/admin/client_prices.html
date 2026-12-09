@@ -24,7 +24,7 @@
   {% for cat, items in groups.items() %}
   <div class="card table-card" style="margin-bottom:16px">
     <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }}</h2></div>
-    <table>
+    <table class="m-cards">
       {% set cadcol = doc.division == 'cam' %}
       <thead><tr><th>Lucrare</th><th class="right">{{ 'Preț general STL / unic' if cadcol else 'Preț general / unitate' }}</th><th style="width:150px">Preț client</th>
         {% if cadcol %}<th class="right">Preț general CAD</th><th style="width:150px">Preț client CAD</th>{% endif %}<th class="right">Se aplică</th></tr></thead>

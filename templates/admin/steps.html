@@ -51,7 +51,7 @@
 {% call bulk_bar('delwt', 'lucrări') %}Lucrările folosite deja pe cazuri dispar din liste și din comenzile noi, dar rămân în istoricul cazurilor vechi. Celelalte se șterg definitiv, cu etapele și tarifele lor.{% endcall %}
 <div class="card table-card" id="lista">
   {% set catlist = wts|map(attribute='category')|unique|list %}
-  <table>
+  <table class="m-cards">
     <thead><tr><th style="width:36px">{% if can('price_list') %}<input type="checkbox" class="bsel-all" data-form="delwt" aria-label="Selectează tot">{% endif %}</th><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
     <tbody>
     {% set ns = namespace(cat=None) %}

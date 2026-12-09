@@ -474,3 +474,37 @@ document.querySelectorAll('[data-ph-filt]').forEach(bar => {
 document.querySelectorAll('[data-namecase]').forEach(i => i.addEventListener('blur', () => {
   i.value = i.value.trim().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 }));
+
+// Telefon: tabelele de administrare devin carduri (eticheta coloanei lângă fiecare valoare);
+// tabelele foarte late se derulează orizontal, cu un semn că mai sunt coloane.
+(() => {
+  document.querySelectorAll('table.m-cards').forEach(t => {
+    const hs = [...t.querySelectorAll('thead th')].map(th => th.innerText.trim());
+    t.querySelectorAll('tbody tr').forEach(tr => {
+      let i = 0, titled = false;
+      [...tr.children].forEach(td => {
+        const span = +td.getAttribute('colspan') || 1;
+        const h = span === 1 ? hs[i] : '';
+        if (h && !td.hasAttribute('data-l')) {
+          const plain = !td.querySelector('input:not([type=hidden]),select,textarea,button');
+          if (!titled && plain) { td.classList.add('m-title'); titled = true; }
+          else { td.setAttribute('data-l', h); }
+          const w = document.createElement('div'); w.className = 'mc-v';
+          while (td.firstChild) w.appendChild(td.firstChild);
+          td.appendChild(w);
+        }
+        i += span;
+      });
+    });
+  });
+  const mq = matchMedia('(max-width:700px)');
+  document.querySelectorAll('table.m-scroll').forEach(t => {
+    const wrap = document.createElement('div'); wrap.className = 'm-scrollwrap';
+    t.parentNode.insertBefore(wrap, t); wrap.appendChild(t);
+    const hint = document.createElement('div'); hint.className = 'm-scrollhint'; hint.textContent = '↔ Trage tabelul spre stânga ca să vezi toate coloanele';
+    wrap.parentNode.insertBefore(hint, wrap);
+    const upd = () => { hint.hidden = !(mq.matches && wrap.scrollWidth > wrap.clientWidth + 4); };
+    upd(); addEventListener('resize', upd);
+    wrap.addEventListener('scroll', () => wrap.classList.toggle('scrolled', wrap.scrollLeft > 4), { passive: true });
+  });
+})();

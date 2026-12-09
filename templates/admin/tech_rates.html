@@ -6,7 +6,7 @@
   <p class="muted" style="margin:0">Lasă gol ca să primească tariful de bază. Completează doar unde are alt tarif.</p></div></div>
 <form method="post" class="card table-card" style="max-width:820px">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <table>
+  <table class="m-cards">
     <thead><tr><th>Manoperă</th><th class="right">Tarif de bază</th><th style="width:170px">Tarif {{ tech.name.split()[0] }}</th></tr></thead>
     <tbody>
     {% for o in ops %}

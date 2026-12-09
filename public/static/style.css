@@ -776,3 +776,22 @@ body.v3-lock{overflow:hidden}
   /* etapele: mai mult loc pentru numele etapei */
   .wsteps{padding:10px}.wsteps li{gap:7px}.wt-col{width:54px}.wt-box{padding:0 5px;font-size:12px}
 }
+
+/* ===== Telefon: tabelele de administrare ===== */
+.mc-v{min-width:0}
+.m-scrollhint{font-size:12px;color:#8a929e;padding:8px 14px 0}
+@media (max-width:700px){
+  .m-scrollwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:linear-gradient(to left,rgba(17,20,24,.08),rgba(17,20,24,0) 18px) right/18px 100% no-repeat}
+  .m-scrollwrap table{min-width:640px}
+  table.m-cards thead{display:none}
+  table.m-cards,table.m-cards tbody{display:block;width:100%!important;min-width:0!important}
+  table.m-cards tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 14px;border-top:1px solid var(--line)}
+  table.m-cards tbody tr:first-child{border-top:0}
+  table.m-cards td{display:block;border:0!important;padding:0!important;width:auto!important;max-width:100%;text-align:left!important;white-space:normal!important;background:none}
+  table.m-cards td.m-title{flex:1 1 0;min-width:0;font-weight:650}
+  table.m-cards td[data-l]{flex:1 1 100%;display:grid;grid-template-columns:36% minmax(0,1fr);align-items:center;gap:8px}
+  table.m-cards td[data-l]::before{content:attr(data-l);font-size:11px;color:#8a929e;text-transform:uppercase;letter-spacing:.04em;font-weight:600;line-height:1.25}
+  table.m-cards td[data-l] input:not([type=checkbox]):not([type=radio]),table.m-cards td[data-l] select,table.m-cards td[data-l] textarea{width:100%!important;min-width:0}
+  table.m-cards td[colspan]{flex:1 1 100%}
+  table.m-cards td:empty{display:none}
+}

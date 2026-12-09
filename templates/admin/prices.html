@@ -26,7 +26,7 @@
 {% for cat, items in groups.items() %}
   <div class="card table-card" style="margin-bottom:16px">
     <div style="padding:14px 16px 4px"><h2 style="margin:0">{{ cat }} <span class="muted small" style="font-weight:400">· {{ items|length }} lucrări</span></h2></div>
-    <table class="pricetbl">
+    <table class="m-cards pricetbl">
       <thead><tr><th style="width:26px"></th><th style="width:34px"><input type="checkbox" class="bsel-cat" aria-label="Selectează toată categoria" style="width:16px;height:16px;margin:0"></th><th>Denumire</th>{% if cadcol %}<th>Material</th>{% endif %}<th>Unitate</th><th>{{ 'Preț STL / unic' if cadcol else 'Preț / unitate' }}</th>{% if cadcol %}<th>Preț CAD</th>{% endif %}<th>Monedă</th><th>Activ</th></tr></thead>
       <tbody class="prow-list">
       {% for w in items %}

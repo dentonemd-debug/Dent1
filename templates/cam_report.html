@@ -8,7 +8,7 @@
     <select name="material" onchange="this.form.submit()"><option value="">Toate materialele</option>{% for m in CAM_MATERIALS %}<option {{ 'selected' if m == mat }}>{{ m }}</option>{% endfor %}</select>
   </form></div>
 <div class="card table-card">
-<table>
+<table class="m-scroll">
   <thead><tr><th>Material</th><th>Serviciu</th><th class="right">Pentru clienți CAM</th><th class="right">Facturat</th><th class="right">Pentru 1LAB</th><th class="right">Valoare internă</th><th class="right">Total</th><th class="right">Refaceri</th></tr></thead>
   <tbody>
   {% set ns = namespace(last='') %}
