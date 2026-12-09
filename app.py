@@ -229,7 +229,8 @@ MIGRATIONS = {
                    ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
                    ("deleted", "INTEGER NOT NULL DEFAULT 0"),    # șters din liste; rămâne doar pentru istoricul cazurilor
                    ("pos", "INTEGER NOT NULL DEFAULT 0")],       # ordinea în categorie
-    "cases": [("del_req_by", "INTEGER"), ("del_req_reason", "TEXT NOT NULL DEFAULT ''"), ("del_req_at", "TEXT"),  # cerere de ștergere
+    "cases": [("links", "TEXT NOT NULL DEFAULT ''"),  # link-uri cu fișiere (Drive etc.), JSON
+              ("del_req_by", "INTEGER"), ("del_req_reason", "TEXT NOT NULL DEFAULT ''"), ("del_req_at", "TEXT"),  # cerere de ștergere
               ("created_by", "INTEGER"),   # cine a creat cazul (un doctor poate trimite în numele unui coleg de clinică)
               ("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
@@ -505,6 +506,16 @@ def migrate():
     if seed_separation(db):
         changed = True
     if seed_cam_link(db):
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='case_links_split'").fetchone():
+        # cazurile create din email: link-urile lungi din observații devin listă scurtă
+        import filelinks as _fl
+        for r in db.execute("SELECT id, notes FROM cases WHERE notes LIKE '%Link-uri din email:%'").fetchall():
+            its = _fl.items_from(r["notes"])
+            if its:
+                db.execute("UPDATE cases SET links=?, notes=? WHERE id=?",
+                           (json.dumps(its, ensure_ascii=False), _fl.strip_links(r["notes"]), r["id"]))
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('case_links_split', '1')")
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='cam_staff_inbox'").fetchone():
         # Echipa 1LAB CAM lucrează și seara: poate înregistra comenzile primite și vede contactele clienților
@@ -1268,7 +1279,7 @@ def next_stage(c):
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
-                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, today=date.today().isoformat(),
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, today=date.today().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
@@ -2820,6 +2831,7 @@ def cam_mapping():
 
 # ---------------------------------------------------------------- Comenzi primite pe email (Gmail → 1LAB CAM)
 import gmailimport
+import filelinks
 
 GMAIL_DEFAULT = "untiladentlab@gmail.com"
 
@@ -3076,7 +3088,8 @@ def cam_inbox_item(mail_id):
             teeth = normalize_teeth(f.get("teeth", "")) if div == "lab" else ""
             code = next_case_code(div)
             urgent = 1 if f.get("urgent") else 0
-            notes = (f.get("notes", "").strip() + (f"\n\nLink-uri din email:\n{m['links']}" if m["links"] else "")).strip()
+            notes = filelinks.strip_links(f.get("notes", ""))
+            links_json = json.dumps(filelinks.items_from(m["body"], (m["links"] or "").split("\n")), ensure_ascii=False)
             case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity, due_date, notes,
                             price_total, variant, currency, stage, work_summary, urgent, due_time, division, created_by)
                             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?)""",
@@ -3088,6 +3101,7 @@ def cam_inbox_item(mail_id):
                 ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                       VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], teeth if pos == 0 else "", it["qty"],
                                                     it["variant"], it["price"], it["wt"]["currency"]))
+            ex("UPDATE cases SET links=? WHERE id=?", (links_json, case_id))
             log_event(case_id, f"Caz înregistrat din email de {g.user['name']} ({m['from_email']}): {m['subject'][:80]}")
             n = inbox_files_to_case(files, case_id)
             if n:
@@ -3119,6 +3133,50 @@ def cam_inbox_item(mail_id):
             other = od
     return render_template("cam_inbox_item.html", m=m, files=files, guess=guess, P=P, divs=divs, guess_div=guess_div, other=other,
                            models=[x for x in files if os.path.splitext(x["filename"])[1].lower() in (".stl", ".ply", ".obj")])
+
+
+@app.route("/cazuri/<int:case_id>/link-import", methods=["POST"])
+@login_required
+def case_link_import(case_id):
+    """Descarcă în caz un fișier dintr-un link public (Google Drive, Dropbox) — câte unul pe cerere."""
+    c = get_case_or_404(case_id)
+    if not is_lab():
+        abort(403)
+    links = filelinks.load(c["links"])
+    i = request.form.get("i", type=int)
+    if i is None or not (0 <= i < len(links)):
+        abort(400)
+    it = links[i]
+    if it.get("file_id"):
+        return jsonify(ok=True, name=it.get("name", ""), already=True)
+    folder = upload_dir(case_id)
+    os.makedirs(folder, exist_ok=True)
+    tmp = os.path.join(folder, uuid.uuid4().hex + ".part")
+    fallback = it.get("label") or "fisier"
+    if not os.path.splitext(fallback)[1]:
+        fallback += ".stl"
+    try:
+        name, size = filelinks.download(it["url"], tmp, fallback)
+    except ValueError as e:
+        it["err"] = str(e)
+        ex("UPDATE cases SET links=? WHERE id=?", (json.dumps(links, ensure_ascii=False), case_id))
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return jsonify(ok=False, err=str(e))
+    name = os.path.basename(name).strip() or fallback
+    stored = uuid.uuid4().hex + os.path.splitext(name)[1].lower()
+    path = os.path.join(folder, stored)
+    os.replace(tmp, path)
+    storage.push_file(case_id, stored, path)
+    fid = ex("INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size) VALUES (?,?,?,?,?,?)",
+             (case_id, g.user["id"], "scan", name, stored, size))
+    it.update(file_id=fid, name=name)
+    it.pop("err", None)
+    ex("UPDATE cases SET links=? WHERE id=?", (json.dumps(links, ensure_ascii=False), case_id))
+    log_event(case_id, f"Importat din {it.get('src', 'link')}: {name}")
+    return jsonify(ok=True, name=name)
 
 
 def inbox_files_to_case(files, case_id):

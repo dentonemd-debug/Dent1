@@ -9,9 +9,11 @@
 <div class="case-grid">
 <div>
   <div class="card"><h2>Emailul</h2>
-    <div class="ib-body">{{ m.body or '(fără text)' }}</div>
-    {% if m.links %}<div style="margin-top:10px"><b class="small">Link-uri cu fișiere</b> <span class="muted small">— descarcă-le și încarcă-le în caz după creare</span>
-      {% for l in m.links.split('\n') %}<div><a href="{{ l }}" target="_blank" rel="noopener">🔗 {{ l[:90] }}{{ '…' if l|length > 90 }}</a></div>{% endfor %}</div>{% endif %}
+    <div class="ib-body">{{ strip_links(m.body) or '(fără text)' }}</div>
+    {% set lks = links_from(m.body, (m.links or '').split('\n')) %}
+    {% if lks %}<div class="lk-box"><div class="lk-head"><b>Fișiere prin link · {{ lks|length }}</b><span class="muted small">după „Dă în lucru” le imporți în caz cu un clic</span></div>
+      {% for it in lks %}<div class="lk-row"><span class="lk-ic">🔗</span><div class="lk-nm"><b title="{{ it.url }}">{{ it.label }}</b><div class="muted small">{{ it.src }}</div></div>
+        <a class="btn sm" href="{{ it.url }}" target="_blank" rel="noopener">Deschide</a></div>{% endfor %}</div>{% endif %}
   </div>
   <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Fișiere · {{ files|length }}</h2>
     {% if files|length > 1 %}<button type="button" class="btn sm" id="ib-zip" data-name="{{ (m.subject or 'email')|replace('/', ' ') }}"
@@ -64,7 +66,7 @@
       <div class="field" style="flex:1"><label data-lbl-due>{{ 'Termen (fixare la pacient)' if guess_div == 'lab' else 'Termen de livrare' }}</label><input type="date" name="due_date" value="{{ guess.due or '' }}"></div>
       <div class="field" style="width:120px"><label>Ora</label><input type="time" name="due_time" step="900"></div></div>
     <label class="ib-urg"><input type="checkbox" name="urgent" value="1"> ⚡ Urgent</label>
-    <div class="field"><label>Observații</label><textarea name="notes" rows="4">{{ m.body[:1500] }}</textarea></div>
+    <div class="field"><label>Observații</label><textarea name="notes" rows="4">{{ strip_links(m.body)[:1500] }}</textarea></div>
     <button class="btn primary" style="width:100%" id="ib-go">✓ Dă în lucru{% if guess_div %} în {{ DIVISIONS[guess_div].name }}{% endif %}</button>
     <p class="muted small" style="margin:8px 0 0" id="ib-hint">Se creează cazul cu fișierele din email; apare pe ecranul TV al laboratorului ales, cu anunț.</p>
   </form>

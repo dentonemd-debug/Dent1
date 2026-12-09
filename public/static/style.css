@@ -664,3 +664,8 @@ tr.u-off td:not(:last-child){opacity:.5}
 .badge.delreq-b{background:#fde2e2;color:#a3121d}
 
 .side .nav.nav-inbox{flex:none;overflow:visible;margin:6px -6px 6px}
+
+.lk-box{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.lk-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.lk-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}.lk-row:last-of-type{border-bottom:0}
+.lk-nm{flex:1;min-width:0}.lk-nm b{display:block;font-weight:600;overflow-wrap:anywhere}.lk-ic{flex:none}

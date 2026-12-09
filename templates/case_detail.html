@@ -297,6 +297,22 @@
       </dl>
       {% endif %}
       {% if c.notes %}<p style="white-space:pre-wrap;margin-bottom:0;padding-top:12px;border-top:1px solid var(--line)"><span class="muted small">Observații</span><br>{{ c.notes }}</p>{% endif %}
+      {% set lks = link_items(c.links) %}
+      {% if lks %}
+      <div class="lk-box" id="linkuri" data-url="{{ url_for('case_link_import', case_id=c.id) }}">
+        <div class="lk-head"><b>Fișiere prin link · {{ lks|length }}</b>
+          {% if is_lab() and lks|rejectattr('file_id')|list %}<button type="button" class="btn sm" data-lk-all>⬇ Importă toate în caz</button>{% endif %}</div>
+        {% for it in lks %}
+        <div class="lk-row" data-i="{{ loop.index0 }}" data-done="{{ 1 if it.file_id else 0 }}">
+          <span class="lk-ic">🔗</span>
+          <div class="lk-nm"><b title="{{ it.url }}">{{ it.label }}</b>
+            <div class="muted small" data-lk-st>{% if it.file_id %}<span style="color:var(--ok)">✓ importat în caz{% if it.name and it.name != it.label %} · {{ it.name }}{% endif %}</span>{% elif it.err %}<span style="color:var(--danger)">{{ it.src }} · {{ it.err }}</span>{% else %}{{ it.src }}{% endif %}</div></div>
+          <a class="btn sm" href="{{ it.url }}" target="_blank" rel="noopener">Deschide</a>
+        </div>
+        {% endfor %}
+        {% if is_lab() %}<p class="muted small" style="margin:6px 0 0">„Importă” descarcă fișierele direct în caz, dacă linkul e public („oricine are linkul”).</p>{% endif %}
+      </div>
+      {% endif %}
       {% if g.user.role == 'doctor' and c.status == 'nou' and not c.redo_open %}
       <form method="post" action="{{ url_for('case_status', case_id=c.id) }}" data-confirm="Anulezi cazul?" style="margin-top:12px">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm danger" name="status" value="anulat">Anulează cazul</button></form>
@@ -425,4 +441,29 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="{{ url_for('static', filename='viewer.js') }}"></script>
 {% endif %}
+
+<script>
+(() => {
+  const box = document.getElementById('linkuri'), all = box?.querySelector('[data-lk-all]');
+  if (!all) return;
+  const tok = document.querySelector('input[name=csrf_token]')?.value || '';
+  all.addEventListener('click', async () => {
+    all.disabled = true; let ok = 0;
+    const rows = [...box.querySelectorAll('.lk-row')].filter(r => r.dataset.done !== '1');
+    for (let k = 0; k < rows.length; k++) {
+      const r = rows[k], st = r.querySelector('[data-lk-st]');
+      all.textContent = `Se importă ${k + 1}/${rows.length}…`; st.textContent = 'se descarcă…';
+      try {
+        const fd = new FormData(); fd.append('i', r.dataset.i); fd.append('csrf_token', tok);
+        const res = await fetch(box.dataset.url, { method: 'POST', body: fd, headers: { 'X-CSRFToken': tok } });
+        const d = await res.json();
+        if (d.ok) { ok++; r.dataset.done = '1'; st.innerHTML = '<span style="color:var(--ok)">✓ importat în caz</span>'; }
+        else st.innerHTML = '<span style="color:var(--danger)"></span>', st.firstChild.textContent = d.err;
+      } catch (_) { st.textContent = 'eroare de conexiune — încearcă din nou'; }
+    }
+    all.textContent = ok ? `✓ ${ok} importate — se reîncarcă…` : 'Nimic importat';
+    if (ok) setTimeout(() => location.reload(), 900); else all.disabled = false;
+  });
+})();
+</script>
 {% endblock %}
