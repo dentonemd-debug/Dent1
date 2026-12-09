@@ -32,6 +32,16 @@
     </div>
     {% if not email_ready %}<p class="muted small" style="margin:10px 0 0">Trimiterea pe email nu e încă activată de laborator.</p>{% endif %}
   </div>
+  {% if g.user.role == 'tech' %}
+  <div class="card">
+    <h2>Limba interfeței</h2>
+    <form method="post" action="{{ url_for('set_lang') }}" class="seg-radio" style="display:flex;gap:8px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn {{ 'primary' if not lang_ru() }}" name="lang" value="ro">Română</button>
+      <button class="btn {{ 'primary' if lang_ru() }}" name="lang" value="ru">Русский</button>
+    </form>
+  </div>
+  {% endif %}
   <div class="card">
     <h2>Schimbă parola</h2>
     <form method="post">

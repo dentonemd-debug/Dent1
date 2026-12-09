@@ -85,6 +85,7 @@
       <b>{{ g.user.name }}</b>
       <span class="muted">{{ ROLES[g.user.role] }}{% if g.user.clinic %} · {{ g.user.clinic }}{% endif %}</span><br>
       <a href="{{ url_for('account') }}" style="color:#8a929e">Contul meu</a> ·
+      {% if g.user.role == 'tech' %}<form method="post" action="{{ url_for('set_lang') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}"><button name="lang" value="{{ 'ro' if lang_ru() else 'ru' }}" title="Limba / Язык">{{ 'RO' if lang_ru() else 'RU' }}</button></form> ·{% endif %}
       <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Ieșire</button></form>
     </div>
   </aside>
@@ -96,7 +97,9 @@
     {% block content %}{% endblock %}
   </main>
 </div>
+{% if lang_ru() %}<script>window.RU={{ ru_dict()|safe }};</script>{% endif %}
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+{% if lang_ru() %}<script src="{{ url_for('static', filename='ru.js') }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

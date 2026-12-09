@@ -29,6 +29,7 @@ import db as dbmod
 import notify
 import storage
 import reports
+import i18n_ru
 from markupsafe import Markup
 from qrsvg import qr_svg
 
@@ -214,7 +215,8 @@ def init_db():
 
 
 MIGRATIONS = {
-    "users": [("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
+    "users": [("lang", "TEXT NOT NULL DEFAULT 'ro'"),  # interfața în rusă (doar tehnicienii o pot alege)
+              ("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
               ("clinic_id", "INTEGER"),   # clinica din CRM de care ține doctorul (mai mulți doctori → aceeași clinică)
               ("notify_email", "INTEGER NOT NULL DEFAULT 1"), ("notify_telegram", "INTEGER NOT NULL DEFAULT 1"),
@@ -1048,6 +1050,22 @@ def push_changes(resp):
     return resp
 
 
+def lang_ru():
+    u = g.get("user")
+    return bool(u) and u["role"] == "tech" and "lang" in u.keys() and u["lang"] == "ru"
+
+
+@app.after_request
+def translate_ru(resp):
+    """Tehnicienii care au ales rusa primesc paginile traduse (datele scrise de oameni rămân cum sunt)."""
+    try:
+        if lang_ru() and resp.status_code < 400 and resp.mimetype == "text/html" and not resp.direct_passthrough:
+            resp.set_data(i18n_ru.translate_html(resp.get_data(as_text=True)))
+    except Exception as e:  # traducerea nu trebuie să strice pagina
+        app.logger.warning("ru translate: %s", e)
+    return resp
+
+
 @app.route("/healthz")
 def healthz():
     return {"ok": True, "storage": storage.state["backend"], "db": storage.state["db"],
@@ -1347,7 +1365,7 @@ def next_stage(c):
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
-                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, can_edit_case=can_edit_case, today=date.today().isoformat(),
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, can_edit_case=can_edit_case, lang_ru=lang_ru, ru_dict=i18n_ru.client_dict, today=date.today().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
@@ -1580,6 +1598,18 @@ def partner_apply():
 def logout():
     session.clear()
     return redirect(url_for("index"))
+
+
+@app.route("/cont/limba", methods=["POST"])
+@login_required
+def set_lang():
+    if g.user["role"] != "tech":
+        abort(403)
+    lang = "ru" if request.form.get("lang") == "ru" else "ro"
+    ex("UPDATE users SET lang=? WHERE id=?", (lang, g.user["id"]))
+    flash("Язык интерфейса: русский." if lang == "ru" else "Limba interfeței: română.", "ok")
+    nxt = request.form.get("next") or ""
+    return redirect(nxt if nxt.startswith("/") else url_for("account"))
 
 
 @app.route("/cont", methods=["GET", "POST"])
