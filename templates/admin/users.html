@@ -35,7 +35,8 @@
                 {% for grp, items in PERMISSIONS %}
                   <div class="perm-grp">{{ grp }}</div>
                   {% for k, l in items %}
-                  {% if k == 'case_prices' and u.role != 'admin' %}<label class="perm muted"><input type="checkbox" disabled> {{ l }} <span class="small">· doar administratorii</span></label>
+                  {% if k in OWNER_ONLY_PERMS and not u.is_owner %}<label class="perm muted"><input type="checkbox" disabled> {{ l }} <span class="small">· doar administratorul principal</span></label>
+                  {% elif k == 'case_prices' and u.role != 'admin' %}<label class="perm muted"><input type="checkbox" disabled> {{ l }} <span class="small">· doar administratorii</span></label>
                   {% else %}<label class="perm"><input type="checkbox" name="p_{{ k }}" value="1" {{ 'checked' if k in up }} {{ 'disabled' if not is_owner() and k not in mine }}> {{ l }}</label>{% endif %}
                   {% endfor %}
                 {% endfor %}

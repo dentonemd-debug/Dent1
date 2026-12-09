@@ -94,6 +94,7 @@ PERMISSIONS = [
 ]
 PERM_KEYS = [k for _, items in PERMISSIONS for k, _ in items]
 PERM_LABEL = {k: l for _, items in PERMISSIONS for k, l in items}
+OWNER_ONLY_PERMS = {"salaries", "reports", "finance", "dashboard", "accounting"}
 ROLE_DEFAULT_PERMS = {
     "tech": ["production", "work_log", "stock"],
     "reception": ["case_create", "production", "crm"],
@@ -1105,6 +1106,7 @@ def user_perms(u):
         perms = set(ROLE_DEFAULT_PERMS.get(u["role"], []))
     if u["role"] != "admin":
         perms.discard("case_prices")  # prețul clientului pe caz îl văd doar administratorii
+    perms -= OWNER_ONLY_PERMS  # salarii, rapoarte, totaluri și finanțe: doar administratorul principal
     return perms
 
 
@@ -1266,7 +1268,7 @@ def next_stage(c):
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
-                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, is_owner=is_owner, today=date.today().isoformat(),
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, today=date.today().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
