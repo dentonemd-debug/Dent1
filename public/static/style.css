@@ -795,3 +795,5 @@ body.v3-lock{overflow:hidden}
   table.m-cards td[colspan]{flex:1 1 100%}
   table.m-cards td:empty{display:none}
 }
+.cases-tbl .c-lbl{display:none}
+@media (max-width:700px){.cases-tbl .c-lbl{display:inline}}
