@@ -1052,7 +1052,7 @@ START_TIME = time.time()
 @app.url_defaults
 def static_version(endpoint, values):
     """?v=<hash> la fișierele statice, ca browserul să ia mereu ultima versiune după o actualizare."""
-    if endpoint == "static" and "filename" in values and "v" not in values:
+    if endpoint == "static" and "filename" in values and "v" not in values and not values["filename"].startswith("brand/"):
         fn = values["filename"]
         if fn not in _static_ver:
             try:
