@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Cereri de modificare{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Cereri de modificare</h1>
+  <p class="muted">Cazurile la care tehnicienii au cerut o corectură. Deschide „✎ Editează”, corectează și salvează; cererea se închide singură.</p></div></div>
+{% if rows %}
+<div class="card" style="padding:0;overflow:auto"><table>
+  <thead><tr><th>Cod</th><th>Pacient · clinică</th><th>Lucrare</th><th>Ce trebuie corectat</th><th>Cerut de</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="nowrap"><a href="{{ url_for('case_detail', case_id=r.id) }}"><b>{{ r.code }}</b></a><div class="muted small">{{ STATUS_LABEL[r.status] }}</div></td>
+    <td>{{ r.patient_code or '—' }}<div class="muted small">{{ r.clinic or r.doctor_name }}</div></td>
+    <td>{{ r.work_name or '—' }}</td>
+    <td>„{{ r.edit_req_note }}”</td>
+    <td class="nowrap">{{ r.req_name or '—' }}<div class="muted small">{{ r.edit_req_at|dt }}</div></td>
+    <td class="nowrap right"><form method="post" action="{{ url_for('case_edit_request', case_id=r.id) }}" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('case_edit_requests') }}">
+        <button class="btn sm" name="action" value="cancel">Respinge</button></form>
+      <a class="btn sm edit-btn" href="{{ url_for('case_edit', case_id=r.id) }}">✎ Editează</a></td>
+  </tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="card muted" style="text-align:center;padding:30px">Nicio cerere de modificare.</div>{% endif %}
+{% endblock %}

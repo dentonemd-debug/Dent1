@@ -721,3 +721,7 @@ body.v3-lock{overflow:hidden}
 .case-grid.editing .card.edit-side{background:#fff4d6;border-color:#f0cf73}
 .case-grid.editing .card.edit-side textarea{background:#fff}
 .edit-btn{background:#fff4d6;border-color:#f0cf73;color:#6b4a00;font-weight:500}
+.edit-req{background:#fff4d6;border:1px solid #f0cf73;color:#6b4a00;border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;font-size:13.5px}
+.edit-ask{margin-bottom:12px}
+.edit-ask summary{cursor:pointer;font-size:13px;color:#6b4a00;background:#fff4d6;border:1px solid #f0cf73;border-radius:var(--radius);padding:6px 10px;display:inline-block}
+.edit-ask textarea{margin-top:8px;min-height:70px}

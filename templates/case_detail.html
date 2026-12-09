@@ -253,6 +253,25 @@
     {% endif %}
     <div class="card">
       <h2 style="display:flex;justify-content:space-between;align-items:center">Detalii{% if can_edit_case() %} <a class="btn sm edit-btn" href="{{ url_for('case_edit', case_id=c.id) }}">✎ Editează</a>{% endif %}</h2>
+      {% if is_lab() %}
+      {% if c.edit_req_by %}
+      <div class="edit-req">✎ <b>Modificare solicitată</b>: „{{ c.edit_req_note }}”
+        <div class="muted small">{{ c.edit_req_at|dt }}</div>
+        {% if can_edit_case() or c.edit_req_by == g.user.id %}
+        <form method="post" action="{{ url_for('case_edit_request', case_id=c.id) }}" style="margin-top:6px">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn sm" name="action" value="cancel">{{ 'Respinge cererea' if can_edit_case() and c.edit_req_by != g.user.id else 'Anulează cererea' }}</button></form>
+        {% endif %}
+      </div>
+      {% elif not can_edit_case() %}
+      <details class="edit-ask"><summary>✎ Solicită modificarea cazului</summary>
+        <form method="post" action="{{ url_for('case_edit_request', case_id=c.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="request">
+          <textarea name="note" required maxlength="500" placeholder="ex. Lucrarea e zirconiu pe bară de titan, nu coroane simple"></textarea>
+          <button class="btn sm" style="margin-top:6px">Trimite administratorilor</button>
+        </form></details>
+      {% endif %}
+      {% endif %}
       <dl class="meta">
         <dt>Doctor</dt><dd>{{ c.doctor_name }}</dd>
         <dt>Clinică</dt><dd>{{ c.clinic or '—' }}</dd>

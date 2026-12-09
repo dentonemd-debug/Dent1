@@ -232,6 +232,7 @@ MIGRATIONS = {
                    ("pos", "INTEGER NOT NULL DEFAULT 0")],       # ordinea în categorie
     "cases": [("links", "TEXT NOT NULL DEFAULT ''"),  # link-uri cu fișiere (Drive etc.), JSON
               ("del_req_by", "INTEGER"), ("del_req_reason", "TEXT NOT NULL DEFAULT ''"), ("del_req_at", "TEXT"),  # cerere de ștergere
+              ("edit_req_by", "INTEGER"), ("edit_req_note", "TEXT NOT NULL DEFAULT ''"), ("edit_req_at", "TEXT"),  # cerere de modificare (tehnician)
               ("created_by", "INTEGER"),   # cine a creat cazul (un doctor poate trimite în numele unui coleg de clinică)
               ("variant", "TEXT NOT NULL DEFAULT 'cad'"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
               ("done_at", "TEXT"),  # când cazul a devenit „Gata” (intră în raportul lunii respective)
@@ -2147,6 +2148,7 @@ def case_edit(case_id):
         changes.append("etape păstrate: " + ", ".join(dict.fromkeys(moved)))
     if dropped:
         changes.append("bife scoase (plata rămâne): " + ", ".join(dict.fromkeys(dropped)))
+    ex("UPDATE cases SET edit_req_by=NULL, edit_req_note='', edit_req_at=NULL WHERE id=?", (case_id,))
     log_event(case_id, f"Caz modificat de {g.user['name']} — {reason}" + (" · " + " · ".join(changes) if changes else ""))
     flash("Cazul a fost modificat." if changes else "Nu s-a schimbat nimic în afară de motiv.", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
@@ -3648,6 +3650,59 @@ def case_deletion(case_id):
         nxt = request.form.get("after") or ""
         return redirect(nxt if nxt.startswith("/") else url_for("cases"))
     abort(403)
+
+
+@app.route("/cazuri/<int:case_id>/cerere-modificare", methods=["POST"])
+@login_required
+def case_edit_request(case_id):
+    """Tehnicianul cere corectarea cazului (ex. lucrare greșită); administratorii o văd și editează cazul."""
+    if not is_lab():
+        abort(403)
+    c = get_case_or_404(case_id)
+    act = request.form.get("action")
+    if act == "request":
+        note = request.form.get("note", "").strip()[:500]
+        if not note:
+            flash("Scrie ce trebuie corectat.", "error")
+            return redirect(url_for("case_detail", case_id=case_id))
+        ex("UPDATE cases SET edit_req_by=?, edit_req_note=?, edit_req_at=datetime('now') WHERE id=?", (g.user["id"], note, case_id))
+        log_event(case_id, f"Modificare solicitată: {note}")
+        flash("Cererea a fost trimisă administratorilor.", "ok")
+    elif act == "cancel" and c["edit_req_by"] and (can_edit_case() or c["edit_req_by"] == g.user["id"]):
+        ex("UPDATE cases SET edit_req_by=NULL, edit_req_note='', edit_req_at=NULL WHERE id=?", (case_id,))
+        log_event(case_id, "Cererea de modificare a fost respinsă" if can_edit_case() and c["edit_req_by"] != g.user["id"]
+                  else "Cererea de modificare a fost anulată")
+        flash("Cererea de modificare a fost închisă.", "ok")
+    else:
+        abort(403)
+    nxt = request.form.get("next") or ""
+    return redirect(nxt if nxt.startswith("/") else url_for("case_detail", case_id=case_id))
+
+
+@app.route("/admin/cereri-modificare")
+@login_required
+def case_edit_requests():
+    if not can_edit_case():
+        abort(403)
+    rows = q("""SELECT c.id, c.code, c.patient_code, c.status, c.edit_req_note, c.edit_req_at,
+                       COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name, d.name AS doctor_name, d.clinic AS clinic,
+                       r.name AS req_name
+                FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN work_types w ON w.id=c.work_type_id
+                LEFT JOIN users r ON r.id=c.edit_req_by
+                WHERE c.edit_req_by IS NOT NULL ORDER BY c.edit_req_at""")
+    return render_template("case_edit_requests.html", rows=rows)
+
+
+@app.context_processor
+def inject_edit_requests():
+    if g.get("user") is None or not can_edit_case():
+        return {}
+    try:
+        n = q("SELECT COUNT(*) AS n FROM cases WHERE edit_req_by IS NOT NULL", one=True)["n"]
+    except Exception:
+        get_db().rollback()
+        n = 0
+    return dict(edit_req_n=n)
 
 
 @app.route("/admin/cereri-stergere")
