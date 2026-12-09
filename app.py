@@ -1881,7 +1881,7 @@ def case_new():
                   VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
                                                 it["variant"], it["price"], it["wt"]["currency"]))
         log_event(case_id, "Caz creat")
-        saved = save_uploads(case_id, request.files.getlist("files"), f.get("kind", "scan"))
+        saved = save_uploads(case_id, request_files("files"), f.get("kind", "scan"))
         if saved:
             log_event(case_id, f"Încărcate {saved} fișiere")
         voice_id = save_voice(case_id, request.files.get("voice"))
@@ -1977,6 +1977,101 @@ def kind_from_name(name):
     return "document"
 
 
+# ---------------------------------------------------------------- Fișiere mari (peste limita de ~4.5 MB pe cerere)
+# Browserul trimite fișierele mari în bucăți de câțiva MB (/incarcare/bucata), apoi formularul trimite doar
+# referințele lor în câmpul „<nume>__big”. Bucățile stau în Blob (serverele Vercel nu au disc comun).
+CHUNK_MAX = 3_800_000
+
+
+def _chunk_key(uid, token, i):
+    return f"tmpup/{uid}/{token}/{i:05d}"
+
+
+@app.route("/incarcare/bucata", methods=["POST"])
+@login_required
+def upload_chunk():
+    token, i = request.form.get("t", ""), request.form.get("i", type=int)
+    part = request.files.get("b")
+    if not re.fullmatch(r"[a-f0-9]{16,40}", token or "") or i is None or not (0 <= i < 5000) or part is None:
+        abort(400)
+    data = part.read(CHUNK_MAX + 1)
+    if len(data) > CHUNK_MAX:
+        abort(413)
+    key = _chunk_key(g.user["id"], token, i)
+    if storage.ENABLED:
+        try:
+            storage.api().put_blob(storage.PREFIX + key, data, access=storage.ACCESS, allow_overwrite=True,
+                                   add_random_suffix=False, content_type="application/octet-stream")
+        except Exception:  # noqa: BLE001
+            return jsonify(ok=False, err="stocarea nu răspunde, încearcă din nou"), 503
+    else:
+        path = os.path.join(app.config["DATA_DIR"], key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(data)
+    return jsonify(ok=True)
+
+
+class BigUpload:
+    """Un fișier mare reasamblat din bucăți — se comportă ca un fișier încărcat obișnuit."""
+    def __init__(self, filename, path):
+        self.filename, self._path = filename, path
+        self.mimetype = "application/octet-stream"
+
+    def save(self, dst):
+        os.replace(self._path, dst)
+
+    def __bool__(self):
+        return True
+
+
+def _assemble(meta):
+    token, n, name = meta.get("t", ""), int(meta.get("n", 0)), str(meta.get("name", "fisier"))[:200]
+    if not re.fullmatch(r"[a-f0-9]{16,40}", token) or not (0 < n <= 5000):
+        return None
+    tmp = os.path.join(app.config["DATA_DIR"], "tmpup", uuid.uuid4().hex)
+    os.makedirs(os.path.dirname(tmp), exist_ok=True)
+    with open(tmp, "wb") as out:
+        for i in range(n):
+            key = _chunk_key(g.user["id"], token, i)
+            if storage.ENABLED:
+                data = storage.get(key)
+            else:
+                lp = os.path.join(app.config["DATA_DIR"], key)
+                data = open(lp, "rb").read() if os.path.exists(lp) else None
+            if data is None:
+                out.close()
+                os.remove(tmp)
+                return None
+            out.write(data)
+    for i in range(n):  # curățăm bucățile
+        key = _chunk_key(g.user["id"], token, i)
+        if storage.ENABLED:
+            storage.delete(key)
+        else:
+            try:
+                os.remove(os.path.join(app.config["DATA_DIR"], key))
+            except OSError:
+                pass
+    return BigUpload(name, tmp)
+
+
+def request_files(name):
+    """Fișierele unui câmp de formular: cele trimise direct + cele mari, trimise în bucăți."""
+    out = [f for f in request.files.getlist(name) if f and f.filename]
+    try:
+        metas = json.loads(request.form.get(name + "__big") or "[]")
+    except ValueError:
+        metas = []
+    for meta in metas if isinstance(metas, list) else []:
+        up = _assemble(meta) if isinstance(meta, dict) else None
+        if up:
+            out.append(up)
+        else:
+            flash(f"Fișierul {str(meta.get('name', ''))[:80]} nu s-a putut încărca complet — încearcă din nou.", "error")
+    return out
+
+
 def save_uploads(case_id, uploads, kind):
     if kind == "auto":
         n = 0
@@ -2055,7 +2150,7 @@ def post_message(case_id, body, voice_id=None):
 def case_upload(case_id):
     get_case_or_404(case_id)
     kind = request.form.get("kind", "document")
-    n = save_uploads(case_id, request.files.getlist("files"), kind)
+    n = save_uploads(case_id, request_files("files"), kind)
     if n:
         log_event(case_id, f"Încărcate {n} fișiere ({FILE_KIND_LABEL.get(kind, kind)})")
         flash(f"{n} fișier(e) încărcate.", "ok")
@@ -2273,7 +2368,7 @@ def case_update(case_id):
     what = request.form.get("what", "")
     what = what if what in CASE_UPDATES else "Altele"
     body = request.form.get("body", "").strip()[:4000]
-    n = save_uploads(case_id, request.files.getlist("files"), "auto")
+    n = save_uploads(case_id, request_files("files"), "auto")
     if not body and not n:
         flash("Scrie un mesaj sau atașează fișiere.", "error")
         return redirect(url_for("case_detail", case_id=case_id) + "#adauga")

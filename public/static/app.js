@@ -384,3 +384,57 @@ document.querySelectorAll('[data-ph-filt]').forEach(bar => {
     items.forEach(it => { it.hidden = !!b.dataset.f && it.dataset.step !== b.dataset.f; });
   }));
 });
+
+// Fișiere mari: serverul primește maxim ~4.5 MB pe o cerere, așa că le trimitem în bucăți înainte de formular
+(() => {
+  const LIMIT = 3.5 * 1048576, PART = 3 * 1048576;
+  const hex = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+  document.addEventListener('submit', async e => {
+    const form = e.target;
+    if (e.defaultPrevented || form.dataset.bigDone === '1' || (form.method || '').toLowerCase() !== 'post') return;
+    const inputs = [...form.querySelectorAll('input[type=file][name]')].filter(i => i.files && i.files.length && i.name !== 'voice');
+    const total = inputs.reduce((s, i) => s + [...i.files].reduce((a, f) => a + f.size, 0), 0);
+    if (total <= LIMIT) return;
+    e.preventDefault();
+    const tok = form.querySelector('input[name=csrf_token]')?.value || '';
+    const btn = e.submitter || form.querySelector('button[type=submit],button:not([type])');
+    const label = btn ? btn.textContent : '';
+    const setBtn = t => { if (btn) btn.textContent = t; };
+    if (btn) btn.disabled = true;
+    let sent = 0;
+    try {
+      for (const input of inputs) {
+        const metas = [];
+        for (const f of input.files) {
+          const t = hex(), n = Math.max(1, Math.ceil(f.size / PART));
+          for (let i = 0; i < n; i++) {
+            const fd = new FormData();
+            fd.append('csrf_token', tok); fd.append('t', t); fd.append('i', i);
+            fd.append('b', f.slice(i * PART, (i + 1) * PART), 'part');
+            let ok = false;
+            for (let tries = 0; tries < 3 && !ok; tries++) {
+              const r = await fetch('/incarcare/bucata', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => null);
+              ok = !!(r && r.ok);
+            }
+            if (!ok) throw new Error(f.name);
+            sent += Math.min(PART, f.size - i * PART);
+            setBtn(`Se încarcă fișierele… ${Math.round(sent / total * 100)}%`);
+          }
+          metas.push({ t, n, name: f.name, size: f.size });
+        }
+        const hid = document.createElement('input');
+        hid.type = 'hidden'; hid.name = input.name + '__big'; hid.value = JSON.stringify(metas);
+        form.append(hid);
+        input.value = '';
+        input.disabled = true;   // fișierele nu mai pleacă a doua oară
+      }
+      setBtn('Se salvează…');
+      form.dataset.bigDone = '1';
+      if (btn) btn.disabled = false;
+      form.requestSubmit ? form.requestSubmit(btn && btn.form === form ? btn : undefined) : form.submit();
+    } catch (err) {
+      alert('Nu s-a putut încărca fișierul ' + err.message + '. Verifică internetul și încearcă din nou.');
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+    }
+  });
+})();
