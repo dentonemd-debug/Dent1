@@ -11,20 +11,20 @@
 <form method="post" id="btform"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="done"><input type="hidden" name="m" value="{{ mat }}"></form>
 <div class="card table-card">
 {% if groups %}
-<table class="bt">
+<table class="bt bt-m">
   <thead><tr><th style="width:34px"><input type="checkbox" id="btall" aria-label="Selectează tot" checked></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Termen</th><th></th></tr></thead>
   <tbody>
   {% for client, rows in groups.items() %}
     <tr class="bt-grp"><td></td><td colspan="5">{{ client }}{% if client == '1LAB' %} <span class="bt-lab">DE LA 1LAB</span>{% else %} <span class="muted small" style="font-weight:500">· client CAM</span>{% endif %}</td></tr>
     {% for r in rows %}
     <tr class="{{ 'bt-def' if r.defect }}">
-      <td>{% if not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
-      <td><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}</td>
-      <td>{{ r.work }}{% if r.lab %}<div class="muted small">{{ r.sub }}{% if r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>{% endif %}
+      <td class="m-chk">{% if not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
+      <td class="m-code"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}</td>
+      <td class="m-work">{{ r.work }}{% if r.lab %}<div class="muted small">{{ r.sub }}{% if r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>{% endif %}
         {% if r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
-      <td class="right nowrap">{{ r.qty }}</td>
-      <td class="nowrap">{{ r.c.due_date|d if r.c.due_date else '—' }}</td>
-      <td class="right">{% if r.defect %}
+      <td class="right nowrap m-qty">{{ r.qty }}</td>
+      <td class="nowrap m-due">{{ r.c.due_date|d if r.c.due_date else '—' }}</td>
+      <td class="right m-act">{% if r.defect %}
           <label class="bt-redo-ok"><input type="checkbox" form="btform" name="sel" value="{{ r.key }}"> refăcută, predau</label>
         {% else %}
           <details class="bt-redo"><summary>↻ Refacere</summary>

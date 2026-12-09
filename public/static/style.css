@@ -725,3 +725,54 @@ body.v3-lock{overflow:hidden}
 .edit-ask{margin-bottom:12px}
 .edit-ask summary{cursor:pointer;font-size:13px;color:#6b4a00;background:#fff4d6;border:1px solid #f0cf73;border-radius:var(--radius);padding:6px 10px;display:inline-block}
 .edit-ask textarea{margin-top:8px;min-height:70px}
+
+/* ===== Telefon: pagina cazului, lista de cazuri, șarje, schema dinților ===== */
+@media (max-width:1000px){
+  .case-acts{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
+  .case-acts>*{min-width:0!important;flex:none!important}
+  .case-acts .btn,.case-acts summary.btn{width:100%;white-space:normal;text-align:center;line-height:1.2;min-height:42px}
+  .case-acts>:last-child:nth-child(odd){grid-column:1 / -1}
+  .case-acts .urg-dd[open] form{left:0;right:auto;width:min(320px,calc(100vw - 40px))}
+}
+@media (max-width:700px){
+  .upd-row,.up-row{flex-direction:column;align-items:stretch!important}
+  .upd-row>.field,.up-row>.field{flex:1 1 auto!important;width:100%}
+  .up-row .sp{display:none}
+  .up-row .btn{width:100%}
+  .upd-row .drop{min-height:86px}
+  .v3-tabs{display:flex;width:100%}.v3-tabs button{flex:1;white-space:normal;line-height:1.25}
+  /* lista de cazuri → carduri */
+  .cases-tbl thead{display:none}
+  .cases-tbl,.cases-tbl tbody{display:block}
+  .cases-tbl tr.click{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"code due" "st st" "pat files" "doc doc" "work work" "teeth tech";
+    column-gap:10px;row-gap:3px;padding:12px 14px;border-bottom:1px solid var(--line)}
+  .cases-tbl tr.click td{display:block;padding:0;border:0;white-space:normal;text-align:left}
+  .cases-tbl .c-code{grid-area:code}.cases-tbl .c-due{grid-area:due;text-align:right!important;font-weight:600}
+  .cases-tbl .c-st{grid-area:st;margin:2px 0 3px}.cases-tbl .c-st .muted{display:inline;margin-left:6px}
+  .cases-tbl .c-pat{grid-area:pat;font-weight:600}.cases-tbl .c-files{grid-area:files;text-align:right!important}
+  .cases-tbl .c-doc{grid-area:doc}.cases-tbl .c-doc .small{display:inline;margin-left:4px}
+  .cases-tbl .c-work{grid-area:work}
+  .cases-tbl .c-teeth{grid-area:teeth;color:var(--muted,#667085);font-size:13px}.cases-tbl .c-tech{grid-area:tech;color:var(--muted,#667085);font-size:13px;text-align:right!important}
+  .cases-tbl [data-empty]{visibility:hidden}
+  /* șarje → carduri */
+  .bt-m thead{display:none}
+  .bt-m,.bt-m tbody{display:block}
+  .bt-m tr.bt-grp{display:block}.bt-m tr.bt-grp td{display:block;padding:10px 12px 4px}.bt-m tr.bt-grp td:first-child{display:none}
+  .bt-m tbody tr:not(.bt-grp){display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"chk code due" "chk work work" "chk qty act";
+    column-gap:8px;row-gap:2px;padding:10px 12px;border-top:1px solid var(--line)}
+  .bt-m tbody tr:not(.bt-grp) td{display:block;padding:0;border:0;text-align:left;white-space:normal}
+  .bt-m .m-chk{grid-area:chk;padding-top:2px}.bt-m .m-code{grid-area:code}.bt-m .m-due{grid-area:due;text-align:right!important;font-weight:600}
+  .bt-m .m-work{grid-area:work}.bt-m .m-qty{grid-area:qty;color:var(--muted,#667085)}.bt-m .m-qty::before{content:"× "}
+  .bt-m .m-act{grid-area:act;text-align:right!important}
+  /* schema dinților: toată arcada pe lățimea ecranului */
+  .odo{display:flex;width:calc(100% + 16px);margin-left:-8px;margin-right:-8px;padding:8px 5px;overflow:visible}
+  .odo-row{width:100%}
+  .odo-row button,.odo.sm .odo-row button{flex:1 1 0;min-width:0;width:auto;height:34px;font-size:10.5px;letter-spacing:-.02em;border-radius:6px 6px 9px 9px}
+  .odo-row:last-child button,.odo.sm .odo-row:last-child button{border-radius:9px 9px 6px 6px}
+  .odo.sm .odo-row button{height:28px;font-size:10px}
+  .cx,.odo.sm .cx{width:4px;height:34px}.odo.sm .cx{height:28px}
+  .cx.mid,.odo.sm .cx.mid{width:9px}
+  .cx::after{width:6px;height:6px;margin:-3px 0 0 -3px}.cx.on::after{width:7px;height:7px;margin:-3.5px 0 0 -3.5px}
+  /* etapele: mai mult loc pentru numele etapei */
+  .wsteps{padding:10px}.wsteps li{gap:7px}.wt-col{width:54px}.wt-box{padding:0 5px;font-size:12px}
+}

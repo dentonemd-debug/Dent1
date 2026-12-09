@@ -24,7 +24,7 @@
     <p class="muted" style="margin:0">Pacient {{ c.patient_code }} · {{ c.work_name or 'Lucrare nespecificată' }}{% if c.quantity > 1 and not c.work_summary %} ×{{ c.quantity }}{% endif %}
       {% if c.due_date %} · termen <span class="{{ 'overdue' if late }}">{{ c.due_date|d }}{% if c.due_time %} {{ c.due_time }}{% endif %}</span>{% endif %}</p>
   </div>
-  <div class="row" style="flex:0 0 auto">
+  <div class="row case-acts" style="flex:0 0 auto">
     {% if not c.urgent and c.status not in ('gata','livrat','anulat') %}
     <details class="urg-dd"><summary class="btn">⚡ Marchează urgent</summary>
       <form method="post" action="{{ url_for('case_urgent', case_id=c.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="urgent" value="1">
@@ -58,7 +58,7 @@
       <form method="post" enctype="multipart/form-data" action="{{ url_for('case_update', case_id=c.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="chips" style="margin-bottom:10px">{% for w in CASE_UPDATES %}<label><input type="radio" name="what" value="{{ w }}" {{ 'checked' if loop.first }}><span>{{ w }}</span></label>{% endfor %}</div>
-        <div class="row" style="align-items:stretch">
+        <div class="row upd-row" style="align-items:stretch">
           <div class="field" style="flex:2"><textarea name="body" placeholder="Ce s-a constatat la probă, ce trebuie modificat…" style="min-height:74px"></textarea></div>
           <div class="field"><label class="drop" data-drop style="padding:12px;height:100%;margin:0"><input type="file" name="files" multiple>
             <b>Poze / STL / fișiere</b><br><span class="small">trage aici sau apasă</span><div class="files"></div></label></div>
@@ -72,7 +72,7 @@
       {% set tab0 = 'dicom' if dicoms and not models else 'models' %}
       <div class="row" style="align-items:center;margin-bottom:12px">
         <h2 style="margin:0">Vizualizare 3D</h2>
-        <div class="seg shrink">
+        <div class="seg shrink v3-tabs">
           <button type="button" data-tab="models" class="{{ 'on' if tab0 == 'models' }}">Modele 3D (STL/PLY/OBJ) · {{ models|length }}</button>
           <button type="button" data-tab="dicom" class="{{ 'on' if tab0 == 'dicom' }}">CBCT / DICOM · {{ dicoms|length }}</button>
         </div>
@@ -162,13 +162,13 @@
       {% endfor %}
       <form method="post" enctype="multipart/form-data" action="{{ url_for('case_upload', case_id=c.id) }}" style="margin-top:16px">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div class="row">
+        <div class="row up-row">
           <div class="field" style="flex:0 0 220px"><label>Tip</label>
             <select name="kind">{% for k, l in FILE_KINDS if k != 'design' or is_lab() %}<option value="{{ k }}" {{ 'selected' if is_lab() and k == 'design' }}>{{ l }}</option>{% endfor %}</select></div>
-          <div class="field"><label>&nbsp;</label>
+          <div class="field"><label class="sp">&nbsp;</label>
             <label class="drop" data-drop style="padding:12px"><input type="file" name="files" multiple>
               <b>Trage fișierele aici</b> sau apasă<div class="files"></div></label></div>
-          <div class="field shrink"><label>&nbsp;</label><button class="btn primary">Încarcă</button></div>
+          <div class="field shrink"><label class="sp">&nbsp;</label><button class="btn primary">Încarcă</button></div>
         </div>
       </form>
     </div>
