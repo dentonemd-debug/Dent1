@@ -16,6 +16,9 @@
         {% if interactive and is_cur and not s.taken and not s.skipped and not blocked %}
           <form method="post" action="{{ url_for('case_step', case_id=c.id) }}" class="wt-skipf"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}"><button class="wt-skipbtn" name="action" value="skip" title="Etapa nu e necesară pe acest caz">⏭ Sari peste</button></form>
         {% endif %}
+        {% if interactive and s.unit == 'model' and s.taken and not s.done and not s.skipped %}
+          <span class="wt-mq">Modele: {% for n in (1, 2, 3, 4) %}<label><input type="radio" name="qty" value="{{ n }}" form="fd-{{ t.item_id }}-{{ s.id }}" {{ 'checked' if n == s.mq or (s.mq > 4 and n == 4) }}><span>{{ n }}</span></label>{% endfor %}</span>
+        {% endif %}
         {% if interactive and is_cur and s.need_files %}
           <a class="wt-needfiles" href="{{ url_for('case_detail', case_id=c.id) }}#fisiere">⚠ Încarcă fișierele de producție (STL / constructionInfo) ca să poți preda etapa →</a>
         {% endif %}
@@ -51,7 +54,7 @@
           {% if s.mine or can('salaries') or g.user.role == 'admin' %}{{ f_open|safe }}<button class="wt-box on" name="action" value="undo" title="Debifează predarea" onclick="return confirm('Debifezi predarea la „{{ s.name }}”?')">✓</button></form>
           {% else %}<span class="wt-box on">✓</span>{% endif %}
         {% elif s.taken and s.need_files and g.user.role != 'admin' %}<span class="wt-box dis" title="Încarcă întâi fișierele de producție">Predau</span>
-        {% elif s.taken and (is_cur or g.user.role == 'admin') %}{{ f_open|safe }}<button class="wt-box go" name="action" value="done" title="Predau mai departe">Predau</button></form>
+        {% elif s.taken and (is_cur or g.user.role == 'admin') %}<form method="post" action="{{ url_for('case_step', case_id=c.id) }}" id="fd-{{ t.item_id }}-{{ s.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}"><input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}"><button class="wt-box go" name="action" value="done" title="Predau mai departe">Predau</button></form>
         {% else %}<span class="wt-box"></span>{% endif %}
       </span>
       {% elif is_lab() %}

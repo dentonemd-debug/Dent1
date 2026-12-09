@@ -275,7 +275,8 @@ DEFAULT_OPERATIONS = [
     ("Model / soclare", "caz", "primit", 40),
 ]
 OP_UNITS = {"dinte": "dinte", "caz": "caz", "platforma": "platformă"}
-STEP_UNITS = {"dinte": "pe dinte / element", "platforma": "pe platformă (bară pe implanturi)", "caz": "pe lucrare"}
+STEP_UNITS = {"dinte": "pe dinte / element", "platforma": "pe platformă (bară pe implanturi)",
+              "model": "pe model / arcadă (numărul se alege la predare)", "caz": "pe lucrare"}
 
 
 def parse_price(raw):
@@ -507,6 +508,18 @@ def migrate():
     if seed_separation(db):
         changed = True
     if seed_cam_link(db):
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='model_unit_steps'").fetchone():
+        # etapele de model (printat / ghips) se plătesc pe model: de obicei 2 (sus + jos)
+        for r in db.execute("SELECT id, name FROM work_steps WHERE unit='caz'").fetchall():
+            nm = (r["name"] or "").lower()
+            if "model" in nm and "machet" not in nm:
+                db.execute("UPDATE work_steps SET unit='model' WHERE id=?", (r["id"],))
+        # corectare cerută: 1L-2026-0001 (Ceban Elena) — 2 modele printate, nu 1
+        db.execute("""UPDATE tech_work SET qty=2, amount=ROUND(rate*2, 2), unit='model'
+                      WHERE qty=1 AND lower(op_name) LIKE '%model printat%'
+                        AND case_id IN (SELECT id FROM cases WHERE code='1L-2026-0001')""")
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('model_unit_steps', '1')")
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='patient_names_cased'").fetchone():
         # numele pacienților scrise cu litere mici la 1LAB: „ghilea adela” → „Ghilea Adela”
@@ -3891,6 +3904,19 @@ def tech_rate(tech_id, op):
     return r["price"] if r else op["price"]
 
 
+MODEL_FILE_RE = re.compile(r"model", re.I)
+
+
+def model_count(case_id):
+    """Câte modele propunem la predare: fișierele de model încărcate de designer (ex. „…-model_cad.stl”), altfel 2 (sus + jos)."""
+    key = ("model_count", case_id)
+    if key not in g.__dict__.setdefault("_mc", {}):
+        n = sum(1 for f in q("SELECT filename FROM files WHERE case_id=? AND kind='design'", (case_id,))
+                if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT and MODEL_FILE_RE.search(f["filename"]))
+        g._mc[key] = n if n else 2
+    return g._mc[key]
+
+
 def case_teeth_count(c):
     return len(teeth_set(normalize_teeth(c["teeth"]))) or c["quantity"] or 1
 
@@ -3983,6 +4009,7 @@ def case_tracks(c, items=None):
         for st in q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,)):
             d, t = done.get((item_id, st["id"])), taken.get((item_id, st["id"]))
             steps.append({"id": st["id"], "name": st["name"], "done": bool(d),
+                          "unit": st["unit"], "mq": model_count(c["id"]) if st["unit"] == "model" else None,
                           "at": d["done_at"] if d else None,
                           "tech": (d["tech"] if lab else None) if d else None,
                           "mine": bool(d and me and d["done_by"] == me),
@@ -4336,6 +4363,8 @@ def _case_step(case_id):
             qty = float(len(teeth_set(normalize_teeth(raw))) or (it["quantity"] if it else c["quantity"]) or 1)
         elif st["unit"] == "platforma":   # bară: câte platforme (implanturi) are, din cantitatea comenzii
             qty = float((it["quantity"] if it else c["quantity"]) or 1)
+        elif st["unit"] == "model":       # câte modele (arcade) s-au făcut — alese de tehnician la predare
+            qty = float(max(1, min(request.form.get("qty", type=int) or model_count(case_id), 10)))
         else:
             qty = 1.0
         work_id = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by)
@@ -4439,7 +4468,7 @@ def salary_step_rows(tech_id, period):
         teeth = normalize_teeth(d["item_teeth"] if d["item_id"] else d["case_teeth"])
         per_tooth = (d["unit"] or "dinte") == "dinte"
         qty = (len(teeth_set(teeth)) or (d["item_qty"] if d["item_id"] else d["case_qty"]) or 1) if per_tooth else \
-            (((d["item_qty"] if d["item_id"] else d["case_qty"]) or 1) if d["unit"] == "platforma" else 1)
+            (((d["item_qty"] if d["item_id"] else d["case_qty"]) or 1) if d["unit"] == "platforma" else 2 if d["unit"] == "model" else 1)
         out.append(dict(work_id=-d["id"], case_id=d["case_id"], date=fmt_d(d["done_at"][:10]), code=d["code"],
                         patient=d["patient_code"], client=d["client"], work=f"{d['wt_name']}: {d['step_name']}",
                         teeth=teeth if per_tooth else "", qty=float(qty), rate=0.0, currency="MDL", hidden=False))
