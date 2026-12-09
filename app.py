@@ -1884,6 +1884,8 @@ def case_new():
         saved = save_uploads(case_id, request_files("files"), f.get("kind", "scan"))
         if saved:
             log_event(case_id, f"Încărcate {saved} fișiere")
+        if saved and div == "lab" and has_scan_models(case_id):
+            skip_model_steps(case_id)
         voice_id = save_voice(case_id, request.files.get("voice"))
         if voice_id:
             ex("INSERT INTO comments (case_id, user_id, body, audio_file_id) VALUES (?,?,?,?)", (case_id, g.user["id"], "", voice_id))
@@ -2694,6 +2696,29 @@ def cam_maps():
     return g.cam_maps
 
 
+MODEL_STEP_RE = re.compile(r"^\s*creare model|ghips", re.I)
+
+
+def skip_model_steps(case_id, reason="scanare intraorală încărcată la înregistrare"):
+    """Cazul vine cu scanare intraorală: etapa „Creare model (ghips)” e sărită automat (rămâne în listă și se poate
+    face totuși cu „Preiau” / „Predau”)."""
+    n = 0
+    for it in q("SELECT id, work_type_id FROM case_items WHERE case_id=?", (case_id,)):
+        for st in item_steps(it["work_type_id"]):
+            if MODEL_STEP_RE.search(st["name"] or ""):
+                ex("""INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id, skipped, skip_reason)
+                      VALUES (?,?,?,?,?,NULL,1,?)""", (case_id, it["id"], st["id"], st["name"], g.user["id"], reason))
+                n += 1
+    if n:
+        log_event(case_id, "Sărită automat: Creare model (ghips) — cazul are scanare intraorală")
+    return n
+
+
+def has_scan_models(case_id):
+    return any(os.path.splitext(f["filename"])[1].lower() in MODEL_EXT
+               for f in q("SELECT filename FROM files WHERE case_id=? AND kind='scan'", (case_id,)))
+
+
 def item_steps(wt_id):
     return q("SELECT id, name, dept_id FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
 
@@ -3208,6 +3233,8 @@ def cam_inbox_item(mail_id):
             n = inbox_files_to_case(files, case_id)
             if n:
                 log_event(case_id, f"Încărcate {n} fișiere din email")
+            if n and div == "lab" and has_scan_models(case_id):
+                skip_model_steps(case_id)
             ex("UPDATE inbox_mail SET status='preluat', case_id=?, handled_by=? WHERE id=?", (case_id, g.user["id"], mail_id))
             flash(f"Cazul {code} a fost creat și dat în lucru în {DIVISIONS[div]['name']}.", "ok")
             return redirect(url_for("case_detail", case_id=case_id))
