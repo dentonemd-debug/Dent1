@@ -15,8 +15,22 @@ document.querySelectorAll('tr[data-href]').forEach(tr => {
   tr.addEventListener('click', e => { if (!e.target.closest('a,button,form')) location.href = tr.dataset.href; });
 });
 
-// Zone drag & drop pentru încărcare
-document.querySelectorAll('[data-drop]').forEach(zone => {
+// Zone drag & drop pentru încărcare + lipire (Ctrl+V) din folderul calculatorului
+const dropZones = [...document.querySelectorAll('[data-drop]')];
+let activeZone = null;
+const addFiles = (zone, files) => {
+  const input = zone.querySelector('input[type=file]');
+  const dt = new DataTransfer();
+  const seen = new Set();
+  [...input.files, ...files].forEach(f => {
+    const k = f.name + '|' + f.size;
+    if (!seen.has(k) && f.size > 0) { seen.add(k); dt.items.add(f); }
+  });
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change'));
+  zone.classList.add('over'); setTimeout(() => zone.classList.remove('over'), 400);
+};
+dropZones.forEach(zone => {
   const input = zone.querySelector('input[type=file]');
   const list = zone.querySelector('.files');
   const show = () => {
@@ -25,8 +39,24 @@ document.querySelectorAll('[data-drop]').forEach(zone => {
   };
   ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove('over'); }));
-  zone.addEventListener('drop', e => { input.files = e.dataTransfer.files; show(); });
+  zone.addEventListener('drop', e => addFiles(zone, e.dataTransfer.files));
+  zone.addEventListener('mouseenter', () => { activeZone = zone; });
   input.addEventListener('change', show);
+  if (!zone.querySelector('.paste-hint')) {
+    const h = document.createElement('div');
+    h.className = 'paste-hint';
+    h.textContent = 'sau copiază din folder și lipește cu Ctrl+V';
+    list.before(h);
+  }
+});
+if (dropZones.length) document.addEventListener('paste', e => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (!files.length) return;               // text obișnuit: lipire normală
+  e.preventDefault();
+  const visible = z => { const r = z.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.height > 0; };
+  const zone = (activeZone && visible(activeZone)) ? activeZone : (dropZones.find(visible) || dropZones[0]);
+  addFiles(zone, files);
+  zone.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 });
 
 // Confirmare înainte de acțiuni ireversibile
