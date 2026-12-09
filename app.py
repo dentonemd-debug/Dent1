@@ -1046,6 +1046,7 @@ def load_user():
 
 
 _static_ver = {}
+START_TIME = time.time()
 
 
 @app.url_defaults
@@ -1057,8 +1058,9 @@ def static_version(endpoint, values):
             try:
                 with open(os.path.join(app.static_folder, fn), "rb") as fh:
                     _static_ver[fn] = hashlib.md5(fh.read()).hexdigest()[:10]
-            except OSError:
-                _static_ver[fn] = ""
+            except OSError:  # pe Vercel fișierele din public/ sunt la CDN, nu lângă funcție
+                _static_ver[fn] = (os.environ.get("VERCEL_GIT_COMMIT_SHA") or os.environ.get("VERCEL_DEPLOYMENT_ID")
+                                   or str(int(START_TIME)))[:10]
         if _static_ver[fn]:
             values["v"] = _static_ver[fn]
 
