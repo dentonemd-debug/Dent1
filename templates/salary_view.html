@@ -9,7 +9,7 @@
     <a class="btn" href="{{ url_for('salary_file', tech_id=d.tech.id, fmt='xlsx', de=p.start, pana=p.end) }}">⬇ Excel</a></div></div>
 {% if d.edited %}
 <div class="flash" style="background:#eef4ff;color:#3538cd;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-  <span><b>Raport editat manual</b> ({{ d.edited_at[:16] }}). PDF-ul și Excel-ul folosesc varianta editată.{% if d.new_since_edit %} <b>{{ d.new_since_edit }} manopere noi</b> au fost înregistrate după editare și apar la final, marcate „nou”.{% endif %}</span>
+  <span><b>Raport editat manual</b> ({{ d.edited_at|dt }}). PDF-ul și Excel-ul folosesc varianta editată.{% if d.new_since_edit %} <b>{{ d.new_since_edit }} manopere noi</b> au fost înregistrate după editare și apar la final, marcate „nou”.{% endif %}</span>
   {% if can('salaries') %}<form method="post" action="{{ url_for('salary_edit_view', tech_id=d.tech.id, de=p.start, pana=p.end) }}" style="margin-left:auto" data-confirm="Renunți la modificări și revii la manoperele înregistrate?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset"><button class="btn sm">Resetează</button></form>{% endif %}
 </div>
 {% endif %}

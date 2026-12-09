@@ -30,6 +30,7 @@ import notify
 import storage
 import reports
 import i18n_ru
+from localtime import now_local, today_local, to_local
 from markupsafe import Markup
 from qrsvg import qr_svg
 
@@ -743,7 +744,7 @@ def crm_sync_client(db, u):
         cid = db.execute("""INSERT INTO clinics (ext_key, name, idno, legal_address, phones, emails, contacts, status, notes, division)
                             VALUES (?,?,?,?,?,?,?,'client',?,?)""",
                          (key, name, u["idno"] or "", u["legal_address"] or "", u["phone"] or "", u["email"] or "",
-                          person, f"Client în platformă din {datetime.now().strftime('%d.%m.%Y')} (cont: {u['email']}).", div)).lastrowid
+                          person, f"Client în platformă din {now_local().strftime('%d.%m.%Y')} (cont: {u['email']}).", div)).lastrowid
         cname = name
     # doctorul primește denumirea exactă a clinicii din CRM (fără variante scrise diferit)
     db.execute("UPDATE users SET clinic_id=?, clinic=? WHERE id=?", (cid, cname if (u["clinic"] or "").strip() else u["clinic"], u["id"]))
@@ -814,7 +815,7 @@ def seed_separation(db):
         lines.append((bar["id"], 6, round((bar["price"] or 0) * 6, 2), bar["currency"] or "EUR"))
     if zr:
         lines.append((zr["id"], 12, round((zr["price"] or 0) * 12, 2), zr["currency"] or "EUR"))
-    px, year = DIVISIONS["cam"]["prefix"], date.today().year
+    px, year = DIVISIONS["cam"]["prefix"], today_local().year
     n = db.execute("SELECT COUNT(*) AS n FROM cases WHERE code LIKE ?", (f"{px}-{year}-%",)).fetchone()["n"] + 1
     while db.execute("SELECT 1 FROM cases WHERE code=?", (f"{px}-{year}-{n:04d}",)).fetchone():
         n += 1
@@ -823,7 +824,7 @@ def seed_separation(db):
                         price_total, variant, currency, stage, work_summary, division)
                         VALUES (?,?,?,?,?,?,?,?,?,'stl','EUR','nou',?, 'cam')""",
                      (f"{px}-{year}-{n:04d}", cli["id"], "DEMO-ALLONX", sep_id, "17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27",
-                      sum(l[1] for l in lines), (date.today() + timedelta(days=4)).isoformat(),
+                      sum(l[1] for l in lines), (today_local() + timedelta(days=4)).isoformat(),
                       "CAZ DEMO pentru test: All-on-X superior, STL gata modelat. Se cere separare în Blender, bară de titan pe 6 platforme și structură de zirconiu.",
                       round(sum(l[2] for l in lines), 2), " + ".join(names))).lastrowid
     for pos, (wid, qty, price, cur) in enumerate(lines):
@@ -895,7 +896,7 @@ def seed_demo_cam(db):
     partner = db.execute("SELECT id FROM users WHERE email='laborator@1lab.md'").fetchone()[0]
     intern = db.execute("SELECT id FROM users WHERE email=?", (INTERNAL_CLIENT_EMAIL,)).fetchone()[0]
     wt = {r["name"]: r for r in db.execute("SELECT * FROM work_types WHERE division='cam'")}
-    year = date.today().year
+    year = today_local().year
     # lucrările demo cu prețuri CAM puse pe clinici devin comenzile laboratorului partener
     moved = db.execute("""SELECT c.id FROM cases c JOIN users u ON u.id=c.doctor_id
                           WHERE c.division='cam' AND u.division='lab' ORDER BY c.id""").fetchall()
@@ -914,7 +915,7 @@ def seed_demo_cam(db):
                             status, price_total, variant, currency, stage, division)
                             VALUES (?,?,?,?,?,?,?,?,?,?,'stl',?,?, 'cam')""",
                          (f"1C-{year}-{n:04d}", doc, cam_tech if stage != "nou" else None, f"L-{300 + n}", w["id"], teeth, qty,
-                          (date.today() + timedelta(days=due)).isoformat(), status, price, w["currency"], stage)).lastrowid
+                          (today_local() + timedelta(days=due)).isoformat(), status, price, w["currency"], stage)).lastrowid
         db.execute("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                       VALUES (?,0,?,?,?,'stl',?,?)""", (cid, w["id"], teeth, qty, price, w["currency"]))
         db.execute("INSERT INTO events (case_id, user_id, action) VALUES (?,?,'Comandă creată')", (cid, doc))
@@ -1365,7 +1366,7 @@ def next_stage(c):
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
-                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, can_edit_case=can_edit_case, lang_ru=lang_ru, ru_dict=i18n_ru.client_dict, today=date.today().isoformat(),
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, can_edit_case=can_edit_case, lang_ru=lang_ru, ru_dict=i18n_ru.client_dict, today=today_local().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
@@ -1464,7 +1465,16 @@ def fmt_dt(s):
     if not s:
         return ""
     try:
-        return datetime.fromisoformat(s).strftime("%d.%m.%Y %H:%M")
+        return to_local(datetime.fromisoformat(s)).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return s
+
+
+@app.template_filter("hm")
+def fmt_hm(s):
+    """Doar ora locală: „14:35”."""
+    try:
+        return to_local(datetime.fromisoformat(s)).strftime("%H:%M") if s else ""
     except ValueError:
         return s
 
@@ -1490,7 +1500,8 @@ def fmt_d(s):
     if not s:
         return "—"
     try:
-        return datetime.fromisoformat(s).strftime("%d.%m.%Y")
+        d = datetime.fromisoformat(s)
+        return (to_local(d) if len(s) > 10 else d).strftime("%d.%m.%Y")
     except ValueError:
         return s
 
@@ -1880,7 +1891,7 @@ def case_items(case_id):
 
 
 def next_case_code(division="lab"):
-    year = date.today().year
+    year = today_local().year
     px = DIVISIONS.get(division, DIVISIONS["lab"])["prefix"]
     row = q("SELECT COUNT(*) n FROM cases WHERE code LIKE ?", (f"{px}-{year}-%",), one=True)
     n = row["n"] + 1
@@ -2415,7 +2426,7 @@ def save_voice(case_id, up):
         os.remove(path)
         return None
     storage.push_file(case_id, stored, path)
-    stamp = datetime.now().strftime("%d.%m %H:%M")
+    stamp = now_local().strftime("%d.%m %H:%M")
     return ex("INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size) VALUES (?,?,?,?,?,?)",
               (case_id, g.user["id"], "voce", f"Mesaj vocal {stamp}{ext}", stored, size))
 
@@ -2463,7 +2474,7 @@ def case_photo(case_id):
     lab_only = 0 if request.form.get("show_clinic") else 1
     folder = upload_dir(case_id)
     os.makedirs(folder, exist_ok=True)
-    stamp = datetime.now().strftime("%d.%m %H.%M")
+    stamp = now_local().strftime("%d.%m %H.%M")
     n = 0
     for up in request.files.getlist("photo"):
         ext = os.path.splitext(secure_filename(up.filename or ""))[1].lower() if up else ""
@@ -2812,7 +2823,7 @@ def production():
     cols = {k: [] for k in STAGE_KEYS if k != "livrat"}
     for r in rows:
         cols.get(r["stage"] if r["stage"] in cols else "nou").append(r)
-    soon = (date.today().toordinal() + 1)
+    soon = (today_local().toordinal() + 1)
     return render_template("production.html", cols=cols, mine=mine, next_stage=next_stage,
                            soon=date.fromordinal(soon).isoformat(), from_lab=lab_cases_at_cam() if cur_div() == "cam" else [])
 
@@ -3181,7 +3192,7 @@ def cam_batches():
     groups = {}
     for r in sel:
         groups.setdefault(r["client"], []).append(r)
-    today = date.today()
+    today = today_local()
     prod = cam_production(today.isoformat(), date.fromordinal(today.toordinal() + 1).isoformat())
     done_today = sum(w["cam_qty"] + w["lab_qty"] for w in prod.values() if w["material"] == mat)
     fix_today = sum(w["defects"] for w in prod.values() if w["material"] == mat)
@@ -3192,7 +3203,7 @@ def cam_batches():
 @app.route("/rapoarte/productie-cam")
 @perm_required("reports")
 def cam_report():
-    today = date.today()
+    today = today_local()
     month = request.args.get("luna") or today.strftime("%Y-%m")
     try:
         y, m = (int(x) for x in month.split("-"))
@@ -3285,7 +3296,7 @@ def gmail_sync(force=False, budget=7.0):
     if (not force and now - last < 120) or now - lock < 60:
         return None
     meta_set("gmail_lock", str(now))
-    since = meta_get("gmail_since") or (date.today() - timedelta(days=2)).strftime("%Y/%m/%d")
+    since = meta_get("gmail_since") or (today_local() - timedelta(days=2)).strftime("%Y/%m/%d")
     if not meta_get("gmail_since"):
         meta_set("gmail_since", since)
 
@@ -3311,7 +3322,7 @@ def gmail_sync(force=False, budget=7.0):
         meta_set("gmail_error", "")
         return dict(n=len(got), left=left)
     except Exception as e:   # parolă greșită, IMAP indisponibil etc.: se arată în pagină
-        meta_set("gmail_error", f"{datetime.now().strftime('%d.%m %H:%M')} · {str(e)[:200]}")
+        meta_set("gmail_error", f"{now_local().strftime('%d.%m %H:%M')} · {str(e)[:200]}")
         return dict(error=str(e))
     finally:
         meta_set("gmail_last", str(time.time()))
@@ -3365,12 +3376,12 @@ def guess_order(subject, body, filenames):
     m = re.search(r"\b(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\b", f"{subject}\n{body}")
     if m:
         try:
-            y = int(m.group(3)) if m.group(3) else date.today().year
+            y = int(m.group(3)) if m.group(3) else today_local().year
             y = y + 2000 if y < 100 else y
             d = date(y, int(m.group(2)), int(m.group(1)))
-            if not m.group(3) and d < date.today():
+            if not m.group(3) and d < today_local():
                 d = date(y + 1, d.month, d.day)
-            if 0 <= (d - date.today()).days <= 60:
+            if 0 <= (d - today_local()).days <= 60:
                 due = d.isoformat()
         except ValueError:
             pass
@@ -3845,7 +3856,7 @@ def screen_auth(token):
 
 def screen_board(div):
     rows = screen_rows(div)
-    today_s = date.today().isoformat()
+    today_s = today_local().isoformat()
     stats = dict(total=len(rows), urgent=sum(1 for r in rows if r["c"]["urgent"]),
                  late=sum(1 for r in rows if r["c"]["due_date"] and r["c"]["due_date"] < today_s),
                  today=sum(1 for r in rows if r["c"]["due_date"] == today_s),
@@ -3856,7 +3867,7 @@ def screen_board(div):
                      (SELECT COUNT(*) FROM inbox_files f WHERE f.mail_id=m.id) AS n_files, m.links
                      FROM inbox_mail m WHERE m.status='nou' ORDER BY m.received_at DESC, m.id DESC LIMIT 30""")
     return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div], inbox=inbox,
-                tomorrow_s=date.fromordinal(date.today().toordinal() + 1).isoformat())
+                tomorrow_s=date.fromordinal(today_local().toordinal() + 1).isoformat())
 
 
 def case_lines(case_id):
@@ -3935,7 +3946,7 @@ def inbox_mark():
 def lab_screen(token):
     div = screen_auth(token)
     mc, mr, md = screen_marks(div)
-    t = date.today()
+    t = today_local()
     xmas = (t.month == 12) or (t.month == 1 and t.day <= 10)   # tema de sărbători: 1 decembrie – 10 ianuarie
     if request.args.get("tema") in ("craciun", "off"):
         xmas = request.args.get("tema") == "craciun"
@@ -3988,7 +3999,7 @@ def lab_screen_case(token, case_id):
               if os.path.splitext(p["filename"])[1].lower() in IMAGE_EXT][:9]
     notes = q("""SELECT note, step_label FROM files WHERE case_id=? AND note!='' ORDER BY id DESC LIMIT 3""", (case_id,))
     return render_template("_screen_case.html", c=c, tracks=tracks, photos=photos, notes=notes, token=token,
-                           today_s=date.today().isoformat(), reopens=q("SELECT * FROM case_reopens WHERE case_id=? ORDER BY id", (case_id,)))
+                           today_s=today_local().isoformat(), reopens=q("SELECT * FROM case_reopens WHERE case_id=? ORDER BY id", (case_id,)))
 
 
 @app.route("/tv/<token>/poza/<int:file_id>")
@@ -4240,9 +4251,10 @@ def record_work(c, tech_id, form):
                 qty = 1
             qty = max(0.5, min(qty, 64))
         rate = tech_rate(tech_id, o)
-        ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by)
-              VALUES (?,?,?,?,?,?,?,?,?,?)""",
-           (c["id"], tech_id, o["id"], o["name"], o["unit"], qty, rate, round(qty * rate, 2), o["currency"], g.user["id"]))
+        ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by, done_on)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+           (c["id"], tech_id, o["id"], o["name"], o["unit"], qty, rate, round(qty * rate, 2), o["currency"], g.user["id"],
+            today_local().isoformat()))
         saved.append(f"{o['name']} ×{qty:g}")
     if saved:
         who = q("SELECT name FROM users WHERE id=?", (tech_id,), one=True)["name"]
@@ -4654,10 +4666,10 @@ def _case_step(case_id):
             qty = float(max(1, min(request.form.get("qty", type=int) or model_count(case_id), 10)))
         else:
             qty = 1.0
-        work_id = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by)
-                        VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        work_id = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by, done_on)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                      (case_id, g.user["id"], None, f"{track['name']}: {st['name']}", st["unit"], qty, rate,
-                      round(qty * rate, 2), cur_step, g.user["id"]))
+                      round(qty * rate, 2), cur_step, g.user["id"], today_local().isoformat()))
     if not took:  # predat direct, fără preluare separată: preluarea se înregistrează odată cu predarea
         ex("INSERT OR IGNORE INTO step_taken (case_id, item_id, step_id, taken_by) VALUES (?,?,?,?)",
            (case_id, item_id, step_id, g.user["id"]))
@@ -4689,7 +4701,7 @@ def work_delete(work_id):
     w = q("SELECT * FROM tech_work WHERE id=?", (work_id,), one=True)
     if not w:
         abort(404)
-    if not can("salaries") and (w["tech_id"] != g.user["id"] or w["done_on"][:7] != date.today().isoformat()[:7]):
+    if not can("salaries") and (w["tech_id"] != g.user["id"] or w["done_on"][:7] != today_local().isoformat()[:7]):
         abort(403)  # tehnicianul își poate șterge doar propriile manopere din luna curentă
     ex("DELETE FROM tech_work WHERE id=?", (work_id,))
     log_event(w["case_id"], f"Manoperă ștearsă: {w['op_name']} ×{w['qty']:g}")
@@ -4800,7 +4812,7 @@ def salary_data(tech_id, period, use_edit=True):
     return dict(tech=tech, rows=out, totals=totals, summary=sorted(summ.values(), key=lambda x: -x["total"]),
                 period=period["text"], label=period["label"], key=period["key"], month_label=period["label"],
                 note=(edit or {}).get("note", ""), edited=bool(edit), edited_at=(edit or {}).get("updated_at"),
-                new_since_edit=len(new_rows), generated=datetime.now().strftime("%d.%m.%Y %H:%M"),
+                new_since_edit=len(new_rows), generated=now_local().strftime("%d.%m.%Y %H:%M"),
                 lab=reports.lab_for("cam" if user_divs(tech) == ["cam"] else "lab"))
 
 
@@ -4909,7 +4921,7 @@ def salary_view(tech_id):
 
 
 def _this_month():
-    t = date.today()
+    t = today_local()
     a, b = _month_bounds(t.year, t.month)
     import reports
     return dict(start=a.isoformat(), end=b.isoformat(), label=reports.month_label(a.strftime("%Y-%m")), key=a.strftime("%Y-%m"),
@@ -5422,7 +5434,7 @@ def sums_by_currency(sql, args=()):
 @app.route("/admin")
 @perm_required("dashboard")
 def admin_dashboard():
-    month = date.today().strftime("%Y-%m")
+    month = today_local().strftime("%Y-%m")
     dv = cur_div()  # cifrele de producție sunt pe partea aleasă; banii (încasări, cheltuieli) sunt comuni
     stats = {
         "active": q("SELECT COUNT(*) n FROM cases WHERE status NOT IN ('livrat','anulat') AND division=?", (dv,), one=True)["n"],
@@ -5786,7 +5798,7 @@ def prices_saveall(f):
 @app.route("/admin/finante")
 @perm_required("finance")
 def admin_finance():
-    month = request.args.get("luna") or date.today().strftime("%Y-%m")
+    month = request.args.get("luna") or today_local().strftime("%Y-%m")
     payments = q("""SELECT p.*, u.name doctor_name, u.clinic FROM payments p JOIN users u ON u.id=p.doctor_id
                     WHERE strftime('%Y-%m', p.paid_on)=? ORDER BY p.paid_on DESC, p.id DESC""", (month,))
     expenses = q("SELECT * FROM expenses WHERE strftime('%Y-%m', spent_on)=? ORDER BY spent_on DESC, id DESC", (month,))
@@ -5818,7 +5830,7 @@ def admin_payment_add():
         flash("Alege doctorul și o sumă validă.", "error")
     else:
         ex("INSERT INTO payments (doctor_id, amount, paid_on, method, note, created_by, currency) VALUES (?,?,?,?,?,?,?)",
-           (f["doctor_id"], amount, f.get("paid_on") or date.today().isoformat(), f.get("method", ""),
+           (f["doctor_id"], amount, f.get("paid_on") or today_local().isoformat(), f.get("method", ""),
             f.get("note", "").strip(), g.user["id"], f.get("currency") if f.get("currency") in CURRENCIES else "MDL"))
         flash("Plata a fost înregistrată.", "ok")
     return redirect(url_for("admin_finance"))
@@ -5833,7 +5845,7 @@ def admin_expense_add():
         flash("Introdu o sumă validă.", "error")
     else:
         ex("INSERT INTO expenses (amount, spent_on, category, note, created_by, currency) VALUES (?,?,?,?,?,?)",
-           (amount, f.get("spent_on") or date.today().isoformat(), f.get("category", "").strip(),
+           (amount, f.get("spent_on") or today_local().isoformat(), f.get("category", "").strip(),
             f.get("note", "").strip(), g.user["id"], f.get("currency") if f.get("currency") in CURRENCIES else "MDL"))
         flash("Cheltuiala a fost înregistrată.", "ok")
     return redirect(url_for("admin_finance"))
@@ -5917,7 +5929,7 @@ def report_period():
             y, m = map(int, a.get("luna", "").split("-"))
             start, end = _month_bounds(y, m)
         except ValueError:
-            t = date.today()
+            t = today_local()
             start, end = _month_bounds(t.year - (t.month == 1), 12 if t.month == 1 else t.month - 1)
     if end < start:
         start, end = end, start
@@ -5931,7 +5943,7 @@ def report_period():
 
 
 def report_presets():
-    t = date.today()
+    t = today_local()
     this_m = _month_bounds(t.year, t.month)
     prev_m = _month_bounds(t.year - (t.month == 1), 12 if t.month == 1 else t.month - 1)
     q_start = date(t.year, 3 * ((t.month - 1) // 3) + 1, 1)
@@ -6037,7 +6049,7 @@ def report_data(doctor_id, period, rate=None, show_balance=True, use_edit=True):
         rows=rows, summary=sorted(summary.values(), key=lambda s: (s["currency"], s["manual"], s["unit_price"] < 0, s["work"])),
         totals=totals, paid=paid, balance=balance, rate=rate, total_mdl=total_mdl, show_balance=show_balance,
         note=(edit or {}).get("note", ""), edited=bool(edit), edited_at=(edit or {}).get("updated_at"),
-        changed=changed, generated=datetime.now().strftime("%d.%m.%Y %H:%M"),
+        changed=changed, generated=now_local().strftime("%d.%m.%Y %H:%M"),
         lab=reports.lab_for(doc["division"] if "division" in doc.keys() else "lab"))
 
 
@@ -6298,7 +6310,7 @@ def accounting_data(period, statuses=("confirmat", "trimis", "facturat")):
             for cur, v in amounts.items():
                 totals[m][cur] = totals[m].get(cur, 0) + v
     return dict(items=items, groups=groups, totals=totals, period=period["text"], label=period["label"],
-                key=period["key"], generated=datetime.now().strftime("%d.%m.%Y %H:%M"),
+                key=period["key"], generated=now_local().strftime("%d.%m.%Y %H:%M"),
                 methods=PAY_METHODS, lab=reports.lab_for(cur_div()))
 
 
@@ -6431,7 +6443,7 @@ def admin_clinic_detail(clinic_id):
         note = request.form.get("add_note", "").strip()
         notes = c["notes"] or ""
         if note:
-            stamp = datetime.now().strftime("%d.%m.%Y %H:%M")
+            stamp = now_local().strftime("%d.%m.%Y %H:%M")
             notes = f"[{stamp} · {g.user['name']}] {note}\n" + notes
         ex("UPDATE clinics SET status=?, notes=?, next_action=?, updated_at=datetime('now') WHERE id=?",
            (status, notes[:20000], request.form.get("next_action") or None, clinic_id))
@@ -6485,7 +6497,7 @@ def admin_export(what):
                 w.writerow(list(r))
     data = "﻿" + out.getvalue()  # BOM ca Excel să afișeze corect diacriticele
     return Response(data, mimetype="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f"attachment; filename=1lab_{what}_{date.today()}.csv"})
+                    headers={"Content-Disposition": f"attachment; filename=1lab_{what}_{today_local()}.csv"})
 
 
 @app.errorhandler(403)

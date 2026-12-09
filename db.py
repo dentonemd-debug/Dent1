@@ -41,14 +41,15 @@ else:
 NO_ID_TABLES = {"client_prices", "settlements", "report_edits", "tech_rates", "salary_edits", "step_rates", "app_meta"}
 
 NOW_SQL = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"
-TODAY_SQL = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')"
+TODAY_SQL = "to_char(now() AT TIME ZONE 'Europe/Chisinau', 'YYYY-MM-DD')"   # „azi” = ziua din Moldova
 
 
 # ------------------------------------------------------------------ traducerea SQLite → PostgreSQL
 def _now_expr(m):
     fmt = "YYYY-MM-DD HH24:MI:SS" if m.group(1) == "datetime" else "YYYY-MM-DD"
     shift = f" + interval '{m.group(2)}'" if m.group(2) else ""
-    return f"to_char(now() AT TIME ZONE 'UTC'{shift}, '{fmt}')"
+    tz = "UTC" if m.group(1) == "datetime" else "Europe/Chisinau"   # orele în UTC; „azi” = ziua din Moldova
+    return f"to_char(now() AT TIME ZONE '{tz}'{shift}, '{fmt}')"
 
 
 _RE_NOW = re.compile(r"\b(datetime|date)\('now'(?:\s*,\s*'([+-]?\d+ \w+)')?\)", re.I)
