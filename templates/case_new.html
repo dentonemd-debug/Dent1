@@ -1,9 +1,14 @@
 {% extends 'base.html' %}
 {% from '_odo.html' import odo %}
-{% block title %}{% set cam = (user_divs()[0] if g.user.role == 'doctor' else cur_div()) == 'cam' %}{{ 'Comandă nouă' if cam else 'Lucrare nouă' }}{% endblock %}
+{% block title %}{% if edit %}Editare {{ edit.code }}{% else %}{% set cam = (user_divs()[0] if g.user.role == 'doctor' else cur_div()) == 'cam' %}{{ 'Comandă nouă' if cam else 'Lucrare nouă' }}{% endif %}{% endblock %}
 {% block content %}
-{% set cam = (user_divs()[0] if g.user.role == 'doctor' else cur_div()) == 'cam' %}
+{% set cam = (edit_div if edit else (user_divs()[0] if g.user.role == 'doctor' else cur_div())) == 'cam' %}
+{% if edit %}
+<div class="edit-banner"><div><b>✎ Modifici cazul {{ edit.code }}</b> · {{ edit.patient_code or edit.doctor_name }}<div class="small">Etapele deja făcute rămân bifate, iar plata tehnicienilor nu se schimbă. Modificarea și motivul se scriu în istoricul cazului.</div></div>
+  <a class="btn" href="{{ url_for('case_detail', case_id=edit.id) }}">Renunță</a></div>
+{% else %}
 <div class="head"><div><h1>{{ 'Comandă nouă · 1LAB CAM' if cam else 'Lucrare nouă' }}</h1><p class="muted" style="margin:0">Completează pașii de mai jos. {{ '1LAB CAM primește comanda imediat.' if cam else 'Laboratorul primește lucrarea imediat.' }}</p></div></div>
+{% endif %}
 {% if dup %}
 <div class="callout" style="margin-bottom:16px">
   <h2>Pacientul {{ form.get('patient_code') }} are deja o lucrare în curs: {{ dup.code }}</h2>
@@ -12,7 +17,7 @@
   <span class="muted small" style="margin-left:8px">sau, dacă e o lucrare nouă, mai jos: „Trimite totuși ca lucrare nouă”.</span>
 </div>
 {% endif %}
-<form method="post" enctype="multipart/form-data" class="case-grid" data-order data-colors='{{ ITEM_COLORS|tojson }}'>
+<form method="post" enctype="multipart/form-data" class="case-grid{{ ' editing' if edit }}"{% if edit %} action="{{ url_for('case_edit', case_id=edit.id) }}"{% endif %} data-order data-colors='{{ ITEM_COLORS|tojson }}'>
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <div class="stack">
 
@@ -54,7 +59,7 @@
       {% endif %}
       <div class="field" style="max-width:440px"><label>{{ 'Termen de livrare · ora' if cam else 'Termen dorit · ora fixării la pacient' }}</label>
           <div style="display:flex;gap:8px">
-            <input type="date" name="due_date" min="{{ today }}" value="{{ form.get('due_date','') }}" data-due style="flex:1;min-width:0">
+            <input type="date" name="due_date" {% if not edit %}min="{{ today }}"{% endif %} value="{{ form.get('due_date','') }}" data-due style="flex:1;min-width:0">
             <input type="time" name="due_time" step="900" value="{{ form.get('due_time','') }}" data-due-time style="flex:none;width:9.2em" aria-label="{{ 'Ora livrării' if cam else 'Ora fixării la pacient' }}">
           </div>
           <div class="muted small">{{ 'Când trebuie să ajungă lucrarea la client (ora e opțională).' if cam else 'Ora la care pacientul vine la fixare (opțional).' }}</div></div>
@@ -70,7 +75,7 @@
 
     <div class="card step">
       <h2><span class="num">2</span> Lucrările</h2>
-      {% set nocam = DIV().key == 'cam' %}
+      {% set nocam = cam %}
       <p class="muted small" style="margin:-6px 0 12px">{% if nocam %}Adaugă fiecare serviciu și scrie cantitatea (elemente, platforme, arcade…).{% else %}Adaugă fiecare tip de lucrare, apoi marchează pe schemă dinții pentru ea. Fiecare lucrare are culoarea ei.{% endif %}</p>
       <input type="hidden" name="items" value="{{ form.get('items','') }}" data-items>
       <div class="items" data-item-list></div>
@@ -98,7 +103,7 @@
 
     <div class="card step">
       <h2><span class="num">3</span> Culoare</h2>
-      <p class="muted small" style="margin:-6px 0 10px">{% if DIV().key == 'cam' %}Culoarea (discului / blank-ului) pentru lucrare.{% else %}Alege culoarea o dată — se aplică pe toți dinții lucrării.{% endif %}</p>
+      <p class="muted small" style="margin:-6px 0 10px">{% if cam %}Culoarea (discului / blank-ului) pentru lucrare.{% else %}Alege culoarea o dată — se aplică pe toți dinții lucrării.{% endif %}</p>
       <div class="chips">
         {% for s in VITA_SHADES %}<label><input type="radio" name="shade" value="{{ s }}" {{ 'checked' if form.get('shade') == s }}><span>{{ s }}</span></label>{% endfor %}
         <label><input type="radio" name="shade" value="__other" {{ 'checked' if form.get('shade') == '__other' }} data-shade-other><span>Altă</span></label>
@@ -106,7 +111,7 @@
       </div>
       <input name="shade_custom" value="{{ form.get('shade_custom','') }}" placeholder="ex. A2 cervical / A1 incizal, 3D-Master 2M2" data-shade-custom hidden style="margin-top:10px">
       <input type="hidden" name="tooth_shades" value="{{ form.get('tooth_shades','') }}" data-tooth-shades>
-      <div class="shade-map" data-shade-map {% if DIV().key == 'cam' %}hidden style="display:none"{% endif %}>
+      <div class="shade-map" data-shade-map {% if cam %}hidden style="display:none"{% endif %}>
         <div class="shade-map-head"><b>Pe dinți</b> <span class="muted small" data-shade-hint>Un dinte are altă culoare? Apasă pe el.</span></div>
         <div class="shade-teeth" data-shade-teeth></div>
         <div class="shade-pick" data-shade-pick hidden>
@@ -142,13 +147,29 @@
     <div class="card step">
       <h2><span class="num">{{ 4 if cam else 5 }}</span> Observații</h2>
       <textarea name="notes" placeholder="Formă, preferințe estetice, ce să urmărim, urgență…">{{ form.get('notes','') }}</textarea>
+{% if not edit %}
       {% from '_voice.html' import voice_recorder %}
       <div style="margin-top:10px">{{ voice_recorder('Adaugă mesaj vocal') }}
         <div class="muted small" style="margin-top:4px">Explicați cazul cu vocea, dacă e mai simplu decât în scris (maxim 5 minute).</div></div>
+      {% endif %}
     </div>
   </div>
 
   <div class="stack sticky">
+    {% if edit %}
+    <div class="card edit-side">
+      <h2>Motivul modificării *</h2>
+      <textarea name="edit_reason" required maxlength="500" placeholder="ex. Lucrarea e zirconiu pe bară de titan, nu coroane simple">{{ form.get('edit_reason','') }}</textarea>
+      <ul class="muted small" style="margin:10px 0 0;padding-left:18px">
+        <li>Lucrările care rămân își păstrează etapele bifate.</li>
+        <li>O lucrare schimbată primește etapele noului tip; etapele cu același nume deja făcute se mută pe ea.</li>
+        <li>Prețul clientului se recalculează după lucrările noi.</li>
+        <li>Doctorul nu primește notificare.</li>
+      </ul>
+    </div>
+    <button class="btn primary" style="width:100%;padding:13px">Salvează modificările</button>
+    <a class="btn" style="width:100%;text-align:center" href="{{ url_for('case_detail', case_id=edit.id) }}">Renunță</a>
+    {% else %}
     <div class="card">
       <h2>Fișiere</h2>
       <div class="field"><label>Tip fișiere</label>
@@ -163,6 +184,7 @@
     </div>
     {% if dup %}<input type="hidden" name="confirm_new" value="1">{% endif %}
     <button class="btn primary" style="width:100%;padding:13px">{{ 'Trimite totuși ca lucrare nouă' if dup else 'Trimite lucrarea în laborator' }}</button>
+    {% endif %}
   </div>
 </form>
 {% endblock %}

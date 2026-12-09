@@ -252,7 +252,7 @@
     </div>
     {% endif %}
     <div class="card">
-      <h2>Detalii</h2>
+      <h2 style="display:flex;justify-content:space-between;align-items:center">Detalii{% if can_edit_case() %} <a class="btn sm edit-btn" href="{{ url_for('case_edit', case_id=c.id) }}">✎ Editează</a>{% endif %}</h2>
       <dl class="meta">
         <dt>Doctor</dt><dd>{{ c.doctor_name }}</dd>
         <dt>Clinică</dt><dd>{{ c.clinic or '—' }}</dd>

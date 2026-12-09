@@ -713,3 +713,11 @@ body.v3-lock{overflow:hidden}
 .wt-mq label{display:inline-flex}.wt-mq input{display:none}
 .wt-mq span{min-width:28px;height:26px;display:inline-grid;place-items:center;border:1.5px solid var(--line);border-radius:7px;cursor:pointer;background:#fff}
 .wt-mq input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* Editarea unui caz înregistrat: fundal galben, ca să se vadă că modifici, nu înregistrezi */
+.edit-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff4d6;border:1px solid #f0cf73;color:#6b4a00;border-radius:var(--radius);padding:12px 16px;margin-bottom:16px}
+.edit-banner .small{color:#7a5a10;margin-top:2px}
+.case-grid.editing .card{background:#fffbeb;border-color:#f3dc95}
+.case-grid.editing .card.edit-side{background:#fff4d6;border-color:#f0cf73}
+.case-grid.editing .card.edit-side textarea{background:#fff}
+.edit-btn{background:#fff4d6;border-color:#f0cf73;color:#6b4a00;font-weight:500}

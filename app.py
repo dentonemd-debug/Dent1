@@ -1346,7 +1346,7 @@ def next_stage(c):
 def inject_globals():
     return dict(csrf_token=csrf_token, ROLES=ROLES, STATUSES=STATUSES,
                 STATUS_LABEL=STATUS_LABEL, FILE_KINDS=FILE_KINDS,
-                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, today=date.today().isoformat(),
+                FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, can_edit_case=can_edit_case, today=date.today().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
                 DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
@@ -1963,6 +1963,193 @@ def case_new():
         flash(f"Cazul {code} a fost creat.", "ok")
         return redirect(url_for("case_detail", case_id=case_id))
     return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form={}, prices=prices)
+
+
+def can_edit_case():
+    return bool(g.get("user")) and (g.user["role"] == "admin" or is_owner(g.user))
+
+
+def shade_form(shade):
+    """Textul culorii salvat („A2 · A3: 31, 32”) → câmpurile formularului (generală, altă, pe dinți)."""
+    parts = [p.strip() for p in (shade or "").split(" · ") if p.strip()]
+    general, per = "", {}
+    for i, p in enumerate(parts):
+        sh, _, teeth = p.partition(":")
+        sh = sh.strip()
+        if i == 0:
+            general = sh
+            if not teeth or len(parts) == 1:
+                continue
+            continue
+        for t in teeth.split(","):
+            if t.strip():
+                per[t.strip()] = sh
+    if not general:
+        return {"shade": ""}
+    if general in VITA_SHADES:
+        out = {"shade": general}
+    else:
+        out = {"shade": "__other", "shade_custom": general}
+    if per:
+        out["tooth_shades"] = json.dumps(per)
+    return out
+
+
+def case_edit_form(c):
+    """Cazul salvat → aceleași câmpuri ca la înregistrare."""
+    its = [it for it in case_items(c["id"]) if not it["extra"]]
+    if not its and c["work_type_id"]:
+        its = [{"work_type_id": c["work_type_id"], "teeth": c["teeth"] or "", "quantity": c["quantity"] or 1, "variant": c["variant"] or "cad"}]
+    items = [{"work_type_id": str(it["work_type_id"] or ""), "variant": it["variant"] or "cad", "qty": it["quantity"] or 1,
+              "teeth": [t.strip() for t in (it["teeth"] or "").split(",") if t.strip()]} for it in its]
+    f = {"doctor_id": str(c["doctor_id"]), "patient_code": c["patient_code"] or "", "due_date": c["due_date"] or "",
+         "due_time": c["due_time"] or "", "urgent": "1" if c["urgent"] else "0", "urgent_note": c["urgent_note"] or "",
+         "items": json.dumps(items), "connectors": c["connectors"] or "", "notes": c["notes"] or ""}
+    f.update(shade_form(c["shade"]))
+    if c["implant"]:
+        try:
+            info = json.loads(c["implant"])
+        except ValueError:
+            info = {}
+        f["on_implant"] = "1"
+        sysname = info.get("system", "")
+        f["imp_system"] = sysname if not sysname or sysname in IMPLANT_SYSTEMS else "__other"
+        if f["imp_system"] == "__other":
+            f["imp_system_other"] = sysname
+        for k in ("connection", "retention", "count"):
+            f["imp_" + k] = info.get(k, "")
+    return f
+
+
+@app.route("/cazuri/<int:case_id>/editare", methods=["GET", "POST"])
+@login_required
+def case_edit(case_id):
+    """Corectarea unui caz deja înregistrat (doar administratorii). Etapele deja făcute rămân, cu plata lor."""
+    if not can_edit_case():
+        abort(403)
+    c = get_case_or_404(case_id)
+    div = c["division"] or "lab"
+    work_types = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
+                      ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (div,)), div)
+    doctors = q("""SELECT u.*, COALESCE(u.clinic_id, -u.id) AS ckey,
+                          COALESCE(NULLIF(cl.name,''), NULLIF(u.clinic,''), u.name) AS cname
+                   FROM users u LEFT JOIN clinics cl ON cl.id=u.clinic_id
+                   WHERE u.role='doctor' AND (u.active=1 OR u.id=?) AND u.division=? ORDER BY lower(u.name)""", (c["doctor_id"], div))
+    clinics = []
+    for d in doctors:
+        if (d["ckey"], d["cname"]) not in clinics:
+            clinics.append((d["ckey"], d["cname"]))
+    clinics.sort(key=lambda x: x[1].lower())
+    view = lambda f: render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics,
+                                     form=f, prices={}, edit=c, edit_div=div)
+    if request.method == "GET":
+        return view(case_edit_form(c))
+    f = request.form
+    reason = f.get("edit_reason", "").strip()[:500]
+    if not reason:
+        flash("Scrie pe scurt motivul modificării.", "error")
+        return view(f)
+    try:
+        doctor_id = int(f.get("doctor_id") or 0)
+    except ValueError:
+        doctor_id = 0
+    if not any(d["id"] == doctor_id for d in doctors):
+        flash("Alege laboratorul și tehnicianul." if div == "cam" else "Alege clinica și doctorul.", "error")
+        return view(f)
+    patient = f.get("patient_code", "").strip()[:80]
+    if div == "lab":
+        patient = name_case(patient)
+    if not patient and div != "cam":
+        flash("Codul pacientului este obligatoriu.", "error")
+        return view(f)
+    urgent = 1 if f.get("urgent") == "1" else 0
+    items, err = parse_items(f.get("items", ""), doctor_id)
+    if err:
+        flash(err, "error")
+        return view(f)
+    before = get_case_or_404(case_id)
+    old_items = [it for it in case_items(case_id) if not it["extra"]]
+    if not old_items and before["work_type_id"]:
+        ensure_main_item(before)
+        old_items = [it for it in case_items(case_id) if not it["extra"]]
+    old_desc = "; ".join(f"{it['work_name']} ×{it['quantity']}" + (f" ({teeth_ranges(it['teeth'])})" if it["teeth"] else "") for it in old_items)
+    # Liniile vechi se păstrează (cu bifele lor) dacă tipul de lucrare rămâne; cele noi se adaugă; cele scoase se șterg.
+    unused = list(old_items)
+    kept_ids = []
+    for pos, it in enumerate(items):
+        m = next((o for o in unused if o["work_type_id"] == it["wt"]["id"]), None)
+        if m:
+            unused.remove(m)
+            ex("""UPDATE case_items SET pos=?, teeth=?, quantity=?, variant=?, price=?, currency=? WHERE id=?""",
+               (pos, ", ".join(it["teeth"]), it["qty"], it["variant"], it["price"], it["wt"]["currency"], m["id"]))
+            kept_ids.append(m["id"])
+        else:
+            kept_ids.append(ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
+                                  VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
+                                                                it["variant"], it["price"], it["wt"]["currency"])))
+    # Etapele deja făcute din lucrările scoase trec pe lucrarea nouă, dacă acolo există o etapă cu același nume.
+    moved, dropped = [], []
+    new_steps = {}
+    for iid, it in zip(kept_ids, items):
+        for st in q("SELECT id, name FROM work_steps WHERE work_type_id=? AND active=1", (it["wt"]["id"],)):
+            new_steps.setdefault(st["name"].strip().lower(), []).append((iid, st["id"]))
+    for o in unused:
+        for tbl in ("step_done", "step_taken"):
+            for r in q(f"SELECT r.*, s.name AS sname FROM {tbl} r JOIN work_steps s ON s.id=r.step_id WHERE r.case_id=? AND r.item_id=?",
+                       (case_id, o["id"])):
+                target = next(((iid, sid) for iid, sid in new_steps.get(r["sname"].strip().lower(), [])
+                               if not q(f"SELECT 1 FROM {tbl} WHERE case_id=? AND item_id=? AND step_id=?", (case_id, iid, sid), one=True)), None)
+                if target:
+                    ex(f"UPDATE {tbl} SET item_id=?, step_id=? WHERE id=?", (target[0], target[1], r["id"]))
+                    if tbl == "step_done":
+                        moved.append(r["sname"])
+                elif tbl == "step_done" and not ("skipped" in r.keys() and r["skipped"]):
+                    dropped.append(r["sname"])
+        for tbl in ("step_done", "step_taken", "step_redo"):
+            ex(f"DELETE FROM {tbl} WHERE case_id=? AND item_id=?", (case_id, o["id"]))
+        ex("DELETE FROM case_items WHERE id=?", (o["id"],))
+    implant = ""
+    if f.get("on_implant"):
+        info = {k: f.get("imp_" + k, "").strip()[:120] for k in ("connection", "retention", "count")}
+        info["system"] = (f.get("imp_system_other", "") if f.get("imp_system") == "__other" else f.get("imp_system", "")).strip()[:120]
+        implant = json.dumps(info, ensure_ascii=False)
+    all_items = case_items(case_id)
+    marked = {t.strip() for it in all_items for t in (it["teeth"] or "").split(",") if t.strip()}
+    all_teeth = normalize_teeth(", ".join(sorted(marked)))
+    connectors = parse_connectors(f.get("connectors", ""), marked)
+    general = (f.get("shade_custom", "") if f.get("shade") == "__other" else f.get("shade", "")).strip()[:40]
+    shade = shade_summary(general, f.get("tooth_shades", ""), marked)
+    first = items[0]
+    ex("""UPDATE cases SET doctor_id=?, patient_code=?, work_type_id=?, teeth=?, shade=?, due_date=?, due_time=?, notes=?,
+                 variant=?, currency=?, implant=?, connectors=?, urgent=?, urgent_note=?, updated_at=datetime('now') WHERE id=?""",
+       (doctor_id, patient, first["wt"]["id"], all_teeth, shade, f.get("due_date") or None,
+        clean_time(f.get("due_time")) if f.get("due_date") else "", f.get("notes", "").strip(),
+        first["variant"], first["wt"]["currency"], implant, connectors, urgent,
+        f.get("urgent_note", "").strip()[:200] if urgent else "", case_id))
+    refresh_case_summary(case_id)
+    recalc_case_total(case_id)
+    after = get_case_or_404(case_id)
+    new_desc = "; ".join(f"{it['work_name']} ×{it['quantity']}" + (f" ({teeth_ranges(it['teeth'])})" if it["teeth"] else "")
+                         for it in case_items(case_id) if not it["extra"])
+    changes = []
+    if old_desc != new_desc:
+        changes.append(f"lucrări: {old_desc or '—'} → {new_desc}")
+    for key, label in (("doctor_name", "doctor"), ("patient_code", "pacient"), ("shade", "culoare"), ("due_date", "termen"),
+                       ("due_time", "ora"), ("notes", "observații")):
+        a, b = (before[key] if key in before.keys() else ""), (after[key] if key in after.keys() else "")
+        if (a or "") != (b or ""):
+            changes.append(f"{label}: {a or '—'} → {b or '—'}" if key != "notes" else "observații modificate")
+    if before["urgent"] != after["urgent"]:
+        changes.append("urgent" if after["urgent"] else "nu mai e urgent")
+    if (before["implant"] or "") != (after["implant"] or ""):
+        changes.append("implanturi modificate")
+    if moved:
+        changes.append("etape păstrate: " + ", ".join(dict.fromkeys(moved)))
+    if dropped:
+        changes.append("bife scoase (plata rămâne): " + ", ".join(dict.fromkeys(dropped)))
+    log_event(case_id, f"Caz modificat de {g.user['name']} — {reason}" + (" · " + " · ".join(changes) if changes else ""))
+    flash("Cazul a fost modificat." if changes else "Nu s-a schimbat nimic în afară de motiv.", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
 
 
 @app.context_processor
