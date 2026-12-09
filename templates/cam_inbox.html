@@ -43,7 +43,7 @@
   <div class="ib-r"><span class="muted small">{{ m.received_at[:16]|replace('T',' ') if m.received_at else m.created_at|dt }}</span>
     <div class="ib-f">{% for f in files.get(m.id, []) %}<span class="ib-chip">📎 {{ f.filename }}</span>{% endfor %}{% if m.links %}<span class="ib-chip lnk">🔗 link{{ 'uri' if m.links.count('\n') else '' }}</span>{% endif %}
       {% if not files.get(m.id) and not m.links %}<span class="ib-chip nofile">⚠ fără fișiere</span>{% endif %}</div>
-    {% if m.case_id %}<span class="ib-chip ok">✓ caz creat</span>{% endif %}</div>
+    {% if m.case_id %}<span class="ib-chip ok">✓ {{ m.case_code or 'caz creat' }}{% if m.handled_name %} · înregistrat de {{ m.handled_name }}{% endif %}</span>{% endif %}</div>
 </a>
 {% else %}<div class="card muted" style="text-align:center;padding:30px">{{ 'Nicio comandă nouă de verificat.' if tab == 'nou' else 'Nimic aici.' }}</div>{% endfor %}
 {% if connected %}

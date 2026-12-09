@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Contacte clienți{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Contacte clienți · {{ DIV().name }}</h1>
+    <p class="muted" style="margin:0">{{ rows|length }} {{ 'laboratoare și tehnicieni' if cur_div() == 'cam' else 'doctori' }} · doar pentru vizualizare</p></div>
+</div>
+<form method="get" class="card row" style="margin-bottom:16px;padding:14px">
+  <div class="field grow" style="margin:0"><input name="q" value="{{ term }}" placeholder="Caută după nume, laborator, telefon sau email"></div>
+  <div class="field shrink" style="margin:0"><button class="btn">Caută</button></div>
+</form>
+{% if rows %}
+<div class="card" style="padding:0;overflow:auto"><table>
+  <thead><tr><th>{{ 'Laborator' if cur_div() == 'cam' else 'Clinică' }}</th><th>{{ 'Tehnician' if cur_div() == 'cam' else 'Doctor' }}</th><th>Telefon</th><th>Email</th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td><b>{{ r.clinic or '—' }}</b>{% if r.clinic_address %}<div class="muted small">{{ r.clinic_address }}</div>{% endif %}</td>
+    <td>{{ r.name }}</td>
+    <td class="nowrap">{% if r.phone %}<a href="tel:{{ r.phone|replace(' ', '') }}">{{ r.phone }}</a>{% endif %}
+      {% if r.clinic_phones and r.clinic_phones != r.phone %}<div class="muted small">{{ r.clinic_phones }}</div>{% endif %}{% if not r.phone and not r.clinic_phones %}—{% endif %}</td>
+    <td>{% if r.email and not r.email.endswith('.local') %}<a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %}
+      {% if r.clinic_emails and r.clinic_emails != r.email %}<div class="muted small">{{ r.clinic_emails }}</div>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="card muted" style="text-align:center;padding:30px">Niciun client găsit.</div>{% endif %}
+{% endblock %}

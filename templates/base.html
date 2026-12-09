@@ -58,8 +58,9 @@
         {% if can('stock') %}<a href="{{ url_for('admin_stock') }}" class="{{ 'on' if ep == 'admin_stock' }}">Stoc materiale</a>{% endif %}
         {% if can('work_log') and not can('salaries') and sees_own_pay() %}<a href="{{ url_for('my_work') }}" class="{{ 'on' if ep == 'salary_view' }}">Manoperele mele</a>{% endif %}
       {% endif %}
-      {% if can('crm', 'price_list') %}
+      {% if can('crm', 'price_list', 'contacts') %}
         <div class="sep">Clienți</div>
+        {% if can('contacts') and not can('crm') %}<a href="{{ url_for('client_contacts') }}" class="{{ 'on' if ep == 'client_contacts' }}">Contacte clienți</a>{% endif %}
         {% if can('crm') %}<a href="{{ url_for('admin_clinics') }}" class="{{ 'on' if ep in ('admin_clinics','admin_clinic_detail') }}">{{ D.clients }}</a>{% endif %}
         {% if can('price_list') %}<a href="{{ url_for('admin_prices') }}" class="{{ 'on' if ep in ('admin_prices','admin_client_prices') }}">Listă de prețuri</a>{% endif %}
       {% endif %}

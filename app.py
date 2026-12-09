@@ -76,6 +76,7 @@ PERMISSIONS = [
     ]),
     ("Clienți", [
         ("crm", "Clinici (CRM)"),
+        ("contacts", "Contactele clienților (doar vizualizare: telefon, email)"),
         ("case_prices", "Vede și modifică prețul pe caz"),
         ("price_list", "Listă de prețuri și prețuri pe client"),
     ]),
@@ -503,6 +504,20 @@ def migrate():
     if seed_separation(db):
         changed = True
     if seed_cam_link(db):
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='cam_staff_inbox'").fetchone():
+        # Echipa 1LAB CAM lucrează și seara: poate înregistra comenzile primite și vede contactele clienților
+        for u in db.execute("SELECT id, role, perms, divisions FROM users WHERE role IN ('tech','reception') AND active=1").fetchall():
+            divs = {d.strip() for d in (u["divisions"] or "").split(",")}
+            if "cam" not in divs:
+                continue
+            try:
+                cur = set(json.loads(u["perms"])) if u["perms"] else set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            except ValueError:
+                cur = set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            cur |= {"case_create", "contacts"}
+            db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_staff_inbox', '1')")
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='inbox_tz_fix'").fetchone():
         # emailurile importate la început aveau ora serverului (UTC); le trecem pe ora Moldovei
@@ -2987,7 +3002,9 @@ def cam_inbox():
                 flash("Gmail conectat. Emailurile cu lucrări din ultimele 2 zile și de acum încolo apar aici.", "ok")
         return redirect(url_for("cam_inbox"))
     tab = request.args.get("t", "nou")
-    rows = q("SELECT * FROM inbox_mail WHERE status=? ORDER BY received_at DESC, id DESC LIMIT 200", ("nou" if tab == "nou" else tab,))
+    rows = q("""SELECT m.*, c.code AS case_code, u.name AS handled_name FROM inbox_mail m
+                LEFT JOIN cases c ON c.id=m.case_id LEFT JOIN users u ON u.id=m.handled_by
+                WHERE m.status=? ORDER BY m.received_at DESC, m.id DESC LIMIT 200""", ("nou" if tab == "nou" else tab,))
     files = {}
     for f in q(f"SELECT * FROM inbox_files WHERE mail_id IN ({','.join(str(r['id']) for r in rows) or '0'}) ORDER BY id"):
         files.setdefault(f["mail_id"], []).append(f)
@@ -3069,7 +3086,7 @@ def cam_inbox_item(mail_id):
                 ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                       VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], teeth if pos == 0 else "", it["qty"],
                                                     it["variant"], it["price"], it["wt"]["currency"]))
-            log_event(case_id, f"Caz creat din email ({m['from_email']}): {m['subject'][:80]}")
+            log_event(case_id, f"Caz înregistrat din email de {g.user['name']} ({m['from_email']}): {m['subject'][:80]}")
             n = inbox_files_to_case(files, case_id)
             if n:
                 log_event(case_id, f"Încărcate {n} fișiere din email")
@@ -5808,6 +5825,24 @@ def admin_clinics():
     return render_template("admin/clinics.html", rows=rows, total=total, page=page, pages=(total + per - 1) // per,
                            regions=regions, sizes=sizes, by_status=by_status, params=params,
                            CLINIC_STATUSES=CLINIC_STATUSES, CLINIC_STATUS_LABEL=CLINIC_STATUS_LABEL)
+
+
+@app.route("/contacte-clienti")
+@login_required
+def client_contacts():
+    """Contactele clienților părții curente — doar vizualizare (telefon, email), fără cifre."""
+    if not (can("contacts") or can("crm")):
+        abort(403)
+    term = request.args.get("q", "").strip()
+    where, args = ["u.role='doctor'", "u.division=?", "u.active=1"], [cur_div()]
+    if term:
+        where.append("(u.name LIKE ? OR u.clinic LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR k.name LIKE ?)")
+        args += [f"%{term}%"] * 5
+    rows = q(f"""SELECT u.id, u.name, u.email, u.phone, COALESCE(NULLIF(u.clinic,''), k.name, '') AS clinic,
+                        k.phones AS clinic_phones, k.emails AS clinic_emails, k.address AS clinic_address
+                 FROM users u LEFT JOIN clinics k ON k.id=u.clinic_id
+                 WHERE {' AND '.join(where)} ORDER BY clinic, u.name""", args)
+    return render_template("client_contacts.html", rows=rows, term=term)
 
 
 @app.route("/admin/clinici/import", methods=["POST"])
