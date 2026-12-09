@@ -272,7 +272,7 @@
               <input type="time" name="due_time" step="900" value="{{ c.due_time }}" style="flex:none;width:9.2em">
               <button class="btn sm">Salvează</button>
             </form></details>{% endif %}</dd>
-        {% if is_lab() %}<dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>{% endif %}
+        {% if is_lab() and c.division != 'cam' %}<dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>{% endif %}
         <dt>Creat</dt><dd>{{ c.created_at|dt }}</dd>
         {% if c.work_price_cad is not none %}<dt>Variantă</dt><dd>{{ VARIANTS[c.variant] }}</dd>{% endif %}
         {% if g.user.role == 'doctor' or can('case_prices') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
@@ -337,6 +337,7 @@
           <input name="note" placeholder="Mesaj opțional pentru doctor" style="margin-top:8px">
         </form>
       </details>
+      {% if c.division != 'cam' %}{# la 1LAB CAM: fără tehnician responsabil (istoricul arată cine a preluat / predat) și fără consum de material #}
       <form method="post" action="{{ url_for('case_assign', case_id=c.id) }}" class="field">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label>Tehnician responsabil</label>
@@ -352,10 +353,11 @@
           <input name="qty" placeholder="cant." style="flex:0 0 70px"><button class="btn shrink">+</button></div>
       </form>
       {% endif %}
+      {% endif %}
     </div>
     {% endif %}
 
-    {% if can('work_log', 'salaries') %}
+    {% if can('work_log', 'salaries') and c.division != 'cam' %}
     {% from '_ops.html' import ops_picker %}
     <div class="card" id="manopere">
       <h2>{{ 'Plăți tehnicieni' if can('salaries') else 'Plata mea pe acest caz' }}</h2>
