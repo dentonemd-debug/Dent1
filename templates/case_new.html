@@ -49,7 +49,7 @@
       <div class="field" style="max-width:440px"><label>Referința clientului <span class="muted" style="font-weight:400">· opțional</span></label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. codul pacientului sau nr. comenzii la laborator">
         <div class="muted small">Codul intern al laboratorului, ca să recunoască lucrarea.</div></div>
       {% else %}
-      <div class="field" style="max-width:440px"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required>
+      <div class="field" style="max-width:440px"><label>Cod pacient *</label><input name="patient_code" value="{{ form.get('patient_code','') }}" placeholder="ex. P-0421 sau inițiale" required data-namecase>
         <div class="muted small">Fără numele complet al pacientului.</div></div>
       {% endif %}
       <div class="field" style="max-width:440px"><label>{{ 'Termen de livrare · ora' if cam else 'Termen dorit · ora fixării la pacient' }}</label>

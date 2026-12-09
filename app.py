@@ -507,6 +507,15 @@ def migrate():
         changed = True
     if seed_cam_link(db):
         changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='patient_names_cased'").fetchone():
+        # numele pacienților scrise cu litere mici la 1LAB: „ghilea adela” → „Ghilea Adela”
+        for r in db.execute("SELECT id, patient_code FROM cases WHERE division='lab'").fetchall():
+            p = r["patient_code"] or ""
+            if p and p == p.lower() and re.search(r"[a-zăâîșțşţ]", p):
+                db.execute("UPDATE cases SET patient_code=? WHERE id=?",
+                           (re.sub(r"(^|[\s\-])(\w)", lambda m: m.group(1) + m.group(2).upper(), p.strip()), r["id"]))
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('patient_names_cased', '1')")
+        changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='inbox_reset_20261209'").fetchone():
         # cerut de proprietar: „Comenzi primite” pornește de la zero; emailurile vechi se arhivează (ascunse, nu șterse),
         # ca să nu fie importate din nou din Gmail
@@ -1839,6 +1848,8 @@ def case_new():
             flash("Alege laboratorul și tehnicianul." if div == "cam" else "Alege clinica și doctorul.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
         patient = f.get("patient_code", "").strip()[:80]
+        if div == "lab":
+            patient = name_case(patient)
         if not patient and div != "cam":   # la 1LAB CAM e doar referința clientului, opțională
             flash("Codul pacientului este obligatoriu.", "error")
             return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form=f, prices=prices)
@@ -2696,6 +2707,12 @@ def cam_maps():
     return g.cam_maps
 
 
+def name_case(text):
+    """„andrei anton” → „Andrei Anton”: prima literă din fiecare cuvânt (și după cratimă) devine majusculă;
+    restul literelor rămân cum au fost scrise (McLean, DS rămân neschimbate)."""
+    return re.sub(r"(^|[\s\-])(\w)", lambda m: m.group(1) + m.group(2).upper(), (text or "").strip())
+
+
 MODEL_STEP_RE = re.compile(r"^\s*creare model|ghips", re.I)
 
 
@@ -3198,7 +3215,7 @@ def cam_inbox_item(mail_id):
             if not doctor_id or not q("SELECT 1 FROM users WHERE id=? AND role='doctor' AND division=?", (doctor_id, div), one=True):
                 flash("Alege clientul." if div == "lab" else "Alege laboratorul și tehnicianul.", "error")
                 return redirect(url_for("cam_inbox_item", mail_id=mail_id))
-            patient = f.get("patient", "").strip()[:80]
+            patient = name_case(f.get("patient", ""))[:80]
             if div == "lab" and not patient:
                 flash("Scrie numele pacientului.", "error")
                 return redirect(url_for("cam_inbox_item", mail_id=mail_id))

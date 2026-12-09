@@ -46,7 +46,7 @@
         {% for d in X.doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == X.client }}>{{ d.clinic }}{% if d.clinic != d.name %} · {{ d.name }}{% endif %}</option>{% endfor %}</select>
       {% if not X.client %}<div class="muted small">Expeditorul {{ m.from_email }} nu e recunoscut aici. Alege clientul sau creează-l la Utilizatori → Clienți (cu acest email, ca data viitoare să fie recunoscut).</div>{% endif %}</div>
     {% if dv == 'lab' %}
-    <div class="field"><label>Pacient *</label><input name="patient" value="{{ guess.ref }}" maxlength="80"></div>
+    <div class="field"><label>Pacient *</label><input name="patient" value="{{ guess.ref }}" maxlength="80" data-namecase></div>
     <div class="field"><label>Varianta</label>
       <div class="seg-radio"><label><input type="radio" name="variant" value="cad" checked data-ib-var><span>Design + producție (CAD)</span></label><label><input type="radio" name="variant" value="stl" data-ib-var><span>Doar producție, din STL</span></label></div></div>
     {% endif %}

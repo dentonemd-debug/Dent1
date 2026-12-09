@@ -438,3 +438,8 @@ document.querySelectorAll('[data-ph-filt]').forEach(bar => {
     }
   });
 })();
+
+// Numele pacientului: prima literă din fiecare cuvânt cu majusculă („andrei anton” → „Andrei Anton”)
+document.querySelectorAll('[data-namecase]').forEach(i => i.addEventListener('blur', () => {
+  i.value = i.value.trim().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+}));
