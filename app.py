@@ -516,9 +516,11 @@ def migrate():
             if "model" in nm and "machet" not in nm:
                 db.execute("UPDATE work_steps SET unit='model' WHERE id=?", (r["id"],))
         # corectare cerută: 1L-2026-0001 (Ceban Elena) — 2 modele printate, nu 1
-        db.execute("""UPDATE tech_work SET qty=2, amount=ROUND(rate*2, 2), unit='model'
-                      WHERE qty=1 AND lower(op_name) LIKE '%model printat%'
-                        AND case_id IN (SELECT id FROM cases WHERE code='1L-2026-0001')""")
+        for r in db.execute("""SELECT w.id, w.rate, w.op_name FROM tech_work w JOIN cases c ON c.id=w.case_id
+                               WHERE c.code=? AND w.qty=1""", ("1L-2026-0001",)).fetchall():
+            if "model printat" in (r["op_name"] or "").lower():
+                db.execute("UPDATE tech_work SET qty=2, amount=?, unit='model' WHERE id=?",
+                           (round(float(r["rate"] or 0) * 2, 2), r["id"]))
         db.execute("INSERT INTO app_meta (k, v) VALUES ('model_unit_steps', '1')")
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='patient_names_cased'").fetchone():
