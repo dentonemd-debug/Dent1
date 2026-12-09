@@ -1635,7 +1635,7 @@ def cases():
         for word in search.split()[:5]:  # fiecare cuvânt trebuie găsit undeva („ion 0123”)
             sql += " AND (" + " OR ".join(f"COALESCE({c},'') LIKE ?" for c in cols) + ")"
             args += [f"%{word}%"] * len(cols)
-    sql += " ORDER BY CASE WHEN c.status IN ('livrat','anulat') THEN 1 ELSE 0 END, CASE WHEN c.status IN ('gata','livrat','anulat') THEN 0 ELSE c.urgent END DESC, c.due_date IS NULL, c.due_date, c.id DESC"
+    sql += " ORDER BY c.created_at DESC, c.id DESC"  # cele mai recent înregistrate sus
     rows = q(sql, args)
 
     count_sql = "SELECT status, COUNT(*) n FROM cases"
