@@ -3866,8 +3866,54 @@ def screen_board(div):
         inbox = q("""SELECT m.id, m.from_name, m.from_email, m.subject, m.received_at,
                      (SELECT COUNT(*) FROM inbox_files f WHERE f.mail_id=m.id) AS n_files, m.links
                      FROM inbox_mail m WHERE m.status='nou' ORDER BY m.received_at DESC, m.id DESC LIMIT 30""")
-    return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div], inbox=inbox,
+    cols = screen_columns(rows, inbox, today_s) if div == "cam" else None
+    return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div], inbox=inbox, cols=cols,
                 tomorrow_s=date.fromordinal(today_local().toordinal() + 1).isoformat())
+
+
+def _local_str(s):
+    """Oră din baza de date (UTC) → „YYYY-MM-DD HH:MM:SS” ora Moldovei."""
+    try:
+        return to_local(datetime.fromisoformat(s)).strftime("%Y-%m-%d %H:%M:%S") if s else ""
+    except ValueError:
+        return s or ""
+
+
+def arrived_label(loc, today_s):
+    """„intrat 15:22” / „intrat ieri 18:12” / „intrat 07.12 18:12”."""
+    if not loc:
+        return ""
+    d, hm = loc[:10], loc[11:16]
+    yest = date.fromordinal(date.fromisoformat(today_s).toordinal() - 1).isoformat()
+    return f"intrat {hm}" if d == today_s else (f"intrat ieri {hm}" if d == yest else f"intrat {d[8:10]}.{d[5:7]} {hm}")
+
+
+def screen_columns(rows, inbox, today_s):
+    """Ecranul 1LAB CAM în 3 coloane: abia intrate (emailuri de confirmat) · de preluat · în lucru acum.
+    În fiecare coloană: urgentele sus, apoi în ordinea intrării (cea mai veche sus)."""
+    new = [dict(mail=m, arr=m["received_at"] or "", label=arrived_label(m["received_at"] or "", today_s)) for m in inbox]
+    new.sort(key=lambda x: x["arr"])
+    wait, work = [], []
+    for r in rows:
+        c = r["c"]
+        if r.get("for_lab"):
+            last = q("SELECT MAX(done_at) AS t FROM step_done WHERE case_id=?", (c["id"],), one=True)["t"]
+            arr = _local_str(last or c["created_at"])
+        else:
+            arr = _local_str(c["created_at"])
+        x = dict(r=r, arr=arr, label=arrived_label(arr, today_s), since="")
+        if r["cur"] and r["cur"]["working"]:
+            t = q("SELECT MAX(taken_at) AS t FROM step_taken WHERE case_id=?", (c["id"],), one=True)["t"]
+            x["since"] = _local_str(t)[11:16] if t else ""
+            work.append(x)
+        elif r["cur"]:
+            wait.append(x)
+        else:
+            work.append(x)   # toate etapele gata: rămâne la „în lucru” până se predă
+    key = lambda x: (not x["r"]["c"]["urgent"], x["arr"] or "9")
+    wait.sort(key=key)
+    work.sort(key=key)
+    return dict(new=new, wait=wait, work=work)
 
 
 def case_lines(case_id):

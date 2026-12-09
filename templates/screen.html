@@ -56,6 +56,21 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
 .mc-gal img{width:100%;height:100%;object-fit:cover;display:block}.mc-gal i{position:absolute;left:6px;bottom:6px;background:#fff4e0;color:#8a5300;font-size:max(.7vw,11px);font-weight:700;border-radius:6px;padding:1px 6px;font-style:normal}
 .mc-box{background:#181a1e;border:1px solid #26282d;border-radius:14px;padding:.9vw 1.1vw;margin-top:.9vw;font-size:max(1vw,14px);color:#c9ccd1}.mc-box b{color:#fff}
 .offline{color:#ff5c6c}
+/* 1LAB CAM: 3 coloane */
+.kcols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.2vw;height:calc(100vh - var(--kt, 17vw))}
+.kcol{background:#111215;border:1px solid #1f2125;border-radius:18px;padding:1vw;display:flex;flex-direction:column;min-height:0}
+.kh{display:flex;align-items:center;gap:.6vw;font-size:max(1.25vw,15px);font-weight:750;padding:.2vw .3vw .6vw;border-bottom:1px solid #24262b;margin-bottom:.7vw}
+.kn{margin-left:auto;background:#26282d;border-radius:20px;padding:.1vw .8vw;font-size:max(1.05vw,13px)}
+.kd{width:.8em;height:.8em;border-radius:50%;flex:none}.knew .kd{background:#5aa9ff;box-shadow:0 0 0 .25em rgba(90,169,255,.18)}
+.kwait .kd{background:#ffb020}.kwork .kd{background:#3ddc84;box-shadow:0 0 0 .25em rgba(61,220,132,.18)}
+.kb{overflow:hidden;display:flex;flex-direction:column;gap:.7vw;min-height:0;flex:1;scrollbar-width:none}.kb::-webkit-scrollbar{display:none}
+.kc{background:#16171a;border:1px solid #26282d;border-radius:12px;padding:.75vw .9vw;font-size:max(1vw,13px);flex:none}
+.kc.urg{box-shadow:inset .35vw 0 0 #A8213F}.kc[data-id]{cursor:pointer}.kc[data-id]:active{background:#23262c}
+.kc.fresh{background:#17281d;border-color:#2f8f55}
+.k1{display:flex;align-items:center;gap:.5vw;flex-wrap:wrap}.k1 .code{font-size:1.12em}.k1 .urgb{margin-left:0}.k1 .due{margin-left:auto}
+.kw{font-weight:650;margin-top:.3vw}.k3{display:flex;justify-content:space-between;gap:1vw;color:#9aa0a8;font-size:.85em;margin-top:.45vw}
+.k3 .who{color:#3ddc84;font-weight:700}.k3 .ok{color:#3ddc84}.kempty{color:#55595f;text-align:center;padding:2vw 0}
+
 {% if xmas %}
 /* Tema de sărbători: ghirlandă cu beculețe, căciuliță pe logo, câțiva fulgi */
 body{padding-top:calc(1.6vw + 26px)}
@@ -158,7 +173,7 @@ body{padding-top:calc(1.6vw + 26px)}
   const hideToast = () => { pending = []; $('toast').classList.remove('show'); };
   const fresh = new Map();   // id → până când rămâne verde
   const markFresh = () => { const now = Date.now();
-    document.querySelectorAll('#board tr[data-id]').forEach(tr => tr.classList.toggle('fresh', (fresh.get(+tr.dataset.id) || 0) > now)); };
+    document.querySelectorAll('#board [data-id]').forEach(tr => tr.classList.toggle('fresh', (fresh.get(+tr.dataset.id) || 0) > now)); };
 
   // ---- fișa cazului (30 s) ----
   let mT = null, mLeft = 0;
@@ -181,7 +196,7 @@ body{padding-top:calc(1.6vw + 26px)}
   let filt = '', fT = null;
   const applyF = () => {
     let n = 0;
-    document.querySelectorAll('#board tbody tr').forEach(tr => { const ok = !filt || (tr.dataset.f || '').split(' ').includes(filt); tr.style.display = ok ? '' : 'none'; if (ok) n++; });
+    document.querySelectorAll('#board tbody tr, #board .kc').forEach(tr => { const ok = !filt || (tr.dataset.f || '').split(' ').includes(filt); tr.style.display = ok ? '' : 'none'; if (ok) n++; });
     document.querySelectorAll('#board .st[data-f]').forEach(s => s.classList.toggle('on', s.dataset.f === filt));
     const fe = document.querySelector('#board .fempty'); if (fe) fe.hidden = !(filt && !n);
     const th = document.querySelector('#board table'); if (th) th.style.display = filt && !n ? 'none' : '';
@@ -191,7 +206,7 @@ body{padding-top:calc(1.6vw + 26px)}
   $('fall').onclick = () => setF('');
   $('board').addEventListener('click', e => {
     const st = e.target.closest('.st[data-f]'); if (st) { setF(filt === st.dataset.f ? '' : st.dataset.f); return; }
-    const tr = e.target.closest('tr[data-id]'); if (tr) openCase(tr.dataset.id); });
+    const tr = e.target.closest('[data-id]'); if (tr) openCase(tr.dataset.id); });
 
   // ---- actualizare la 12 s ----
   const iso = d => d.toISOString().slice(0, 19).replace('T', ' ');
@@ -268,4 +283,25 @@ body{padding-top:calc(1.6vw + 26px)}
 })();
 </script>
 {% endif %}
+<script>
+// 1LAB CAM: coloanele umplu ecranul; o coloană prea lungă se derulează singură, încet (pauză la capete)
+(() => {
+  const st = new WeakMap();
+  const fit = () => { const k = document.querySelector('.kcols'); if (!k) return;
+    const foot = document.querySelector('.foot'), fh = foot ? foot.offsetHeight + 12 : 30;
+    k.style.height = Math.max(260, innerHeight - k.getBoundingClientRect().top - fh) + 'px'; };
+  setInterval(() => {
+    fit();
+    document.querySelectorAll('.kb').forEach(b => {
+      const max = b.scrollHeight - b.clientHeight; if (max <= 2) { b.scrollTop = 0; return; }
+      let s = st.get(b); if (!s || !b.isConnected) { s = { dir: 1, wait: 60 }; st.set(b, s); }
+      if (s.wait > 0) { s.wait--; return; }
+      b.scrollTop += s.dir;
+      if (s.dir > 0 && b.scrollTop >= max - 1) { s.wait = 90; s.dir = -1; b.scrollTop = max; }
+      else if (s.dir < 0 && b.scrollTop <= 0) { s.wait = 90; s.dir = 1; }
+    });
+  }, 40);
+  addEventListener('resize', fit); fit();
+})();
+</script>
 </body></html>

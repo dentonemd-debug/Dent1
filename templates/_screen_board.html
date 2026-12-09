@@ -5,7 +5,32 @@
   <div class="st amb" data-f="today"><b>{{ stats.today }}</b><span>termen azi</span></div>
   <div class="st" data-f="wait"><b>{{ stats.wait }}</b><span>așteaptă preluarea</span></div>
 </div>
-{% if rows or inbox %}
+{% if cols is not none and (rows or inbox) %}
+{% macro due(c) %}{% set late = c.due_date and c.due_date < today_s %}<span class="due {{ 'late' if late }}{{ ' today' if c.due_date == today_s }}{{ ' none' if not c.due_date }}">{% if c.due_date %}{{ 'Azi' if c.due_date == today_s else ('Mâine' if c.due_date == tomorrow_s else c.due_date|d) }}{% if c.due_time %} · {{ c.due_time }}{% endif %}{% if late %} · depășit{% endif %}{% else %}fără termen{% endif %}</span>{% endmacro %}
+{% macro card(x) %}{% set r = x.r %}{% set c = r.c %}{% set late = c.due_date and c.due_date < today_s %}
+  <div class="kc{{ ' urg' if c.urgent }}" data-id="{{ c.id }}" data-f="all{{ ' urg' if c.urgent }}{{ ' late' if late }}{{ ' today' if c.due_date == today_s }}{{ ' wait' if r.cur and not r.cur.working }}">
+    <div class="k1"><span class="code">{{ c.code }}</span>{% if c.urgent %}<span class="urgb">URGENT</span>{% endif %}{% if c.redo_open %}<span class="urgb" style="background:#9a5b00">REFACERE</span>{% endif %}{% if r.for_lab %}<span class="urgb" style="background:#800020">DE LA 1LAB</span>{% endif %}{{ due(c) }}</div>
+    <div class="kw">{% if r.cur %}{{ r.cur.step }}{% elif r.n %}Toate etapele gata{% else %}{{ STATUS_LABEL[c.status] }}{% endif %}</div>
+    <div class="sub">{{ c.work_name or 'Lucrare' }} · {{ c.clinic or c.doctor_name }}{% if c.patient_code %} · {{ c.patient_code }}{% endif %}</div>
+    {% if r.for_lab and r.parts %}<div class="sub">la CAM: {{ r.parts }}</div>{% endif %}
+    <div class="k3">{% if r.cur and r.cur.working %}<span class="who">● {{ r.cur.who or 'în lucru' }}{% if x.since %} · din {{ x.since }}{% endif %}</span>
+      {% elif r.cur and not r.n_done and not r.for_lab %}<span class="ok">✓ confirmat · gata de luat în lucru</span>
+      {% elif r.cur %}<span>așteaptă preluarea</span>{% else %}<span class="ok">✓ gata de predat</span>{% endif %}<span>{{ x.label }}</span></div>
+  </div>{% endmacro %}
+<div class="kcols">
+  <div class="kcol knew"><div class="kh"><span class="kd"></span>Abia intrate · de confirmat<span class="kn">{{ cols.new|length }}</span></div>
+    <div class="kb">{% for x in cols.new %}{% set m = x.mail %}
+      <div class="kc" data-f="mail"><div class="k1"><span class="code">📧 {{ m.from_name or m.from_email }}</span><span class="due none">{{ x.label }}</span></div>
+        <div class="kw">{{ m.subject or '(fără subiect)' }}</div>
+        <div class="sub">{% if m.n_files %}📎 {{ m.n_files }} {{ 'fișier' if m.n_files == 1 else 'fișiere' }}{% elif m.links %}🔗 fișiere prin link{% else %}<span style="color:#ff6b6b">fără fișiere</span>{% endif %} · recepția verifică și dă în lucru</div></div>
+    {% else %}<div class="kempty">Nimic nou de confirmat</div>{% endfor %}</div></div>
+  <div class="kcol kwait"><div class="kh"><span class="kd"></span>De preluat<span class="kn">{{ cols.wait|length }}</span></div>
+    <div class="kb">{% for x in cols.wait %}{{ card(x) }}{% else %}<div class="kempty">Totul e preluat</div>{% endfor %}</div></div>
+  <div class="kcol kwork"><div class="kh"><span class="kd"></span>În lucru acum<span class="kn">{{ cols.work|length }}</span></div>
+    <div class="kb">{% for x in cols.work %}{{ card(x) }}{% else %}<div class="kempty">Nimeni nu lucrează acum</div>{% endfor %}</div></div>
+</div>
+<div class="empty fempty" hidden>Nicio lucrare în această categorie acum.</div>
+{% elif rows or inbox %}
 <table>
   <thead><tr><th>Cod</th><th>Lucrare</th><th>Clinică · pacient</th><th>Etapa acum</th><th>Termen</th></tr></thead>
   <tbody>
