@@ -387,14 +387,14 @@ document.querySelectorAll('[data-ph-filt]').forEach(bar => {
 
 // Fișiere mari: serverul primește maxim ~4.5 MB pe o cerere, așa că le trimitem în bucăți înainte de formular
 (() => {
-  const LIMIT = 3.5 * 1048576, PART = 3 * 1048576;
+  const LIMIT = 0, PART = 3 * 1048576;   // toate fișierele trec prin bucăți: progres în % și fără limita de 4.5 MB
   const hex = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   document.addEventListener('submit', async e => {
     const form = e.target;
     if (e.defaultPrevented || form.dataset.bigDone === '1' || (form.method || '').toLowerCase() !== 'post') return;
     const inputs = [...form.querySelectorAll('input[type=file][name]')].filter(i => i.files && i.files.length && i.name !== 'voice');
     const total = inputs.reduce((s, i) => s + [...i.files].reduce((a, f) => a + f.size, 0), 0);
-    if (total <= LIMIT) return;
+    if (!inputs.length || total <= LIMIT) return;
     e.preventDefault();
     const tok = form.querySelector('input[name=csrf_token]')?.value || '';
     const btn = e.submitter || form.querySelector('button[type=submit],button:not([type])');
@@ -411,14 +411,15 @@ document.querySelectorAll('[data-ph-filt]').forEach(bar => {
             const fd = new FormData();
             fd.append('csrf_token', tok); fd.append('t', t); fd.append('i', i);
             fd.append('b', f.slice(i * PART, (i + 1) * PART), 'part');
-            let ok = false;
+            let ok = false, why = '';
             for (let tries = 0; tries < 3 && !ok; tries++) {
               const r = await fetch('/incarcare/bucata', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => null);
               ok = !!(r && r.ok);
+              if (!ok) { why = r ? ((await r.json().catch(() => ({}))).err || ('eroare ' + r.status)) : 'fără conexiune'; await new Promise(res => setTimeout(res, 800)); }
             }
-            if (!ok) throw new Error(f.name);
+            if (!ok) throw new Error(f.name + ' (' + why + ')');
             sent += Math.min(PART, f.size - i * PART);
-            setBtn(`Se încarcă fișierele… ${Math.round(sent / total * 100)}%`);
+            setBtn(`Se încarcă ${Math.round(sent / total * 100)}% · ${(sent / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`);
           }
           metas.push({ t, n, name: f.name, size: f.size });
         }

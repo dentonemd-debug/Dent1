@@ -8,6 +8,7 @@ Rulare locală:
 """
 import csv
 import io
+import hashlib
 import json
 import os
 import re
@@ -1035,10 +1036,31 @@ def load_user():
             g.user = user
         else:
             session.clear()
-    if request.method == "POST" and request.endpoint != "telegram_webhook":
+    # bucățile de fișier: doar utilizator logat, se folosesc numai prin formularul final (care are CSRF)
+    if request.method == "POST" and request.endpoint not in ("telegram_webhook", "upload_chunk"):
         token = request.form.get("csrf_token", "")
         if not token or token != session.get("csrf_token"):
+            app.logger.warning("csrf mismatch on %s (session has token: %s, form has token: %s)",
+                               request.path, bool(session.get("csrf_token")), bool(token))
             abort(400, "Sesiune expirată. Reîncarcă pagina și încearcă din nou.")
+
+
+_static_ver = {}
+
+
+@app.url_defaults
+def static_version(endpoint, values):
+    """?v=<hash> la fișierele statice, ca browserul să ia mereu ultima versiune după o actualizare."""
+    if endpoint == "static" and "filename" in values and "v" not in values:
+        fn = values["filename"]
+        if fn not in _static_ver:
+            try:
+                with open(os.path.join(app.static_folder, fn), "rb") as fh:
+                    _static_ver[fn] = hashlib.md5(fh.read()).hexdigest()[:10]
+            except OSError:
+                _static_ver[fn] = ""
+        if _static_ver[fn]:
+            values["v"] = _static_ver[fn]
 
 
 def csrf_token():
@@ -2004,10 +2026,14 @@ def _chunk_key(uid, token, i):
 @app.route("/incarcare/bucata", methods=["POST"])
 @login_required
 def upload_chunk():
+    if g.user is None:
+        return jsonify(ok=False, err="nu ești logat — reîncarcă pagina"), 401
     token, i = request.form.get("t", ""), request.form.get("i", type=int)
     part = request.files.get("b")
     if not re.fullmatch(r"[a-f0-9]{16,40}", token or "") or i is None or not (0 <= i < 5000) or part is None:
-        abort(400)
+        app.logger.warning("bad chunk: t=%r i=%r part=%s ct=%s len=%s", token[:8], i, part is not None,
+                           request.content_type, request.content_length)
+        return jsonify(ok=False, err="cerere incompletă"), 400
     data = part.read(CHUNK_MAX + 1)
     if len(data) > CHUNK_MAX:
         abort(413)
