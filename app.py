@@ -929,6 +929,19 @@ def log_event(case_id, action):
 _booted = False
 
 
+CANONICAL_HOST = os.environ.get("CANONICAL_HOST", "1lab.md")
+
+
+@app.before_request
+def canonical_host():
+    """Pe producție, adresele tehnice *.vercel.app trimit la 1lab.md (aceeași pagină), ca toată lumea să lucreze pe un singur
+    domeniu — altfel sesiunea și linkurile se împart între două adrese."""
+    host = (request.host or "").split(":")[0].lower()
+    if ON_VERCEL and os.environ.get("VERCEL_ENV") == "production" and host.endswith(".vercel.app") \
+            and request.endpoint not in ("telegram_webhook", "healthz"):
+        return redirect(f"https://{CANONICAL_HOST}{request.full_path.rstrip('?')}", code=308)
+
+
 @app.before_request
 def boot_and_sync():
     """La prima cerere: aduce baza de date din Blob (sau o creează). Apoi o ține sincronizată."""
@@ -1219,7 +1232,7 @@ def get_case_or_404(case_id):
 # Etape de producție și notificări
 # --------------------------------------------------------------------------
 def public_url(path):
-    base = (os.environ.get("PUBLIC_URL") or request.url_root).rstrip("/")
+    base = (os.environ.get("PUBLIC_URL") or (f"https://{CANONICAL_HOST}" if ON_VERCEL else request.url_root)).rstrip("/")
     return base + path
 
 
@@ -3725,7 +3738,7 @@ def admin_screen():
         screen_token(new=True)
         flash("Am făcut un link nou. Cel vechi nu mai funcționează: deschide-l pe cel nou pe televizor.", "ok")
         return redirect(url_for("admin_screen"))
-    base = (os.environ.get("PUBLIC_URL") or request.url_root).rstrip("/")
+    base = (os.environ.get("PUBLIC_URL") or (f"https://{CANONICAL_HOST}" if ON_VERCEL else request.url_root)).rstrip("/")
     tok = screen_token()
     links = [(DIVISIONS[k]["name"], f"{base}{url_for('lab_screen', token=tok)}" + ("" if k == "lab" else f"?parte={k}"))
              for k in DIVISIONS]
