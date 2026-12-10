@@ -3310,7 +3310,14 @@ def gmail_sync(force=False, budget=7.0):
     lock = float(meta_get("gmail_lock", "0") or 0)
     if (not force and now - last < 120) or now - lock < 60:
         return None
-    meta_set("gmail_lock", str(now))
+    # lacăt atomic: dacă două cereri pornesc deodată, doar una citește Gmail (altfel același email se importa de 2 ori)
+    if meta_get("gmail_lock", None) is None:
+        meta_set("gmail_lock", "0")
+    db = get_db()
+    cur = db.execute("UPDATE app_meta SET v=? WHERE k='gmail_lock' AND CAST(v AS REAL) < ?", (str(now), now - 60))
+    db.commit()
+    if cur.rowcount != 1:
+        return None
     since = meta_get("gmail_since") or (today_local() - timedelta(days=2)).strftime("%Y/%m/%d")
     if not meta_get("gmail_since"):
         meta_set("gmail_since", since)
@@ -3319,6 +3326,8 @@ def gmail_sync(force=False, budget=7.0):
         return bool(q("SELECT 1 FROM inbox_mail WHERE msg_id=?", (mid,), one=True))
 
     def save(m):
+        if m["msg_id"] and known(m["msg_id"]):
+            return
         mid = ex("""INSERT INTO inbox_mail (msg_id, from_email, from_name, subject, body, links, received_at)
                     VALUES (?,?,?,?,?,?,?)""", (m["msg_id"], m["from_email"], m["from_name"][:200], m["subject"][:300],
                                                 m["body"], "\n".join(m["links"]), m["received_at"]))
@@ -3483,6 +3492,36 @@ def cam_inbox_sync():
                    total=q("SELECT COUNT(*) AS n FROM inbox_mail WHERE status='nou'", one=True)["n"])
 
 
+def _inbox_create_case(m, files, f, div, doctor_id, patient, items, mail_id):
+    teeth = normalize_teeth(f.get("teeth", "")) if div == "lab" else ""
+    code = next_case_code(div)
+    urgent = 1 if f.get("urgent") else 0
+    notes = filelinks.strip_links(f.get("notes", ""))
+    links_json = json.dumps(filelinks.items_from(m["body"], (m["links"] or "").split("\n")), ensure_ascii=False)
+    case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity, due_date, notes,
+                    price_total, variant, currency, stage, work_summary, urgent, due_time, division, created_by)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?)""",
+                 (code, doctor_id, patient if div == "lab" else f.get("ref", "").strip()[:80], items[0]["wt"]["id"], teeth,
+                  f.get("shade", "").strip()[:40], sum(it["qty"] for it in items), f.get("due_date") or None, notes,
+                  round(sum(it["price"] for it in items), 2), items[0]["variant"], items[0]["wt"]["currency"],
+                  items_summary(items), urgent, clean_time(f.get("due_time")) if f.get("due_date") else "", div, g.user["id"]))
+    ex("UPDATE inbox_mail SET case_id=? WHERE id=?", (case_id, mail_id))   # un al doilea click duce direct la acest caz
+    for pos, it in enumerate(items):
+        ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
+              VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], teeth if pos == 0 else "", it["qty"],
+                                            it["variant"], it["price"], it["wt"]["currency"]))
+    ex("UPDATE cases SET links=? WHERE id=?", (links_json, case_id))
+    log_event(case_id, f"Caz înregistrat din email de {g.user['name']} ({m['from_email']}): {m['subject'][:80]}")
+    n = inbox_files_to_case(files, case_id)
+    if n:
+        log_event(case_id, f"Încărcate {n} fișiere din email")
+    if n and div == "lab" and has_scan_models(case_id):
+        skip_model_steps(case_id)
+    ex("UPDATE inbox_mail SET status='preluat', case_id=?, handled_by=? WHERE id=?", (case_id, g.user["id"], mail_id))
+    flash(f"Cazul {code} a fost creat și dat în lucru în {DIVISIONS[div]['name']}.", "ok")
+    return redirect(url_for("case_detail", case_id=case_id))
+
+
 @app.route("/cam/comenzi-primite/<int:mail_id>", methods=["GET", "POST"])
 @perm_required("case_create")
 def cam_inbox_item(mail_id):
@@ -3530,32 +3569,23 @@ def cam_inbox_item(mail_id):
             if err or not items:
                 flash(err or "Adaugă cel puțin o lucrare.", "error")
                 return redirect(url_for("cam_inbox_item", mail_id=mail_id))
-            teeth = normalize_teeth(f.get("teeth", "")) if div == "lab" else ""
-            code = next_case_code(div)
-            urgent = 1 if f.get("urgent") else 0
-            notes = filelinks.strip_links(f.get("notes", ""))
-            links_json = json.dumps(filelinks.items_from(m["body"], (m["links"] or "").split("\n")), ensure_ascii=False)
-            case_id = ex("""INSERT INTO cases (code, doctor_id, patient_code, work_type_id, teeth, shade, quantity, due_date, notes,
-                            price_total, variant, currency, stage, work_summary, urgent, due_time, division, created_by)
-                            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'nou',?,?,?,?,?)""",
-                         (code, doctor_id, patient if div == "lab" else f.get("ref", "").strip()[:80], items[0]["wt"]["id"], teeth,
-                          f.get("shade", "").strip()[:40], sum(it["qty"] for it in items), f.get("due_date") or None, notes,
-                          round(sum(it["price"] for it in items), 2), items[0]["variant"], items[0]["wt"]["currency"],
-                          items_summary(items), urgent, clean_time(f.get("due_time")) if f.get("due_date") else "", div, g.user["id"]))
-            for pos, it in enumerate(items):
-                ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
-                      VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], teeth if pos == 0 else "", it["qty"],
-                                                    it["variant"], it["price"], it["wt"]["currency"]))
-            ex("UPDATE cases SET links=? WHERE id=?", (links_json, case_id))
-            log_event(case_id, f"Caz înregistrat din email de {g.user['name']} ({m['from_email']}): {m['subject'][:80]}")
-            n = inbox_files_to_case(files, case_id)
-            if n:
-                log_event(case_id, f"Încărcate {n} fișiere din email")
-            if n and div == "lab" and has_scan_models(case_id):
-                skip_model_steps(case_id)
-            ex("UPDATE inbox_mail SET status='preluat', case_id=?, handled_by=? WHERE id=?", (case_id, g.user["id"], mail_id))
-            flash(f"Cazul {code} a fost creat și dat în lucru în {DIVISIONS[div]['name']}.", "ok")
-            return redirect(url_for("case_detail", case_id=case_id))
+            # o comandă din email se dă în lucru o singură dată, chiar dacă butonul e apăsat de mai multe ori
+            db = get_db()
+            cur = db.execute("UPDATE inbox_mail SET status='lucru', handled_by=? WHERE id=? AND status NOT IN ('preluat','lucru')",
+                             (g.user["id"], mail_id))
+            db.commit()
+            if cur.rowcount != 1:
+                done = q("SELECT case_id FROM inbox_mail WHERE id=?", (mail_id,), one=True)
+                if done and done["case_id"]:
+                    flash("Comanda aceasta a fost deja dată în lucru — iată cazul.", "ok")
+                    return redirect(url_for("case_detail", case_id=done["case_id"]))
+                flash("Comanda se înregistrează deja (a fost apăsat de două ori). Verifică lista de cazuri peste câteva secunde.", "ok")
+                return redirect(url_for("cam_inbox"))
+            try:
+                return _inbox_create_case(m, files, f, div, doctor_id, patient, items, mail_id)
+            except Exception:
+                ex("UPDATE inbox_mail SET status=? WHERE id=? AND status='lucru'", (m["status"], mail_id))
+                raise
     guess = guess_order(m["subject"], m["body"], [x["filename"] for x in files])
     divs = [d for d in ("lab", "cam") if d in user_divs()]
     P = {}

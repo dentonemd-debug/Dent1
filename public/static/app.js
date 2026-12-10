@@ -508,3 +508,20 @@ document.querySelectorAll('[data-namecase]').forEach(i => i.addEventListener('bl
     wrap.addEventListener('scroll', () => wrap.classList.toggle('scrolled', wrap.scrollLeft > 4), { passive: true });
   });
 })();
+
+// Un formular trimis nu se mai trimite a doua oară dacă se apasă iar butonul cât încă se încarcă pagina
+// (internet lent → clicuri repetate → comenzi dublate).
+(() => {
+  document.addEventListener('submit', e => {
+    const f = e.target;
+    if (!(f instanceof HTMLFormElement) || (f.getAttribute('method') || 'get').toLowerCase() !== 'post' || f.hasAttribute('data-multi') || f.target) return;
+    if (f.dataset.sent === '1') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    setTimeout(() => {
+      if (e.defaultPrevented) return;            // altcineva (confirmare, încărcare pe bucăți) a oprit trimiterea
+      f.dataset.sent = '1';
+      f.querySelectorAll('button[type=submit],button:not([type]),input[type=submit]').forEach(b => b.classList.add('busy'));
+      setTimeout(() => { delete f.dataset.sent; f.querySelectorAll('.busy').forEach(b => b.classList.remove('busy')); }, 30000);
+    }, 0);
+  }, true);
+  addEventListener('pageshow', () => document.querySelectorAll('form[data-sent]').forEach(f => { delete f.dataset.sent; f.querySelectorAll('.busy').forEach(b => b.classList.remove('busy')); }));
+})();
