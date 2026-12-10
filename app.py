@@ -30,6 +30,7 @@ import notify
 import storage
 import reports
 import i18n_ru
+import services_xlsx
 from localtime import now_local, today_local, to_local
 from markupsafe import Markup
 from qrsvg import qr_svg
@@ -5790,6 +5791,74 @@ def admin_client_prices(user_id):
         groups.setdefault(w["category"] or "Fără categorie", []).append(w)
     return render_template("admin/client_prices.html", doc=doc, groups=groups, custom=custom,
                            effective=client_prices(user_id))
+
+
+@app.route("/admin/preturi/servicii.xlsx")
+@perm_required("price_list")
+def services_export():
+    """Toate serviciile 1LAB și 1LAB CAM într-un Excel (pentru contabilitate și corectarea denumirilor)."""
+    divs = [d for d in DIVISIONS if d in user_divs()]
+    rows = q(f"""SELECT * FROM work_types WHERE division IN ({','.join('?' * len(divs))})
+                 ORDER BY division, category, pos, id""", tuple(divs))
+    steps = {}
+    for st in q("SELECT work_type_id, name FROM work_steps WHERE active=1 ORDER BY work_type_id, pos, id"):
+        steps.setdefault(st["work_type_id"], []).append(st["name"])
+    data = services_xlsx.build(rows, steps, {d: DIVISIONS[d]["name"] for d in divs})
+    return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="Servicii-1LAB-{today_local().isoformat()}.xlsx"'})
+
+
+@app.route("/admin/preturi/import-denumiri", methods=["GET", "POST"])
+@perm_required("price_list")
+def services_import():
+    """Excelul corectat → previzualizare a schimbărilor → aplicare (denumire, categorie, unitate)."""
+    divs = [d for d in DIVISIONS if d in user_divs()]
+    if request.method == "POST" and request.form.get("action") == "apply":
+        try:
+            changes = json.loads(request.form.get("changes", "[]"))
+        except ValueError:
+            changes = []
+        n = 0
+        for ch in changes:
+            w = q("SELECT * FROM work_types WHERE id=?", (int(ch["id"]),), one=True)
+            if not w or w["division"] not in divs:
+                continue
+            ex("UPDATE work_types SET name=?, category=?, unit=? WHERE id=?",
+               (ch["name"][:200], ch["category"][:80], ch["unit"][:40], w["id"]))
+            n += 1
+        flash(f"Am actualizat {n} {'serviciu' if n == 1 else 'servicii'}. Cazurile vechi își păstrează textul de pe factură.", "ok")
+        return redirect(url_for("admin_prices"))
+    changes = None
+    if request.method == "POST":
+        ups = request_files("file")
+        up = ups[0] if ups else None
+        if not up or not up.filename.lower().endswith(".xlsx"):
+            flash("Alege fișierul Excel (.xlsx) descărcat din platformă și completat.", "error")
+            return redirect(url_for("services_import"))
+        tmp = os.path.join(app.config["DATA_DIR"], "tmpup", uuid.uuid4().hex + ".xlsx")
+        os.makedirs(os.path.dirname(tmp), exist_ok=True)
+        try:
+            up.save(tmp)
+            with open(tmp, "rb") as fh:
+                got = services_xlsx.read(fh.read())
+        except Exception:
+            flash("Nu am putut citi fișierul. Verifică să fie cel descărcat din platformă, salvat ca .xlsx.", "error")
+            return redirect(url_for("services_import"))
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        changes = []
+        for r in got:
+            w = q("SELECT * FROM work_types WHERE id=?", (r["id"],), one=True)
+            if not w or w["division"] not in divs:
+                continue
+            name = r["new_name"] or w["name"]
+            cat = w["category"] if r["category"] is None else r["category"]
+            unit = w["unit"] if r["unit"] is None or not r["unit"] else r["unit"]
+            if (name, cat or "", unit or "") != (w["name"], w["category"] or "", w["unit"] or ""):
+                changes.append(dict(id=w["id"], div=DIVISIONS[w["division"]]["name"], old_name=w["name"], name=name,
+                                    old_category=w["category"] or "", category=cat or "", old_unit=w["unit"] or "", unit=unit or ""))
+    return render_template("admin/services_import.html", changes=changes)
 
 
 @app.route("/admin/preturi", methods=["GET", "POST"])

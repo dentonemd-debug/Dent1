@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Denumiri servicii din Excel{% endblock %}
+{% block content %}
+<div class="head"><div><a class="muted small" href="{{ url_for('admin_prices') }}">← Listă de prețuri</a>
+  <h1>Denumiri servicii din Excel</h1>
+  <p class="muted" style="margin:0">Încarcă Excelul descărcat cu „⬇ Excel servicii” și completat (coloana galbenă „Denumire nouă”, plus Categorie / Unitate dacă s-au schimbat). Vezi schimbările înainte să le aplici; prețurile nu se ating.</p></div></div>
+{% if changes is none %}
+<div class="card">
+  <form method="post" enctype="multipart/form-data" class="row" style="align-items:flex-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="field" style="flex:1"><label>Fișierul Excel completat (.xlsx)</label><input type="file" name="file" accept=".xlsx" required></div>
+    <div class="field shrink"><button class="btn primary">Vezi schimbările</button></div>
+  </form>
+</div>
+{% elif not changes %}
+<div class="card">Nu am găsit nicio schimbare în fișier: toate denumirile, categoriile și unitățile sunt la fel ca în platformă.
+  <div style="margin-top:12px"><a class="btn" href="{{ url_for('services_import') }}">Încarcă alt fișier</a></div></div>
+{% else %}
+<div class="card table-card">
+  <div style="padding:14px 16px 6px"><h2 style="margin:0">{{ changes|length }} {{ 'serviciu se schimbă' if changes|length == 1 else 'servicii se schimbă' }}</h2></div>
+  <table class="m-cards">
+    <thead><tr><th>Parte</th><th>Denumire</th><th>Categorie</th><th>Unitate</th></tr></thead>
+    <tbody>{% for c in changes %}<tr>
+      <td class="nowrap">{{ c.div }}</td>
+      <td>{% if c.name != c.old_name %}<s class="muted">{{ c.old_name }}</s><br><b>{{ c.name }}</b>{% else %}{{ c.name }}{% endif %}</td>
+      <td>{% if c.category != c.old_category %}<s class="muted">{{ c.old_category or '—' }}</s> → <b>{{ c.category or '—' }}</b>{% else %}{{ c.category or '—' }}{% endif %}</td>
+      <td>{% if c.unit != c.old_unit %}<s class="muted">{{ c.old_unit or '—' }}</s> → <b>{{ c.unit }}</b>{% else %}{{ c.unit }}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  <form method="post" style="padding:14px 16px;display:flex;gap:10px;justify-content:flex-end">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="apply">
+    <input type="hidden" name="changes" value="{{ changes|tojson|forceescape }}">
+    <a class="btn" href="{{ url_for('services_import') }}">Renunță</a>
+    <button class="btn primary">Aplică {{ changes|length }} {{ 'schimbare' if changes|length == 1 else 'schimbări' }}</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
