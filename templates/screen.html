@@ -63,7 +63,7 @@ tr.fresh td{background:#17281d;border-color:#2f8f55}
 .kn{margin-left:auto;background:#26282d;border-radius:20px;padding:.1vw .8vw;font-size:max(1.05vw,13px)}
 .kd{width:.8em;height:.8em;border-radius:50%;flex:none}.knew .kd{background:#5aa9ff;box-shadow:0 0 0 .25em rgba(90,169,255,.18)}
 .kwait .kd{background:#ffb020}.kwork .kd{background:#3ddc84;box-shadow:0 0 0 .25em rgba(61,220,132,.18)}
-.kb{overflow:hidden;display:flex;flex-direction:column;gap:.7vw;min-height:0;flex:1;scrollbar-width:none}.kb::-webkit-scrollbar{display:none}
+.kb{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:.7vw;min-height:0;flex:1;scrollbar-width:none}.kb::-webkit-scrollbar{display:none}
 .kc{background:#16171a;border:1px solid #26282d;border-radius:12px;padding:.75vw .9vw;font-size:max(1vw,13px);flex:none}
 .kc.urg{box-shadow:inset .35vw 0 0 #A8213F}.kc[data-id]{cursor:pointer}.kc[data-id]:active{background:#23262c}
 .kc.fresh{background:#17281d;border-color:#2f8f55}
@@ -129,7 +129,7 @@ body{padding-top:calc(1.6vw + 26px)}
   const pickVoice = () => {
     const vs = speechSynthesis.getVoices().filter(v => /^ro/i.test(v.lang));
     voice = vs.find(v => /natural|online/i.test(v.name)) || vs[0] || null;
-    if ($('sndchip')) chip();
+    setTimeout(() => { try { chip(); } catch (e) {} }, 0);   // eticheta se actualizează după ce e definită
   };
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   const chip = () => { const c = $('sndchip');
@@ -227,7 +227,8 @@ body{padding-top:calc(1.6vw + 26px)}
     try {
       const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw 0;
       const d = await r.json();
-      $('board').innerHTML = d.board; applyF(); markFresh(); markC = d.c; markR = d.r; markD = d.d; if (d.e != null) markE = d.e;
+      const keep = [...document.querySelectorAll('#board .kb')].map(b => b.scrollTop);
+      $('board').innerHTML = d.board; document.querySelectorAll('#board .kb').forEach((b, i) => { b.scrollTop = keep[i] || 0; }); applyF(); markFresh(); markC = d.c; markR = d.r; markD = d.d; if (d.e != null) markE = d.e;
       $('live').textContent = 'Actualizat ' + now.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('live').className = '';
       if (wantNight && 'night' in d) {
         try { localStorage.setItem(nightKey(), '1'); } catch (_) {}
@@ -290,15 +291,20 @@ body{padding-top:calc(1.6vw + 26px)}
 <script>
 // 1LAB CAM: coloanele umplu ecranul; o coloană prea lungă se derulează singură, încet (pauză la capete)
 (() => {
-  const st = new WeakMap();
+  const st = [];
   const fit = () => { const k = document.querySelector('.kcols'); if (!k) return;
     const foot = document.querySelector('.foot'), fh = foot ? foot.offsetHeight + 12 : 30;
     k.style.height = Math.max(260, innerHeight - k.getBoundingClientRect().top - fh) + 'px'; };
+  // când cineva derulează sau atinge ecranul, derularea automată se oprește 30 de secunde
+  let userAt = 0;
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { userAt = Date.now(); }, { passive: true, capture: true }));
   setInterval(() => {
     fit();
+    if (Date.now() - userAt < 30000) return;
     document.querySelectorAll('.kb').forEach(b => {
       const max = b.scrollHeight - b.clientHeight; if (max <= 2) { b.scrollTop = 0; return; }
-      let s = st.get(b); if (!s || !b.isConnected) { s = { dir: 1, wait: 60 }; st.set(b, s); }
+      const k = [...document.querySelectorAll('.kb')].indexOf(b);
+      let s = st[k]; if (!s) { s = { dir: 1, wait: 60 }; st[k] = s; }
       if (s.wait > 0) { s.wait--; return; }
       b.scrollTop += s.dir;
       if (s.dir > 0 && b.scrollTop >= max - 1) { s.wait = 90; s.dir = -1; b.scrollTop = max; }
