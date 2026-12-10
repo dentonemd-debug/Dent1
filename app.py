@@ -1243,8 +1243,11 @@ def get_case_or_404(case_id):
         abort(404)  # doctorii nu văd cazurile altor doctori (doar pe ale lor și pe cele trimise de ei pentru un coleg)
     if is_lab():
         if c["division"] not in user_divs():
-            abort(404)  # angajatul nu are acces la partea respectivă
-        session["div"] = c["division"]  # deschizi o comandă CAM → meniul trece pe 1LAB CAM
+            # Excepție: echipa 1LAB CAM vede și lucrează cazurile 1LAB ajunse la „Producție CAM” (sau deja trecute pe acolo)
+            if not (c["division"] == "lab" and "cam" in user_divs() and lab_case_for_cam(c)):
+                abort(404)  # angajatul nu are acces la partea respectivă
+        else:
+            session["div"] = c["division"]  # deschizi o comandă CAM → meniul trece pe 1LAB CAM
     return c
 
 
@@ -2940,6 +2943,18 @@ def cam_step_ids():
     return g.cam_steps
 
 
+def lab_case_for_cam(c):
+    """Cazul 1LAB e acum la o etapă făcută de 1LAB CAM, sau CAM a lucrat deja la el."""
+    cams = cam_step_ids()
+    if not cams:
+        return False
+    if any(cs["step"] and cs["step"]["id"] in cams for cs in case_current_steps(c)):
+        return True
+    ids = ",".join(str(int(i)) for i in cams)
+    return bool(q(f"""SELECT 1 FROM step_done WHERE case_id=? AND step_id IN ({ids})
+                      UNION SELECT 1 FROM step_taken WHERE case_id=? AND step_id IN ({ids})""", (c["id"], c["id"]), one=True))
+
+
 def is_design_step(st):
     n = (st["name"] or "").lower()
     if n.startswith("design cad") or n.startswith("modelare cad"):
@@ -3163,8 +3178,8 @@ def cam_batches():
                     g.user = me
                     try:
                         _case_step(cid)
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        app.logger.warning("șarjă: predarea %s a eșuat: %r", cid, e)
                 if q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (cid, item, step), one=True):
                     ok += 1
                     ex("UPDATE cam_defects SET resolved=1 WHERE case_id=? AND item_id=? AND step_id=? AND resolved=0", (cid, item, step))

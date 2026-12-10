@@ -129,11 +129,14 @@ body{padding-top:calc(1.6vw + 26px)}
   const pickVoice = () => {
     const vs = speechSynthesis.getVoices().filter(v => /^ro/i.test(v.lang));
     voice = vs.find(v => /natural|online/i.test(v.name)) || vs[0] || null;
+    if ($('sndchip')) chip();
   };
   if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
   const chip = () => { const c = $('sndchip');
     c.className = 'sndchip' + (soundOn ? (quiet() ? ' quiet' : ' on') : '');
-    c.textContent = !soundOn ? '🔇 Sunet oprit' : quiet() ? '🌙 Liniște până la 06:00' : '🔊 Anunțuri pornite'; };
+    c.textContent = !soundOn ? '🔇 Sunet oprit' : quiet() ? '🌙 Liniște până la 06:00'
+      : voice ? '🔊 Anunțuri pornite' : '🔔 Doar semnal: browserul nu are voce în română';
+    c.title = voice ? voice.name : 'Deschideți ecranul în Microsoft Edge sau instalați vocea „Română” în Windows (Setări → Oră și limbă → Vorbire).'; };
   const ding = () => new Promise(res => {
     if (!ctx) return res();
     const t = ctx.currentTime;
@@ -146,7 +149,8 @@ body{padding-top:calc(1.6vw + 26px)}
     setTimeout(res, 1000);
   });
   const say = text => new Promise(res => {
-    if (!('speechSynthesis' in window)) return res();
+    // fără voce română nu citim deloc (o voce engleză citind textul românesc nu se înțelege) — rămâne semnalul
+    if (!('speechSynthesis' in window) || !voice) return res();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ro-RO'; if (voice) u.voice = voice; u.rate = .95;
     u.onend = u.onerror = () => res();
