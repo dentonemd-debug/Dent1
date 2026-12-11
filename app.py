@@ -4839,7 +4839,10 @@ def salary_base_rows(tech_id, period):
     base = [dict(work_id=r["id"], case_id=r["case_id"], date=fmt_d(r["done_on"]), code=r["code"], patient=r["patient_code"],
                  client=r["client"], work=tag(r["division"]) + r["op_name"], teeth=normalize_teeth(r["teeth"]) if r["unit"] == "dinte" else "",
                  qty=r["qty"], rate=r["rate"], currency=r["currency"], hidden=False) for r in rows]
-    out = base + salary_step_rows(tech_id, period)
+    if tu and tu["salaried"] and float(tu["fixed_salary"] or 0) > 0:
+        out = base + salary_step_rows(tech_id, period)   # la salariu fix: se vede tot ce a lucrat, cu 0
+    else:
+        out = [r for r in base if float(r["rate"] or 0) > 0]   # plătit pe etape: rândurile cu 0.00 nu apar
     out.sort(key=lambda r: (r["date"][6:10], r["date"][3:5], r["date"][:2]))  # dd.mm.yyyy → cronologic
     return fixed_salary_rows(tech_id, period) + out
 
