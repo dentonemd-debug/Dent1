@@ -845,3 +845,28 @@ body.v3-lock{overflow:hidden}
 .plat-list{font-size:13px;line-height:1.8;margin-top:4px}.plat-dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .plat-est{font-size:11px;background:#FAEEDA;color:#633806;border-radius:5px;padding:1px 6px}
 @media (max-width:700px){.plat{grid-template-columns:1fr}.plat-img{margin:0 auto}}
+/* Vizualizator 3D pe telefon: modelul sus, butoanele pe un rând sub el, lista întreagă dedesubt */
+.v3-cur,.v3-fsmini,.v3-thint{display:none}
+@media (max-width:760px){
+  .viewer.v3.v3-mob{display:flex;flex-direction:column;height:auto;overflow:visible;background:#16191e}
+  .viewer.v3-mob .v3-stage{height:56vh;min-height:300px;max-height:520px;flex:none;background:radial-gradient(circle at 50% 40%,#2a3038,#101317);border-radius:var(--radius) var(--radius) 0 0}
+  .viewer.v3-mob .v3-bar{position:static;flex-wrap:nowrap;overflow-x:auto;padding:10px;gap:6px;border-bottom:1px solid #2a2e35;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .viewer.v3-mob .v3-bar::-webkit-scrollbar{display:none}
+  .viewer.v3-mob .v3-bar>*{flex:none}
+  .viewer.v3-mob .v3-bar button{padding:8px 12px;font-size:13.5px}
+  .viewer.v3-mob .v3-side{border:0;min-height:0}
+  .viewer.v3-mob .v3-top.v3-few{display:none}
+  .viewer.v3-mob .v3-list{overflow:visible;flex:none}
+  .viewer.v3-mob .v3-grp{padding:14px 14px 6px;font-size:11.5px}
+  .viewer.v3-mob .v3-grp input,.viewer.v3-mob .v3-it input{width:22px;height:22px}
+  .viewer.v3-mob .v3-it{padding:13px 14px;font-size:15px;gap:12px;border-top:1px solid #23272e}
+  .viewer.v3-mob .v3-it .dot{width:12px;height:12px}
+  .viewer.v3-mob .v3-dlb{margin:12px 14px 14px;padding:13px;font-size:15px}
+  .viewer.v3-mob .v3-cur{display:block;position:absolute;top:10px;left:10px;right:56px;z-index:2;color:#fff;font-size:13px;font-weight:700;background:rgba(0,0,0,.45);border-radius:8px;padding:5px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:max-content;max-width:calc(100% - 66px)}
+  .viewer.v3-mob .v3-cur[hidden]{display:none}
+  .viewer.v3-mob .v3-fsmini{display:block;position:absolute;top:8px;right:8px;z-index:2;background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:8px;width:38px;height:34px;font-size:18px}
+  .viewer.v3-mob .v3-thint{display:block;position:absolute;left:0;right:0;bottom:44px;text-align:center;color:#8a929e;font-size:11.5px;z-index:1;pointer-events:none}
+  .viewer.v3-mob .v3-foot{justify-content:center}
+  .viewer.v3-mob.v3-full{overflow:auto;inset:0;border-radius:0}
+  .viewer.v3-mob.v3-full .v3-stage{height:72vh;max-height:none}
+}

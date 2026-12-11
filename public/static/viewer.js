@@ -75,6 +75,7 @@ const meshes = {};
 let mode = 'all';          // all = toate bifate · one = doar selectat
 let selected = ordered[0]?.id;
 let colors = many, transparent = false, showLabels = false, real = true;
+let onSync = null;   // telefon: numele piesei selectate pe model
 
 function material(m, vertexColors) {
   return new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors, roughness: 0.55, metalness: 0.05,
@@ -192,6 +193,7 @@ function syncList() {
   const i = ordered.findIndex(m => m.id === selected);
   const dlb = side?.querySelector('.v3-dlb'); if (dlb && !dlb.disabled) dlb.textContent = `⬇ Descarcă bifate (${models.filter(m => m.on).length}) · .zip`;
   if (pos) pos.textContent = `${i + 1} / ${ordered.length}`;
+  onSync?.();
 }
 function select(id, fromList) {
   selected = id; paint();
@@ -343,5 +345,21 @@ function resize() {
 }
 new ResizeObserver(resize).observe(stage);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && el.classList.contains('v3-full')) fsBtn.click(); });
+// ---------- telefon: modelul sus, butoanele pe un rând sub el, lista întreagă dedesubt ----------
+const mq = window.matchMedia('(max-width: 760px)');
+const cur = h('div', 'v3-cur'); stage.append(cur);
+const fsMini = h('button', 'v3-fsmini', '⤢'); fsMini.type = 'button'; fsMini.title = 'Ecran mare'; fsMini.onclick = () => fsBtn.click();
+stage.append(fsMini);
+const touchHint = h('div', 'v3-thint', '1 deget rotește · 2 degete mută / zoom'); stage.append(touchHint);
+if (side && models.length <= 6) side.querySelector('.v3-top')?.classList.add('v3-few');
+function place() {
+  if (mq.matches) { el.append(bar); if (side) el.append(side); el.classList.add('v3-mob'); }
+  else { stage.prepend(bar); stage.prepend(renderer.domElement); if (side) el.prepend(side); el.classList.remove('v3-mob'); }
+  resize();
+}
+const curName = () => { const m = models.find(x => x.id === selected); cur.textContent = m ? m.short : ''; cur.hidden = !many || !m; };
+onSync = curName;
+mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place);
+place(); curName();
 resize();
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); drawLabels(); });
