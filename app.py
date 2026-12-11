@@ -2011,6 +2011,29 @@ def case_new():
     return render_template("case_new.html", work_types=work_types, doctors=doctors, clinics=clinics, form={}, prices=prices)
 
 
+def resync_step_pay(case_id):
+    """După editarea cazului: cantitatea plătită pe etapele deja predate se recalculează din fișa nouă
+    (dinți / platforme), ca salariul tehnicianului să corespundă. Etapele pe model rămân cu numărul ales la predare."""
+    c = q("SELECT teeth, quantity FROM cases WHERE id=?", (case_id,), one=True)
+    items = {i["id"]: i for i in case_items(case_id)}
+    changed = []
+    for r in q("""SELECT d.item_id, d.step_name, w.id AS wid, w.qty, w.rate, w.tech_id, s.unit
+                  FROM step_done d JOIN tech_work w ON w.id=d.work_id LEFT JOIN work_steps s ON s.id=d.step_id
+                  WHERE d.case_id=? AND d.work_id IS NOT NULL""", (case_id,)):
+        it = items.get(r["item_id"])
+        unit = r["unit"] or "caz"
+        if unit == "dinte":
+            qty = float(len(teeth_set(normalize_teeth(it["teeth"] if it else c["teeth"]))) or (it["quantity"] if it else c["quantity"]) or 1)
+        elif unit == "platforma":
+            qty = float((it["quantity"] if it else c["quantity"]) or 1)
+        else:
+            continue
+        if abs(qty - float(r["qty"] or 0)) > 1e-9:
+            ex("UPDATE tech_work SET qty=?, amount=? WHERE id=?", (qty, round(qty * float(r["rate"] or 0), 2), r["wid"]))
+            changed.append(f"{r['step_name']}: {r['qty']:g} → {qty:g}")
+    return changed
+
+
 def can_edit_case():
     return bool(g.get("user")) and (g.user["role"] == "admin" or is_owner(g.user))
 
@@ -2189,6 +2212,9 @@ def case_edit(case_id):
         changes.append("urgent" if after["urgent"] else "nu mai e urgent")
     if (before["implant"] or "") != (after["implant"] or ""):
         changes.append("implanturi modificate")
+    pay = resync_step_pay(case_id)
+    if pay:
+        changes.append("plata tehnicienilor recalculată: " + ", ".join(pay))
     if moved:
         changes.append("etape păstrate: " + ", ".join(dict.fromkeys(moved)))
     if dropped:
