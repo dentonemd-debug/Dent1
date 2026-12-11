@@ -9,6 +9,7 @@ import urllib.request
 LINK_RE = re.compile(r"https?://(?:drive\.google\.com|docs\.google\.com|drive\.usercontent\.google\.com|we\.tl|wetransfer\.com|[\w.-]*dropbox\.com)/[^\s<>\"')\]]+", re.I)
 ANY_URL_RE = re.compile(r"<?https?://[^\s<>\"']+>?")
 MAX_BYTES = 80 * 1024 * 1024
+DRIVE_TOKEN = None   # funcție setată de app: întoarce tokenul Google Drive al laboratorului (sau None)
 
 
 def source(url):
@@ -101,7 +102,25 @@ def _filename(headers, fallback):
 
 
 def download(url, dest_path, fallback_name):
-    """Descarcă fișierul public în dest_path. Întoarce (nume_fișier, mărime) sau ridică ValueError cu motivul."""
+    """Descarcă fișierul în dest_path. Întoarce (nume_fișier, mărime) sau ridică ValueError cu motivul.
+    Linkurile de Google Drive se deschid întâi prin contul Drive conectat (merg și cele private), apoi ca linkuri publice."""
+    m = re.search(r"/file/d/([\w-]{10,})", url) or re.search(r"[?&]id=([\w-]{10,})", url)
+    if "google.com" in url.lower() and m and DRIVE_TOKEN:
+        token = None
+        try:
+            token = DRIVE_TOKEN()
+        except Exception:
+            token = None
+        if token:
+            import gdrive
+            try:
+                got = gdrive.download(m.group(1), token, dest_path, MAX_BYTES)
+            except ValueError:
+                raise
+            except Exception:
+                got = None
+            if got:
+                return got
     direct = _direct(url)
     if not direct:
         raise ValueError("descărcarea automată nu e posibilă pentru acest serviciu — deschide linkul")
@@ -114,7 +133,7 @@ def download(url, dest_path, fallback_name):
         raise ValueError("serviciul nu răspunde, încearcă din nou")
     with r:
         if "text/html" in (r.headers.get("Content-Type") or "").lower():
-            raise ValueError("linkul nu e public („oricine are linkul”) — deschide-l manual")
+            raise ValueError("linkul nu e public („oricine are linkul”) și nu e în Drive-ul conectat — deschide-l manual")
         name = _filename(r.headers, fallback_name)
         size = 0
         with open(dest_path, "wb") as fh:

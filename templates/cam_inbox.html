@@ -29,6 +29,29 @@
       <button class="btn sm">Salvează</button><button class="btn sm danger" name="disconnect" value="1" onclick="return confirm('Deconectezi Gmail?')">Deconectează</button></form></details>{% endif %}
 </div>
 {% endif %}
+{% if gd %}
+{% if gd.on %}<div class="muted small" style="margin:-6px 0 12px">✓ Google Drive conectat{% if gd.email %} la {{ gd.email }}{% endif %} · fișierele din linkurile acestui Drive se deschid și dacă sunt private.
+  {% if gd.err %}<span style="color:#b42318"> ⚠ {{ gd.err }} — reconectează.</span>{% endif %}
+  <form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="gdrive">
+    <button class="linkbtn small" name="disconnect" value="1" onclick="return confirm('Deconectezi Google Drive?')">deconectează</button>
+    · <a class="small" href="{{ url_for('gdrive_connect') }}">reconectează</a></form></div>
+{% else %}
+<details class="card" style="border-left:4px solid #7F77DD;padding:12px 16px" {{ 'open' if gd.keys }}>
+  <summary style="cursor:pointer"><b>Conectează Google Drive</b> <span class="muted small">— ca 1lab să deschidă fișierele din linkurile de Drive, chiar dacă nu sunt publice</span></summary>
+  <ol class="small" style="line-height:1.6;margin:10px 0 10px 18px;padding:0">
+    <li>Creează în Google Cloud un „OAuth client ID” de tip <b>Web application</b> (pașii îi ai în chat).</li>
+    <li>La <b>Authorized redirect URIs</b> pune exact: <code style="user-select:all">{{ gd.uri }}</code></li>
+    <li>Lipește mai jos Client ID și Client secret, apasă <b>Conectează</b>, alege contul laboratorului și apasă <b>Permite</b>.</li>
+  </ol>
+  <form method="post" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="gdrive">
+    <div class="field" style="margin:0;flex:1;min-width:260px"><label>Client ID</label><input name="client_id" autocomplete="off" placeholder="…apps.googleusercontent.com" required></div>
+    <div class="field" style="margin:0;min-width:220px"><label>Client secret</label><input name="client_secret" type="password" autocomplete="off" placeholder="GOCSPX-…" required></div>
+    <button class="btn primary">Conectează</button></form>
+  {% if gd.keys %}<div class="small" style="margin-top:6px">Codurile sunt salvate · <a href="{{ url_for('gdrive_connect') }}">continuă conectarea cu Google</a></div>{% endif %}
+  {% if gd.err %}<div class="small" style="color:#b42318;margin-top:6px">⚠ {{ gd.err }}</div>{% endif %}
+</details>
+{% endif %}
+{% endif %}
 {% if connected %}<div class="ib-sync" id="ibsync" hidden>⏳ <span>Se citesc emailurile noi…</span></div>{% endif %}
 <div class="tabs" style="margin-bottom:12px">
   <a href="{{ url_for('cam_inbox') }}" class="{{ 'on' if tab == 'nou' }}">De verificat <b>{{ counts.get('nou', 0) }}</b></a>

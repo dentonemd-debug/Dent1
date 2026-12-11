@@ -3652,6 +3652,69 @@ def cam_mapping():
 # ---------------------------------------------------------------- Comenzi primite pe email (Gmail → 1LAB CAM)
 import gmailimport
 import filelinks
+import gdrive
+
+
+def drive_token():
+    """Tokenul Google Drive al laboratorului (doar citire), dacă administratorul a conectat Drive-ul."""
+    cid, sec, rt = meta_get("gdrive_client_id"), meta_get("gdrive_client_secret"), meta_get("gdrive_refresh")
+    if not (cid and sec and rt):
+        return None
+    try:
+        return gdrive.access_token(cid, sec, rt)
+    except Exception as e:
+        meta_set("gdrive_error", str(e)[:200])
+        return None
+
+
+filelinks.DRIVE_TOKEN = drive_token
+
+
+def gdrive_redirect_uri():
+    base = "https://1lab.md" if os.environ.get("VERCEL_ENV") == "production" else request.host_url.rstrip("/")
+    return base + "/google-drive/callback"
+
+
+@app.route("/google-drive/conectare")
+@login_required
+def gdrive_connect():
+    if g.user["role"] != "admin":
+        abort(403)
+    cid = meta_get("gdrive_client_id")
+    if not cid:
+        flash("Pune întâi Client ID și Client secret.", "error")
+        return redirect(url_for("cam_inbox"))
+    session["gdrive_state"] = secrets.token_urlsafe(16)
+    return redirect(gdrive.auth_url(cid, gdrive_redirect_uri(), session["gdrive_state"]))
+
+
+@app.route("/google-drive/callback")
+@login_required
+def gdrive_callback():
+    if g.user["role"] != "admin":
+        abort(403)
+    if request.args.get("error"):
+        flash("Google: conectarea a fost anulată (" + request.args.get("error", "")[:60] + ").", "error")
+        return redirect(url_for("cam_inbox"))
+    if not request.args.get("state") or request.args.get("state") != session.pop("gdrive_state", None):
+        flash("Conectarea a expirat. Încearcă din nou.", "error")
+        return redirect(url_for("cam_inbox"))
+    try:
+        d = gdrive.exchange(request.args.get("code", ""), meta_get("gdrive_client_id"), meta_get("gdrive_client_secret"), gdrive_redirect_uri())
+        if not d.get("refresh_token"):
+            raise ValueError("Google nu a dat acces permanent; deconectează 1lab din contul Google și încearcă din nou")
+        meta_set("gdrive_refresh", d["refresh_token"])
+        meta_set("gdrive_error", "")
+        email = ""
+        try:
+            email = gdrive.account_email(d["access_token"])
+        except Exception:
+            pass
+        meta_set("gdrive_email", email)
+        flash(f"Google Drive conectat{(' (' + email + ')') if email else ''}. 1lab deschide acum și fișierele private din acest Drive.", "ok")
+    except ValueError as e:
+        flash("Google Drive nu s-a conectat: " + str(e)[:200], "error")
+    return redirect(url_for("cam_inbox"))
 
 GMAIL_DEFAULT = "untiladentlab@gmail.com"
 
@@ -3827,6 +3890,22 @@ def cam_inbox():
         else:
             flash(f"Verificat. {r['n']} {'comandă nouă' if r['n'] == 1 else 'comenzi noi'}." + (f" Mai sunt {r['left']} de citit; apasă din nou." if r["left"] else ""), "ok")
         return redirect(url_for("cam_inbox"))
+    if request.method == "POST" and request.form.get("action") == "gdrive":
+        if g.user["role"] != "admin":
+            abort(403)
+        if request.form.get("disconnect"):
+            for k in ("gdrive_refresh", "gdrive_email", "gdrive_error"):
+                meta_set(k, "")
+            flash("Google Drive a fost deconectat.", "ok")
+            return redirect(url_for("cam_inbox"))
+        cid = request.form.get("client_id", "").strip()
+        sec = request.form.get("client_secret", "").strip()
+        if cid and sec:
+            meta_set("gdrive_client_id", cid)
+            meta_set("gdrive_client_secret", sec)
+            return redirect(url_for("gdrive_connect"))
+        flash("Completează Client ID și Client secret.", "error")
+        return redirect(url_for("cam_inbox"))
     if request.method == "POST" and request.form.get("action") == "gmail":
         if g.user["role"] != "admin":
             abort(403)
@@ -3854,7 +3933,9 @@ def cam_inbox():
     counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) AS n FROM inbox_mail GROUP BY status")}
     user, pw = gmail_creds()
     last = float(meta_get("gmail_last", "0") or 0)
-    return render_template("cam_inbox.html", rows=rows, files=files, tab=tab, counts=counts, gmail_user=user, connected=bool(pw),
+    gd = dict(on=bool(meta_get("gdrive_refresh")), email=meta_get("gdrive_email"), err=meta_get("gdrive_error"),
+              keys=bool(meta_get("gdrive_client_id")), uri=gdrive_redirect_uri()) if g.user["role"] == "admin" else None
+    return render_template("cam_inbox.html", rows=rows, files=files, tab=tab, counts=counts, gmail_user=user, connected=bool(pw), gd=gd,
                            gmail_error=meta_get("gmail_error"), last=datetime.fromtimestamp(last).strftime("%d.%m %H:%M") if last else "")
 
 
