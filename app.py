@@ -3453,6 +3453,21 @@ def file_footprint(f, cid, skip_names=()):
     return fps
 
 
+def est_reason(c, files_c):
+    """De ce lucrarea n-are amprentă din STL (afișat lângă „estimat”)."""
+    allf = [f["filename"] or "" for f in q("SELECT filename FROM files WHERE case_id=?", (c["id"],))]
+    if not allf:
+        return "cazul nu are fișiere"
+    exts = {os.path.splitext(n)[1].lower() for n in allf}
+    if exts & {".rar", ".7z"} and not files_c:
+        return "doar arhivă " + "/".join(sorted(e for e in exts if e in (".rar", ".7z"))) + " — nu o pot deschide"
+    if any(n.lower().endswith(".zip") for n in allf) and not any(n.lower().endswith(".stl") for n in allf):
+        return "arhiva .zip nu conține STL"
+    if not files_c:
+        return "fără STL (" + ", ".join(sorted(e or "fără extensie" for e in exts))[:60] + ")"
+    return "STL-ul nu s-a putut citi"
+
+
 def est_area(work, qty):
     """Suprafața estimată când lucrarea nu are STL: bară ~1100 mm², altfel ~120 mm² pe element."""
     w = (work or "").lower()
@@ -3492,12 +3507,18 @@ def platform_view():
                     pid = f"{c['id']}:{f['id']}:{n}"
                     pieces.append(dict(id=pid, mask=platform_pack.decode(fp)))
                     colors[pid] = ci[client]
+        why = ""
         if len(pieces) == n0:
             est = True
-            pid = f"{c['id']}:est"
-            pieces.append(dict(id=pid, mask=platform_pack.blob(est_area(r["work"], r["qty"]))))
-            colors[pid] = ci[client]
-        info.append(dict(cid=c["id"], code=c["code"], client=client, work=r["work"], est=est, ids=[p["id"] for p in pieces[n0:]],
+            # câte o piesă estimată pe element (nu un singur oval uriaș pentru toată lucrarea)
+            n_units = 1 if ("bar" in (r["work"] or "").lower()) else max(1, min(60, int(r["qty"] or 1)))
+            per = est_area(r["work"], 1)
+            for u in range(n_units):
+                pid = f"{c['id']}:est{u}"
+                pieces.append(dict(id=pid, mask=platform_pack.blob(per)))
+                colors[pid] = ci[client]
+            why = est_reason(c, files_c)
+        info.append(dict(cid=c["id"], code=c["code"], client=client, work=r["work"], est=est, why=why, ids=[p["id"] for p in pieces[n0:]],
                          color="#%02x%02x%02x" % ci[client]))
     res = platform_pack.pack(pieces, **PLATFORM)
     usable = res["usable"] or 1
