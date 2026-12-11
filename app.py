@@ -3104,6 +3104,56 @@ def case_current_steps(c):
     return out
 
 
+def step_suffix(name):
+    """„Design CAD - Transfer check” → „transfer check” (partea comună dintre etapa de design și cea CAM)."""
+    import unicodedata
+    n = re.split(r"\s[-–—]\s", name or "", maxsplit=1)
+    t = n[1] if len(n) > 1 else ""
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().strip().lower()
+
+
+AUTO_CAM_SKIP = "automat: etapa de design a fost sărită"
+
+
+def sync_cam_skip(case_id, item_id, design_step, skipped):
+    """Etapa de design sărită → etapa „Producție CAM - <același nume>” e sărită și ea (dacă nu e deja preluată).
+    Dacă designul se face totuși, săritura automată de la CAM se anulează."""
+    suf = step_suffix(design_step["name"])
+    if not suf:
+        return
+    cams = cam_step_ids()
+    wt = design_step["work_type_id"] if "work_type_id" in design_step.keys() else \
+        q("SELECT work_type_id FROM work_steps WHERE id=?", (design_step["id"],), one=True)["work_type_id"]
+    for st in item_steps(wt):
+        if st["id"] not in cams or step_suffix(st["name"]) != suf:
+            continue
+        if skipped:
+            if q("SELECT 1 FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, st["id"]), one=True):
+                continue
+            if q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, st["id"]), one=True):
+                continue
+            ex("""INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id, skipped, skip_reason)
+                  VALUES (?,?,?,?,?,NULL,1,?)""", (case_id, item_id, st["id"], st["name"], g.user["id"], AUTO_CAM_SKIP))
+            if True:
+                log_event(case_id, f"Sărită automat: {st['name']} (designul „{design_step['name']}” a fost sărit)")
+        else:
+            d = q("SELECT id FROM step_done WHERE case_id=? AND item_id=? AND step_id=? AND skipped=1 AND skip_reason=?",
+                  (case_id, item_id, st["id"], AUTO_CAM_SKIP), one=True)
+            if d:
+                ex("DELETE FROM step_done WHERE id=?", (d["id"],))
+                log_event(case_id, f"{st['name']} nu mai e sărită (designul se face)")
+
+
+def arch_count(c, item):
+    teeth = teeth_set(normalize_teeth((item["teeth"] if item else "") or c["teeth"]))
+    n = int(any(t[0] in "12" for t in teeth)) + int(any(t[0] in "34" for t in teeth))
+    return float(n or 1)
+
+
+# etape CAM care produc altceva decât lucrarea din corespondență: ce apare în Șarje și în ce filă
+CAM_STEP_PARTS = {"transfer check": ("Transfer check", "Sinter CrCo"), "model digital": ("Model digital", "Printare")}
+
+
 def lab_cases_at_cam():
     """Cazurile 1LAB ajunse acum la etapa făcută de 1LAB CAM (același caz, fără dublură)."""
     cams = cam_step_ids()
@@ -3113,9 +3163,13 @@ def lab_cases_at_cam():
     for c in q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='lab' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"):
         for cs in case_current_steps(c):
             if cs["step"] and cs["step"]["id"] in cams and not cs["blocked"]:
-                maps = cam_maps().get(cs["item"]["work_type_id"], [])
-                parts = [dict(name=m["cam_name"], material=m["material"] or guess_material(m["cam_name"]),
-                              qty=cam_qty(m["qty"], c, cs["item"]), unit=m["unit"]) for m in maps]
+                special = CAM_STEP_PARTS.get(step_suffix(cs["step"]["name"]))
+                if special:      # ex. Transfer check: câte unul pe arcadă, la Sinter CrCo
+                    parts = [dict(name=special[0], material=special[1], qty=arch_count(c, cs["item"]), unit="buc")]
+                else:
+                    maps = cam_maps().get(cs["item"]["work_type_id"], [])
+                    parts = [dict(name=m["cam_name"], material=m["material"] or guess_material(m["cam_name"]),
+                                  qty=cam_qty(m["qty"], c, cs["item"]), unit=m["unit"]) for m in maps]
                 out.append(dict(c=c, item=cs["item"], step=cs["step"], taken=cs["taken"], taker=cs["taker"], parts=[p for p in parts if p["qty"]]))
     return out
 
@@ -5427,6 +5481,8 @@ def _case_step(case_id):
         ex("DELETE FROM step_done WHERE id=?", (existing["id"],))
         existing, unskipped = None, True
         log_event(case_id, f"Etapa nu mai e sărită: {st['name']} ({label})")
+        if c["division"] == "lab" and is_design_step(st):
+            sync_cam_skip(case_id, item_id, st, False)
     if action in ("take", "done", "skip") and not existing and track.get("blocked_by"):
         flash(f"„{track['name']}” așteaptă să fie gata „{track['blocked_by']}”. Se poate prelua după ce aceea e predată.", "error")
         return redirect(dest)
@@ -5469,6 +5525,8 @@ def _case_step(case_id):
             ex("""INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id, skipped, skip_reason)
                   VALUES (?,?,?,?,?,NULL,1,?)""", (case_id, item_id, step_id, st["name"], g.user["id"], reason))
             ex("DELETE FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id))
+            if c["division"] == "lab" and is_design_step(st):
+                sync_cam_skip(case_id, item_id, st, True)
             nxt = next((x for x in track["steps"] if not x["done"] and x["id"] != step_id), None)
             log_event(case_id, f"Sărită: {st['name']} ({label})" + (f" — {reason}" if reason else "")
                       + (f" → {nxt['name']}" if nxt else ""))
