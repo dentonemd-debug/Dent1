@@ -3385,7 +3385,8 @@ def drop_from_shifts(key):
 # ---------- Ocuparea platformei (disc Ø150 mm, 5% rezervă la margine, 2 mm între piese) ----------
 import platform_pack
 PLATFORM = dict(diameter=150.0, margin=0.05, gap=2.0)
-PLAT_COLORS = [(175, 169, 236), (159, 225, 203), (240, 153, 123), (250, 199, 117), (133, 183, 235), (237, 147, 177), (151, 196, 89), (179, 179, 179)]
+PLAT_COLORS = [(230, 57, 70), (29, 130, 230), (46, 170, 80), (245, 160, 0), (140, 70, 200), (0, 175, 185), (235, 90, 170),
+               (120, 85, 50), (150, 200, 20), (30, 50, 140), (255, 110, 40), (90, 90, 90), (0, 120, 90), (200, 30, 120), (110, 170, 255), (185, 150, 0)]
 _plat_cache = {}
 
 
@@ -3485,19 +3486,19 @@ def platform_view():
     sig = ",".join(sorted(keys)) + "|" + str(q("SELECT MAX(id) AS m FROM files", one=True)["m"] or 0)
     if sig in _plat_cache:
         return jsonify(_plat_cache[sig])
-    pieces, info, colors, ci, t0, pending = [], [], {}, {}, time.time(), 0
-    seen = set()
+    pieces, colors, ci, t0, pending = [], {}, {}, time.time(), 0
+    groups, missing, seen = {}, [], set()     # un rând pe client; lucrările fără STL nu se pun pe platformă
     for r in sel:
         c = r["c"]
         client = r["client"] if not r["lab"] else "1LAB · " + (r.get("sub") or "")
         if c["id"] in seen:            # aceeași lucrare cu mai multe etape: STL-urile se pun o singură dată
             continue
-        ci[client] = PLAT_COLORS[len(seen) % len(PLAT_COLORS)]   # o culoare pe lucrare
         seen.add(c["id"])
-        n0 = len(pieces)
-        est = False
+        if client not in ci:
+            ci[client] = PLAT_COLORS[len(ci) % len(PLAT_COLORS)]   # o culoare pe client, cât mai diferite
         files_c = case_stl_files(c)
         loose = {f["filename"].lower() for f in files_c if f["filename"].lower().endswith(".stl")}
+        n0 = len(pieces)
         for f in files_c:
             if time.time() - t0 > 40:
                 pending += 1
@@ -3507,28 +3508,23 @@ def platform_view():
                     pid = f"{c['id']}:{f['id']}:{n}"
                     pieces.append(dict(id=pid, mask=platform_pack.decode(fp)))
                     colors[pid] = ci[client]
-        why = ""
         if len(pieces) == n0:
-            est = True
-            # câte o piesă estimată pe element (nu un singur oval uriaș pentru toată lucrarea)
-            n_units = 1 if ("bar" in (r["work"] or "").lower()) else max(1, min(60, int(r["qty"] or 1)))
-            per = est_area(r["work"], 1)
-            for u in range(n_units):
-                pid = f"{c['id']}:est{u}"
-                pieces.append(dict(id=pid, mask=platform_pack.blob(per)))
-                colors[pid] = ci[client]
-            why = est_reason(c, files_c)
-        info.append(dict(cid=c["id"], code=c["code"], client=client, work=r["work"], est=est, why=why, ids=[p["id"] for p in pieces[n0:]],
-                         color="#%02x%02x%02x" % ci[client]))
+            missing.append(dict(client=client, code=c["code"], why=est_reason(c, files_c)))
+            continue
+        gr = groups.setdefault(client, dict(client=client, cases=[], ids=[], color="#%02x%02x%02x" % ci[client]))
+        gr["cases"].append(c["code"])
+        gr["ids"] += [p["id"] for p in pieces[n0:]]
     res = platform_pack.pack(pieces, **PLATFORM)
     usable = res["usable"] or 1
     area = {p["id"]: p["pad"] for p in res["placed"]}
     left = set(res["left"])
-    for it in info:
-        it["pct"] = round(100 * sum(area.get(i, 0) for i in it["ids"]) / usable, 1)
-        it["left"] = any(i in left for i in it["ids"])
-        del it["ids"]
-    out = dict(pct=res["pct"], img=platform_pack.png(res, colors), items=info, left=len(left), pending=pending,
+    items = []
+    for gr in groups.values():
+        items.append(dict(client=gr["client"], color=gr["color"], n=len(gr["cases"]), cases=gr["cases"], pieces=len(gr["ids"]),
+                          pct=round(100 * sum(area.get(i, 0) for i in gr["ids"]) / usable, 1),
+                          left=sum(1 for i in gr["ids"] if i in left)))
+    items.sort(key=lambda x: -x["pct"])
+    out = dict(pct=res["pct"], img=platform_pack.png(res, colors), items=items, missing=missing, left=len(left), pending=pending,
                diameter=PLATFORM["diameter"], margin=int(PLATFORM["margin"] * 100))
     if not pending:
         _plat_cache[sig] = out

@@ -870,3 +870,5 @@ body.v3-lock{overflow:hidden}
   .viewer.v3-mob.v3-full{overflow:auto;inset:0;border-radius:0}
   .viewer.v3-mob.v3-full .v3-stage{height:72vh;max-height:none}
 }
+.plat-row{padding:3px 0}.plat-row .plat-dot{width:14px;height:14px;border-radius:4px;vertical-align:-2px}
+.plat-miss{margin-top:8px;padding:8px 10px;background:#FAEEDA;color:#633806;border-radius:8px;font-size:12.5px;line-height:1.6}
