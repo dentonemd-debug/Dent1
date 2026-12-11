@@ -3389,31 +3389,68 @@ PLAT_COLORS = [(175, 169, 236), (159, 225, 203), (240, 153, 123), (250, 199, 117
 _plat_cache = {}
 
 
+PLAT_SKIP = re.compile(r"model|antag|gingiv|gum|scan|upperjaw|lowerjaw|maxilla|mandibul", re.I)
+
+
 def case_stl_files(c):
-    """STL-urile care se produc: designul (dacă există), altfel toate STL-urile primite; fără modele/antagoniști."""
-    fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],)) if (f["filename"] or "").lower().endswith(".stl")]
-    skip = re.compile(r"model|antag|gingiv|gum|scan|upperjaw|lowerjaw|maxilla|mandibul", re.I)
-    des = [f for f in fs if f["kind"] == "design"]
+    """Fișierele care se produc: STL-urile de design (dacă există), altfel STL-urile și arhivele .zip primite;
+    fără modele/antagoniști."""
+    fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
+          if (f["filename"] or "").lower().endswith((".stl", ".zip"))]
+    des = [f for f in fs if f["kind"] == "design" and f["filename"].lower().endswith(".stl")]
     pool = des or fs
-    return [f for f in pool if not skip.search(f["filename"])] or pool
+    return [f for f in pool if not PLAT_SKIP.search(f["filename"])] or pool
 
 
-def file_footprint(f, cid):
+def _zip_footprints(path, skip_names):
+    """Amprentele STL-urilor din arhivă (fără modele și fără cele încărcate și separat)."""
+    out, tmpd = [], os.path.join(upload_dir("tmpplat"), uuid.uuid4().hex)
+    os.makedirs(tmpd, exist_ok=True)
+    try:
+        with zipfile.ZipFile(path) as z:
+            mem = [i for i in z.infolist() if i.filename.lower().endswith(".stl") and not i.is_dir()
+                   and "__macosx" not in i.filename.lower() and i.file_size < 150 * 1048576]
+            good = [i for i in mem if not PLAT_SKIP.search(os.path.basename(i.filename))] or mem
+            for k, i in enumerate(good[:60]):
+                if os.path.basename(i.filename).lower() in skip_names:
+                    continue
+                tp = os.path.join(tmpd, f"{k}.stl")
+                with z.open(i) as src, open(tp, "wb") as dst:
+                    dst.write(src.read())
+                try:
+                    out.append(platform_pack.footprint(tp))
+                except Exception:
+                    pass
+                os.remove(tp)
+    finally:
+        try:
+            os.rmdir(tmpd)
+        except OSError:
+            pass
+    return out
+
+
+def file_footprint(f, cid, skip_names=()):
+    """Lista amprentelor pentru un fișier (un STL = una; o arhivă .zip = câte una pentru fiecare STL din ea)."""
     if f["footprint"]:
         try:
-            return json.loads(f["footprint"])
+            v = json.loads(f["footprint"])
+            return v if isinstance(v, list) else [v]
         except ValueError:
             pass
     path = os.path.join(upload_dir(cid), f["stored_name"])
     if not storage.ensure_local_file(cid, f["stored_name"], path):
-        return None
+        return []
     try:
-        fp = platform_pack.footprint(path)
+        if f["filename"].lower().endswith(".zip"):
+            fps = _zip_footprints(path, set(skip_names))
+        else:
+            fps = [platform_pack.footprint(path)]
     except Exception as e:
         app.logger.warning("footprint %s: %s", f["id"], e)
-        fp = {"err": str(e)[:100]}
-    ex("UPDATE files SET footprint=? WHERE id=?", (json.dumps(fp), f["id"]))
-    return fp
+        fps = []
+    ex("UPDATE files SET footprint=? WHERE id=?", (json.dumps(fps), f["id"]))
+    return fps
 
 
 def est_area(work, qty):
@@ -3444,15 +3481,17 @@ def platform_view():
         seen.add(c["id"])
         n0 = len(pieces)
         est = False
-        for f in case_stl_files(c):
+        files_c = case_stl_files(c)
+        loose = {f["filename"].lower() for f in files_c if f["filename"].lower().endswith(".stl")}
+        for f in files_c:
             if time.time() - t0 > 40:
                 pending += 1
                 break
-            fp = file_footprint(f, c["id"])
-            if fp and not fp.get("err"):
-                pid = f"{c['id']}:{f['id']}"
-                pieces.append(dict(id=pid, mask=platform_pack.decode(fp)))
-                colors[pid] = ci[client]
+            for n, fp in enumerate(file_footprint(f, c["id"], loose)):
+                if fp and not fp.get("err"):
+                    pid = f"{c['id']}:{f['id']}:{n}"
+                    pieces.append(dict(id=pid, mask=platform_pack.decode(fp)))
+                    colors[pid] = ci[client]
         if len(pieces) == n0:
             est = True
             pid = f"{c['id']}:est"
