@@ -3415,7 +3415,8 @@ def cam_batches():
         mat = request.form.get("m", "")
         if action in ("load", "out", "urgent", "hold", "unhold", "oven", "skipoven", "ovenout", "extend"):
             m = machine_for(mat)
-            dur = request.form.get("dur", type=int) or ((request.form.get("dh", 0, type=int) or 0) * 60 + (request.form.get("dm", 0, type=int) or 0))
+            custom = (request.form.get("dh", 0, type=int) or 0) * 60 + (request.form.get("dm", 0, type=int) or 0)
+            dur = custom or request.form.get("dur", type=int) or 0   # ora personalizată are prioritate față de butoanele 3/6/9 h
             if action in ("load", "urgent") and m and not (0 < dur <= 24 * 60):
                 flash("Alege durata sinterizării (ex. 6 h) ca să pornească cronometrul.", "error")
                 return redirect(url_for("cam_batches", m=mat))

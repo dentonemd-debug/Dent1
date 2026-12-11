@@ -828,3 +828,10 @@ body.v3-lock{overflow:hidden}
 .sh-timer.done{background:#A32D2D;color:#fff;font-weight:700}
 .sh-cool{border:1.5px solid #D85A30}.sh-oven{border:1.5px solid #D85A30}
 .sh-alarm{border:2px solid #A32D2D!important;box-shadow:0 0 0 4px rgba(163,45,45,.15)}
+.sh-steps{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:0 16px 12px;font-size:12px;color:var(--muted,#667085)}
+.sh-st{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.sh-st i{font-style:normal;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;border:1px solid #c9ccd3;color:#667085}
+.sh-st.dn i{background:#3B6D11;border-color:#3B6D11;color:#fff}.sh-st.cur{color:#3C3489;font-weight:700}.sh-st.cur i{background:#534AB7;border-color:#534AB7;color:#fff}
+.sh-st.sk{text-decoration:line-through;opacity:.7}
+.sh-ln{width:22px;height:2px;background:#dfe1e6;border-radius:2px}.sh-ln.dn{background:#3B6D11}
+@media (max-width:700px){.sh-ln{width:10px}}
