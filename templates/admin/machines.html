@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Utilaje și ture{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Utilaje și ture · 1LAB CAM</h1>
+  <p class="muted">Pentru utilajele cu ore fixe (ex. Sinter). În „Șarje”, lucrările de la materialul utilajului intră automat în tura următoare. Fără oră limită: ce vine la 15:59 intră în tura de la 16:00. Scrie orele separate prin virgulă; lasă gol zilele fără ture.</p></div></div>
+{% for m in machines + [none] %}
+<form method="post" class="card" style="margin-bottom:14px;padding:16px"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if m %}<input type="hidden" name="id" value="{{ m.id }}">{% endif %}
+  <h2 style="margin:0 0 10px">{{ m.name if m else '+ Utilaj nou' }}</h2>
+  <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px">
+    <label>Denumire<input name="name" value="{{ m.name if m }}" required maxlength="60"></label>
+    <label>Material (fila din Șarje)<select name="material">{% for x in materials %}<option {{ 'selected' if m and m.material == x }}>{{ x }}</option>{% endfor %}</select></label>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
+    {% for d in days %}<label>{{ d }}<input name="d{{ loop.index0 }}" value="{{ (m.sched.get(loop.index0|string, [])|join(', ')) if m }}" placeholder="fără ture"></label>{% endfor %}
+  </div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px">
+    {% if m %}<button class="btn" name="action" value="delete" onclick="return confirm('Scoți utilajul? Lucrările lui revin la lista simplă din Șarje.')">Scoate utilajul</button>{% endif %}
+    <button class="btn primary">{{ 'Salvează' if m else 'Adaugă utilajul' }}</button></div>
+</form>
+{% endfor %}
+{% endblock %}

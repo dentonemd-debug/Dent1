@@ -421,3 +421,25 @@ CREATE TABLE IF NOT EXISTS inbox_files (
   stored_name TEXT NOT NULL,
   size INTEGER NOT NULL DEFAULT 0
 );
+
+-- Utilaje cu ture fixe (ex. Sinter: 06/11/16/21) și turele puse: ce lucrări au intrat în fiecare tură
+CREATE TABLE IF NOT EXISTS machines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  material TEXT NOT NULL,
+  schedule TEXT NOT NULL DEFAULT '{}',
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS machine_shifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  machine_id INTEGER NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  slot_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'in',
+  keys TEXT NOT NULL DEFAULT '[]',
+  left_keys TEXT NOT NULL DEFAULT '[]',
+  loaded_by INTEGER REFERENCES users(id),
+  loaded_at TEXT NOT NULL DEFAULT (datetime('now')),
+  out_by INTEGER REFERENCES users(id),
+  out_at TEXT
+);

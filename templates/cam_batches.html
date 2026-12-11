@@ -8,6 +8,54 @@
 </div>
 <div class="bt-ctl">Azi predate: <b>{{ done_today|round(0)|int }} buc.</b> · Trimise la refacere: <b>{{ fix_today }}</b> · Rămase: <b class="{{ 'ok' if not left }}">{{ left }}</b>{% if not left %} <span class="bt-allok">✓ nu a scăpat nimic</span>{% endif %}</div>
 
+{% macro brow(r, mode) %}
+    <tr class="{{ 'bt-def' if r.defect and mode == 'out' }}">
+      <td class="m-chk">{% if mode == 'load' %}<input type="checkbox" class="ldsel" form="ldform" name="sel" value="{{ r.key }}" checked>{% elif not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
+      <td class="m-code"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}
+        {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td>
+      <td class="m-work">{{ r.work }}<div class="muted small">{{ r.sub if r.lab else r.client }}{% if r.lab and r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>
+        {% if mode == 'load' and r.defect %}<div class="sh-tag sh-redo">↻ refacere: „{{ r.defect.reason }}”</div>{% elif mode == 'load' and r.postponed %}<div class="sh-tag sh-late">amânat din tura {{ r.postponed }}</div>{% endif %}
+        {% if mode == 'out' and r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
+      <td class="right nowrap m-qty">{{ r.qty }}</td>
+      <td class="nowrap m-due">{{ r.c.due_date|d if r.c.due_date else '—' }}</td>
+      <td class="right m-act">{% if mode == 'out' %}{% if r.defect %}
+          <label class="bt-redo-ok"><input type="checkbox" form="btform" name="sel" value="{{ r.key }}"> refăcută, predau</label>
+        {% else %}
+          <details class="bt-redo"><summary>↻ Refacere</summary>
+            <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="defect"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="key" value="{{ r.key }}">
+              <input name="reason" placeholder="Ce s-a întâmplat? ex. fisură la 46" maxlength="300" required>
+              <button class="btn sm">Trimite la refacere</button></form>
+          </details>{% endif %}{% endif %}</td>
+    </tr>
+{% endmacro %}
+{% if board %}{% set b = board %}
+<form method="post" id="btform"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="done"><input type="hidden" name="m" value="{{ mat }}"></form>
+<form method="post" id="ldform"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="load"><input type="hidden" name="m" value="{{ mat }}"></form>
+<div class="card table-card sh-card sh-next{{ ' sh-due' if b.cur and b.cur.due }}">
+  <div class="sh-h"><b>⏭ {{ 'Tura de pus acum' if b.cur and b.cur.due else 'Tura următoare' }} · {{ b.machine.name }} {{ b.cur.slot[11:] if b.cur else '' }}</b>
+    <span class="muted small">{% if b.cur %}{% if b.cur.due %}<span class="sh-warn">ora turei a trecut de {{ b.cur.mins }} min</span>{% else %}pornește în {{ b.cur.mins // 60 ~ ' h ' if b.cur.mins >= 60 }}{{ b.cur.mins % 60 }} min{% endif %} · {% endif %}{{ b.pending|length }} {{ 'lucrare' if b.pending|length == 1 else 'lucrări' }}</span></div>
+  {% if b.pending %}
+  <table class="bt bt-m"><thead><tr><th style="width:34px"><input type="checkbox" id="ldall" checked aria-label="Selectează tot"></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Termen</th><th></th></tr></thead>
+    <tbody>{% for r in b.pending %}{{ brow(r, 'load') }}{% endfor %}</tbody></table>
+  <div class="sh-btns"><a class="btn" href="{{ url_for('shift_files_zip', k=b.pending|map(attribute='key')|join(','), n=b.machine.name ~ '-' ~ (b.cur.slot|replace(' ', '-')|replace(':', '') if b.cur else 'tura')) }}">⬇ Descarcă fișierele turei</a>
+    <button class="btn primary" form="ldform" onclick="return confirm('Ai pus în cuptor lucrările bifate? Tura se închide, iar ce vine de acum intră în tura următoare.')">▶ Am pus tura în cuptor</button></div>
+  <div class="muted small" style="padding:0 16px 12px">Debifează ce nu încape sau nu e gata: rămâne pentru tura următoare, marcat „amânat”.</div>
+  {% else %}<div class="empty" style="padding:22px;text-align:center">Nimic de pus în tura următoare.</div>{% endif %}
+</div>
+{% for t in b.ins %}
+<div class="card sh-card sh-in"><div class="sh-h"><b>🔥 În cuptor · tura {{ t.label }}</b><span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · pusă de {{ t.sh.loaded_name or '—' }} la {{ t.sh.loaded_at|hm }}</span></div>
+  <div class="sh-list">{% for r in t.rows %}<a href="{{ url_for('case_detail', case_id=r.c.id) }}">{{ r.c.code }}</a>{{ ' · ' if not loop.last }}{% endfor %}</div>
+  <form method="post" class="sh-btns"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="out"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="shift" value="{{ t.sh.id }}">
+    <button class="btn primary">✓ Am scos tura → la predare</button></form></div>
+{% endfor %}
+{% for t in b.outs %}
+<div class="card table-card sh-card sh-out"><div class="sh-h"><b>📤 De predat · tura {{ t.label }}</b><span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · bifează piesele bune și predă</span></div>
+  <table class="bt bt-m"><thead><tr><th style="width:34px"></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Termen</th><th></th></tr></thead>
+    <tbody>{% for r in t.rows %}{{ brow(r, 'out') }}{% endfor %}</tbody></table></div>
+{% endfor %}
+{% if b.outs %}<div class="bt-bar"><span id="btn-sum"></span><button class="btn primary" form="btform" id="btgo">✓ Predau selectate</button></div>{% endif %}
+<script>(function(){var a=document.getElementById('ldall');if(a)a.addEventListener('change',function(){document.querySelectorAll('.ldsel').forEach(function(b){b.checked=a.checked})})})();</script>
+{% else %}
 <form method="post" id="btform"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="done"><input type="hidden" name="m" value="{{ mat }}"></form>
 <div class="card table-card">
 {% if groups %}
@@ -42,11 +90,12 @@
 {% if groups %}
 <div class="bt-bar"><span id="btn-sum"></span><button class="btn primary" form="btform" id="btgo">✓ Predau selectate</button></div>
 {% endif %}
+{% endif %}
 <script>
 (function(){var all=document.getElementById('btall'),f=document.getElementById('btform'),sum=document.getElementById('btn-sum'),go=document.getElementById('btgo');
   if(!go)return;
   var sync=function(){var n=document.querySelectorAll('input[name=sel]:checked').length;sum.textContent='Selectate: '+n+(n==1?' lucrare':' lucrări');go.disabled=!n};
-  all.addEventListener('change',function(){document.querySelectorAll('.btsel').forEach(function(b){b.checked=all.checked});sync()});
+  if(all)all.addEventListener('change',function(){document.querySelectorAll('.btsel').forEach(function(b){b.checked=all.checked});sync()});
   document.querySelectorAll('input[name=sel]').forEach(function(b){b.addEventListener('change',sync)});
   f.addEventListener('submit',function(e){var n=document.querySelectorAll('input[name=sel]:checked').length;if(!n){e.preventDefault();return}go.disabled=true;go.textContent='Se predau '+n+'…'});
   sync();})();

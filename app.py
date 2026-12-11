@@ -537,6 +537,14 @@ def migrate():
                            (re.sub(r"(^|[\s\-])(\w)", lambda m: m.group(1) + m.group(2).upper(), p.strip()), r["id"]))
         db.execute("INSERT INTO app_meta (k, v) VALUES ('patient_names_cased', '1')")
         changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='machines_sinter'").fetchone():
+        # Sinter CrCo: ture luni–vineri 06/11/16/21, sâmbătă fără ture, duminică doar 21:00 (cerut de proprietar)
+        week = ["06:00", "11:00", "16:00", "21:00"]
+        sched = {str(d): week for d in range(5)}
+        sched["5"], sched["6"] = [], ["21:00"]
+        db.execute("INSERT INTO machines (name, material, schedule) VALUES (?,?,?)", ("Sinter", "Sinter CrCo", json.dumps(sched)))
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('machines_sinter', '1')")
+        changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='inbox_reset_20261209'").fetchone():
         # cerut de proprietar: „Comenzi primite” pornește de la zero; emailurile vechi se arhivează (ascunse, nu șterse),
         # ca să nu fie importate din nou din Gmail
@@ -3178,12 +3186,175 @@ def cam_production(start, end):
     return svc
 
 
+# ---------- Utilaje cu ture fixe (Sinter etc.) ----------
+SHIFT_GRACE = 120
+WEEKDAYS_RO = ["Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă", "Duminică"]
+
+
+def machine_for(mat):
+    return q("SELECT * FROM machines WHERE active=1 AND material=? ORDER BY id LIMIT 1", (mat,), one=True)
+
+
+def machine_slots(m, start, days=9):
+    """Orele turelor (ora Moldovei) începând din ziua `start`, pe `days` zile."""
+    sched = json.loads(m["schedule"] or "{}")
+    out = []
+    for k in range(days):
+        d = start + timedelta(days=k)
+        for hm in sched.get(str(d.weekday()), []):
+            try:
+                h, mi = (int(x) for x in hm.split(":"))
+            except ValueError:
+                continue
+            out.append(datetime(d.year, d.month, d.day, h, mi))
+    return sorted(out)
+
+
+def shift_slot_str(dt):
+    return dt.strftime("%Y-%m-%d %H:%M")
+
+
+def shift_label(slot_at, now=None):
+    now = now or now_local()
+    d = datetime.strptime(slot_at, "%Y-%m-%d %H:%M")
+    if d.date() == now.date():
+        day = ""
+    elif d.date() == now.date() - timedelta(days=1):
+        day = "ieri "
+    elif d.date() == now.date() + timedelta(days=1):
+        day = "mâine "
+    else:
+        day = WEEKDAYS_RO[d.weekday()].lower() + " "
+    return f"{day}{d:%H:%M}"
+
+
+def current_shift(m, now=None):
+    """Tura de pus acum: ora trecută de cel mult SHIFT_GRACE minute și încă nepusă; altfel următoarea oră.
+    Dacă o tură n-a fost apăsată la timp, după SHIFT_GRACE lucrările trec singure la tura următoare."""
+    now = now or now_local()
+    slots = machine_slots(m, now.date() - timedelta(days=2), 10)
+    loaded = {r["slot_at"] for r in q("SELECT slot_at FROM machine_shifts WHERE machine_id=?", (m["id"],))}
+    last_loaded = max(loaded) if loaded else ""
+    past = [s for s in slots if now - timedelta(minutes=SHIFT_GRACE) <= s <= now and shift_slot_str(s) > last_loaded]
+    if past:
+        s = past[-1]
+        return dict(slot=shift_slot_str(s), due=True, mins=int((now - s).total_seconds() // 60))
+    nxt = next((s for s in slots if s > now), None)
+    if not nxt:
+        return None
+    return dict(slot=shift_slot_str(nxt), due=False, mins=-int(-(nxt - now).total_seconds() // 60))
+
+
+def machine_board(m, rows):
+    """Împarte lucrările utilajului: tura următoare (de pus) · în cuptor · de predat (pe ture)."""
+    shifts = q("SELECT s.*, u.name AS loaded_name FROM machine_shifts s LEFT JOIN users u ON u.id=s.loaded_by "
+               "WHERE s.machine_id=? AND s.status IN ('in','out') ORDER BY s.slot_at", (m["id"],))
+    live = {r["key"]: r for r in rows}
+    placed, ins, outs = set(), [], []
+    for sh in shifts:
+        keys = [k for k in json.loads(sh["keys"] or "[]") if k in live]
+        if sh["status"] == "out" and not keys:
+            ex("UPDATE machine_shifts SET status='done' WHERE id=?", (sh["id"],))   # toate predate
+            continue
+        placed.update(keys)
+        (ins if sh["status"] == "in" else outs).append(dict(sh=sh, rows=[live[k] for k in keys], label=shift_label(sh["slot_at"])))
+    left_from = {}
+    for sh in q("SELECT slot_at, left_keys FROM machine_shifts WHERE machine_id=? ORDER BY slot_at", (m["id"],)):
+        for k in json.loads(sh["left_keys"] or "[]"):
+            left_from[k] = shift_label(sh["slot_at"])
+    pending = [dict(r, postponed=left_from.get(r["key"])) for r in rows if r["key"] not in placed]
+    return dict(machine=m, cur=current_shift(m), pending=pending, ins=ins, outs=outs)
+
+
+def drop_from_shifts(key):
+    """Piesa trimisă la refacere iese din tura ei și intră din nou la „tura următoare”."""
+    for sh in q("SELECT id, keys FROM machine_shifts WHERE status IN ('in','out')"):
+        keys = json.loads(sh["keys"] or "[]")
+        if key in keys:
+            keys.remove(key)
+            ex("UPDATE machine_shifts SET keys=? WHERE id=?", (json.dumps(keys), sh["id"]))
+
+
+@app.route("/cam/tura/fisiere")
+@perm_required("production")
+def shift_files_zip():
+    """Toate fișierele de producție ale lucrărilor dintr-o tură, într-o arhivă (un dosar pe caz)."""
+    ids = sorted({int(k.split(":")[0]) for k in request.args.get("k", "").split(",") if k.split(":")[0].isdigit()})
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for cid in ids:
+            c = q("SELECT id, code, division FROM cases WHERE id=?", (cid,), one=True)
+            if not c:
+                continue
+            kinds = ("design",) if c["division"] == "lab" else ("design", "scan", "other", "stl")
+            for f in q(f"SELECT * FROM files WHERE case_id=? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id", (cid, *kinds)):
+                path = os.path.join(upload_dir(cid), f["stored_name"])
+                if storage.ensure_local_file(cid, f["stored_name"], path):
+                    z.write(path, f"{c['code']}/{f['filename']}")
+    buf.seek(0)
+    name = request.args.get("n", "tura").replace("/", "-")[:40]
+    return send_file(buf, as_attachment=True, download_name=f"{name}.zip", mimetype="application/zip")
+
+
+@app.route("/admin/utilaje", methods=["GET", "POST"])
+@perm_required("price_list")
+def machines_admin():
+    """Utilajele cu ture fixe: orele turelor pe fiecare zi a săptămânii."""
+    if request.method == "POST":
+        def parse(txt):
+            out = []
+            for t in re.split(r"[,;\s]+", txt or ""):
+                mt = re.fullmatch(r"(\d{1,2})[:.]?(\d{2})?", t.strip())
+                if mt and int(mt.group(1)) < 24 and int(mt.group(2) or 0) < 60:
+                    out.append(f"{int(mt.group(1)):02d}:{int(mt.group(2) or 0):02d}")
+            return sorted(set(out))
+        mid = request.form.get("id", type=int)
+        name = request.form.get("name", "").strip()[:60]
+        mat = request.form.get("material", "")
+        if request.form.get("action") == "delete" and mid:
+            ex("UPDATE machines SET active=0 WHERE id=?", (mid,))
+            flash("Utilajul a fost scos.", "ok")
+        elif name and mat in CAM_MATERIALS:
+            sched = json.dumps({str(d): parse(request.form.get(f"d{d}")) for d in range(7)})
+            if mid:
+                ex("UPDATE machines SET name=?, material=?, schedule=? WHERE id=?", (name, mat, sched, mid))
+            else:
+                ex("INSERT INTO machines (name, material, schedule) VALUES (?,?,?)", (name, mat, sched))
+            flash("Turele au fost salvate.", "ok")
+        return redirect(url_for("machines_admin"))
+    ms = [dict(m, sched=json.loads(m["schedule"] or "{}")) for m in q("SELECT * FROM machines WHERE active=1 ORDER BY id")]
+    return render_template("admin/machines.html", machines=ms, days=WEEKDAYS_RO, materials=CAM_MATERIALS[:-1])
+
+
 @app.route("/cam/sarje", methods=["GET", "POST"])
 @perm_required("production")
 def cam_batches():
     if request.method == "POST":
         action = request.form.get("action")
         mat = request.form.get("m", "")
+        if action in ("load", "out"):
+            m = machine_for(mat)
+            if m and action == "load":
+                cur = current_shift(m)
+                rows_m = [r for r in batch_rows() if mat in r["materials"]]
+                board = machine_board(m, rows_m)
+                pend = [r["key"] for r in board["pending"]]
+                sel = [k for k in request.form.getlist("sel") if k in pend]
+                if not sel:
+                    flash("Bifează lucrările puse în cuptor.", "error")
+                elif cur and not q("SELECT 1 FROM machine_shifts WHERE machine_id=? AND slot_at=?", (m["id"], cur["slot"]), one=True):
+                    ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by)
+                          VALUES (?,?,'in',?,?,?)""", (m["id"], cur["slot"], json.dumps(sel), json.dumps([k for k in pend if k not in sel]), g.user["id"]))
+                    for k in sel:
+                        log_event(int(k.split(":")[0]), f"Pus la {m['name']} · tura {cur['slot'][11:]}")
+                    flash(f"Tura {cur['slot'][11:]} pusă în cuptor: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}.", "ok")
+            elif m and action == "out":
+                sid = request.form.get("shift", type=int)
+                sh = q("SELECT * FROM machine_shifts WHERE id=? AND machine_id=? AND status='in'", (sid, m["id"]), one=True)
+                if sh:
+                    ex("UPDATE machine_shifts SET status='out', out_by=?, out_at=datetime('now') WHERE id=?", (g.user["id"], sid))
+                    flash(f"Tura {sh['slot_at'][11:]} e scoasă: verifică piesele și predă-le.", "ok")
+            return redirect(url_for("cam_batches", m=mat))
         if action == "defect":
             key = request.form.get("key", "")
             parts = key.split(":")
@@ -3193,6 +3364,7 @@ def cam_batches():
                    (int(parts[0]), int(parts[1]), int(parts[2]), reason, g.user["id"]))
                 st = q("SELECT name FROM work_steps WHERE id=?", (int(parts[2]),), one=True)
                 log_event(int(parts[0]), f"Refacere la verificare (șarjă): {st['name'] if st else ''} — „{reason}”")
+                drop_from_shifts(key)
                 flash("Piesa a fost trimisă la refacere. Rămâne la etapă până se predă din nou.", "ok")
         elif action == "done":
             me, ok, fail = dict(g.user), 0, []
@@ -3238,8 +3410,10 @@ def cam_batches():
     prod = cam_production(today.isoformat(), date.fromordinal(today.toordinal() + 1).isoformat())
     done_today = sum(w["cam_qty"] + w["lab_qty"] for w in prod.values() if w["material"] == mat)
     fix_today = sum(w["defects"] for w in prod.values() if w["material"] == mat)
+    m = machine_for(mat)
+    board = machine_board(m, sel) if m else None
     return render_template("cam_batches.html", tabs=tabs, counts=counts, fixes=fixes, mat=mat, groups=groups,
-                           done_today=done_today, fix_today=fix_today, left=counts[mat])
+                           done_today=done_today, fix_today=fix_today, left=counts[mat], board=board)
 
 
 @app.route("/rapoarte/productie-cam")

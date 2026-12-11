@@ -798,3 +798,15 @@ body.v3-lock{overflow:hidden}
 .cases-tbl .c-lbl{display:none}
 @media (max-width:700px){.cases-tbl .c-lbl{display:inline}}
 .busy{opacity:.6;pointer-events:none}
+
+/* Șarje: ture la utilaje (Sinter) */
+.sh-card{margin-bottom:14px}
+.sh-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px 10px}
+.sh-h b{font-size:15.5px}
+.sh-next{border:1.5px solid #7F77DD}.sh-next.sh-due{border-color:#A8213F}
+.sh-warn{color:#A8213F;font-weight:600}
+.sh-in{border:1.5px solid #E0A030;padding-bottom:4px}.sh-out{border:1.5px solid #3b8c5a}
+.sh-btns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;padding:12px 16px}
+.sh-list{padding:0 16px 4px;line-height:1.9}
+.sh-tag{display:inline-block;margin-top:4px;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600}
+.sh-late{background:#FAEEDA;color:#633806}.sh-redo{background:#FCEBEB;color:#791F1F}
