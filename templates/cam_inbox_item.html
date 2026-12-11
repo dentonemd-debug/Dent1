@@ -11,14 +11,18 @@
   <div class="card"><h2>Emailul</h2>
     <div class="ib-body">{{ strip_links(m.body) or '(fără text)' }}</div>
     {% set lks = links_from(m.body, (m.links or '').split('\n')) %}
-    {% if lks %}<div class="lk-box"><div class="lk-head"><b>Fișiere prin link · {{ lks|length }}</b><span class="muted small">după „Dă în lucru” le imporți în caz cu un clic</span></div>
-      {% for it in lks %}<div class="lk-row"><span class="lk-ic">🔗</span><div class="lk-nm"><b title="{{ it.url }}">{{ it.label }}</b><div class="muted small">{{ it.src }}</div></div>
-        <a class="btn sm" href="{{ it.url }}" target="_blank" rel="noopener">Deschide</a></div>{% endfor %}</div>{% endif %}
+    {% if lks %}<div class="lk-box"><div class="lk-head"><b>Fișiere prin link · {{ lks|length }}</b><span class="muted small">„Vizualizează” le aduce aici; la „Dă în lucru” intră singure în caz</span></div>
+      {% set got = files|selectattr('link_url')|map(attribute='link_url')|list %}
+      {% for it in lks %}<div class="lk-row"><span class="lk-ic">🔗</span><div class="lk-nm"><b title="{{ it.url }}">{{ it.label }}</b><div class="muted small">{{ it.src }}{% if it.url in got %} · <span style="color:#3B6D11">✓ descărcat · se vede mai jos</span>{% endif %}</div><div class="small lk-err" style="color:#A32D2D"></div></div>
+        {% if it.url not in got %}<button type="button" class="btn sm lk-view" data-u="{{ url_for('cam_inbox_link_fetch', mail_id=m.id, i=loop.index0) }}">👁 Vizualizează</button>{% endif %}
+        <a class="btn sm" href="{{ it.url }}" target="_blank" rel="noopener">Deschide</a></div>{% endfor %}
+      {% if lks|length > 1 and lks|length > got|length %}<div style="text-align:right;margin-top:8px"><button type="button" class="btn sm primary" id="lk-all">👁 Vizualizează tot ({{ lks|length - got|length }})</button></div>{% endif %}
+      </div>{% endif %}
   </div>
   <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Fișiere · {{ files|length }}</h2>
     {% if files|length > 1 %}<button type="button" class="btn sm" id="ib-zip" data-name="{{ (m.subject or 'email')|replace('/', ' ') }}"
       data-files='[{% for x in files %}{"n":{{ x.filename|tojson }},"u":"{{ url_for('cam_inbox_file', file_id=x.id) }}"}{{ "," if not loop.last }}{% endfor %}]'>⬇ Descarcă toate (.zip)</button>{% endif %}</div>
-    {% for f in files %}<div class="row" style="justify-content:space-between;padding:4px 0"><span>📎 {{ f.filename }}</span><a class="small" href="{{ url_for('cam_inbox_file', file_id=f.id) }}">{{ (f.size / 1048576)|round(1) }} MB ⬇</a></div>{% else %}<p class="ib-nofile">{{ "⚠ Fără fișiere atașate — vezi link-urile de mai sus." if m.links else "⚠ Emailul nu are fișiere. Cere-le clientului sau adaugă-le după ce creezi cazul." }}</p>{% endfor %}
+    {% for f in files %}<div class="row" style="justify-content:space-between;padding:4px 0"><span>📎 {{ f.filename }}</span><a class="small" href="{{ url_for('cam_inbox_file', file_id=f.id) }}">{{ (f.size / 1048576)|round(1) }} MB ⬇</a></div>{% else %}<p class="ib-nofile">{{ "⚠ Fără fișiere atașate — apasă „👁 Vizualizează” la link-urile de mai sus." if m.links else "⚠ Emailul nu are fișiere. Cere-le clientului sau adaugă-le după ce creezi cazul." }}</p>{% endfor %}
     {% if models %}
     <div class="viewer" id="viewer" style="margin-top:10px"
          data-models='[{% for x in models %}{"id":{{ x.id }},"name":{{ x.filename|tojson }},"kind":"scan","size":{{ x.size or 0 }},"url":"{{ url_for('cam_inbox_file', file_id=x.id, inline=1) }}"}{{ "," if not loop.last }}{% endfor %}]'
@@ -136,6 +140,35 @@ document.getElementById('ib-zip')?.addEventListener('click', async e => {
   } catch (err) { alert('Nu s-a putut descărca: ' + err.message); }
   b.disabled = false; b.textContent = lbl;
 });
+</script>
+<script>
+(function(){
+  const KEY = 'ibform-{{ m.id }}', form = document.querySelector('form input[name=action][value=create]')?.form;
+  try { const st = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY);
+    if (st && form) { Object.entries(st).forEach(([n, v]) => form.querySelectorAll(`[name="${n}"]`).forEach((el, k) => {
+      if (el.type === 'radio' || el.type === 'checkbox') { el.checked = [].concat(v).includes(el.value); el.dispatchEvent(new Event('change', {bubbles: true})); }
+      else if (Array.isArray(v) ? v[k] !== undefined : k === 0) { el.value = Array.isArray(v) ? v[k] : v; el.dispatchEvent(new Event('change', {bubbles: true})); } }));
+      document.getElementById('viewer')?.scrollIntoView({behavior: 'smooth', block: 'center'}); } } catch (e) {}
+  const save = () => { if (!form) return; const o = {};
+    form.querySelectorAll('[name]').forEach(el => { if (['csrf_token', 'action'].includes(el.name) || el.type === 'file') return;
+      if ((el.type === 'radio' || el.type === 'checkbox') && !el.checked) return;
+      if (el.name in o) o[el.name] = [].concat(o[el.name], el.value); else o[el.name] = el.value; });
+    try { sessionStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} };
+  const tok = document.querySelector('input[name=csrf_token]')?.value || '';
+  async function fetchOne(b) {
+    const row = b.closest('.lk-row'), err = row.querySelector('.lk-err'); err.textContent = '';
+    b.disabled = true; b.textContent = 'Se descarcă…';
+    try { const r = await fetch(b.dataset.u, {method: 'POST', headers: {'X-CSRFToken': tok}, body: new URLSearchParams({csrf_token: tok}), credentials: 'same-origin'});
+      const d = await r.json(); if (!d.ok) throw new Error(d.err || 'eroare');
+      b.textContent = '✓'; return true;
+    } catch (e) { err.textContent = '⚠ ' + e.message; b.disabled = false; b.textContent = '👁 Vizualizează'; return false; }
+  }
+  document.querySelectorAll('.lk-view').forEach(b => b.addEventListener('click', async () => { if (await fetchOne(b)) { save(); location.reload(); } }));
+  document.getElementById('lk-all')?.addEventListener('click', async e => { const a = e.currentTarget; a.disabled = true; let ok = 0;
+    const bs = [...document.querySelectorAll('.lk-view')];
+    for (let i = 0; i < bs.length; i++) { a.textContent = `Se descarcă ${i + 1}/${bs.length}…`; if (await fetchOne(bs[i])) ok++; }
+    if (ok) { save(); location.reload(); } else { a.disabled = false; a.textContent = '👁 Vizualizează tot'; } });
+})();
 </script>
 {% if models %}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>

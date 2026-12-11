@@ -217,6 +217,7 @@ def init_db():
 
 
 MIGRATIONS = {
+    "inbox_files": [("link_url", "TEXT")],  # fișier descărcat dintr-un link din email (pentru vizualizare)
     "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''"),
                        ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT"),
                        ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER")],  # cine/când la fiecare pas  # cronometrele sinter / cuptor (UTC)  # tură urgentă în afara programului
@@ -3884,9 +3885,19 @@ def _inbox_create_case(m, files, f, div, doctor_id, patient, items, mail_id):
         ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
               VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], teeth if pos == 0 else "", it["qty"],
                                             it["variant"], it["price"], it["wt"]["currency"]))
-    ex("UPDATE cases SET links=? WHERE id=?", (links_json, case_id))
     log_event(case_id, f"Caz înregistrat din email de {g.user['name']} ({m['from_email']}): {m['subject'][:80]}")
     n = inbox_files_to_case(files, case_id)
+    # link-urile deja descărcate pentru vizualizare au intrat în caz ca fișiere: nu mai trebuie importate
+    got = {x["link_url"]: x["filename"] for x in files if x["link_url"]}
+    if got:
+        lk = json.loads(links_json)
+        for it in lk:
+            if it["url"] in got:
+                fr = q("SELECT id FROM files WHERE case_id=? AND filename=? ORDER BY id DESC LIMIT 1", (case_id, got[it["url"]]), one=True)
+                if fr:
+                    it.update(file_id=fr["id"], name=got[it["url"]])
+        links_json = json.dumps(lk, ensure_ascii=False)
+    ex("UPDATE cases SET links=? WHERE id=?", (links_json, case_id))
     if n:
         log_event(case_id, f"Încărcate {n} fișiere din email")
     if n and div == "lab" and has_scan_models(case_id):
@@ -4199,6 +4210,44 @@ def cam_inbox_file(file_id):
     if not storage.ensure_local_file("inbox", x["stored_name"], path):
         abort(404)
     return send_file(path, as_attachment=not request.args.get("inline"), download_name=x["filename"])
+
+
+@app.route("/comenzi-primite/<int:mail_id>/link/<int:i>", methods=["POST"])
+@login_required
+def cam_inbox_link_fetch(mail_id, i):
+    """Descarcă la email fișierul dintr-un link public (Drive, Dropbox), ca să poată fi văzut în vizualizatorul 3D.
+    La „Dă în lucru” intră în caz ca orice atașament."""
+    if not is_lab():
+        abort(403)
+    m = q("SELECT * FROM inbox_mail WHERE id=?", (mail_id,), one=True) or abort(404)
+    lks = filelinks.items_from(m["body"], (m["links"] or "").split("\n"))
+    if not (0 <= i < len(lks)):
+        abort(400)
+    it = lks[i]
+    have = q("SELECT id, filename FROM inbox_files WHERE mail_id=? AND link_url=?", (mail_id, it["url"]), one=True)
+    if have:
+        return jsonify(ok=True, name=have["filename"], already=True)
+    folder = upload_dir("inbox")
+    os.makedirs(folder, exist_ok=True)
+    tmp = os.path.join(folder, uuid.uuid4().hex + ".part")
+    fallback = it.get("label") or "fisier"
+    if not os.path.splitext(fallback)[1]:
+        fallback += ".stl"
+    try:
+        name, size = filelinks.download(it["url"], tmp, fallback)
+    except ValueError as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return jsonify(ok=False, err=str(e))
+    name = os.path.basename(name).strip() or fallback
+    stored = uuid.uuid4().hex + os.path.splitext(name)[1].lower()
+    path = os.path.join(folder, stored)
+    os.replace(tmp, path)
+    storage.push_file("inbox", stored, path)
+    ex("INSERT INTO inbox_files (mail_id, filename, stored_name, size, link_url) VALUES (?,?,?,?,?)", (mail_id, name, stored, size, it["url"]))
+    return jsonify(ok=True, name=name)
 
 
 @app.context_processor
