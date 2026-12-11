@@ -260,7 +260,7 @@ MIGRATIONS = {
     "comments": [("audio_file_id", "INTEGER")],
     # poze făcute cu camera la scanare: etapa pe care o arată, nota, și dacă le vede și clinica
     "files": [("step_label", "TEXT NOT NULL DEFAULT ''"), ("note", "TEXT NOT NULL DEFAULT ''"),
-              ("lab_only", "INTEGER NOT NULL DEFAULT 0")],
+              ("lab_only", "INTEGER NOT NULL DEFAULT 0"), ("footprint", "TEXT")],  # amprenta STL pe platformă (calculată o dată)
     "clinics": [("division", "TEXT NOT NULL DEFAULT 'lab'")],  # CRM: clinici (1LAB) sau laboratoare (1LAB CAM)  # mesaj vocal (fișier de tip „voce”)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
@@ -3380,6 +3380,101 @@ def drop_from_shifts(key):
         if key in keys:
             keys.remove(key)
             ex("UPDATE machine_shifts SET keys=? WHERE id=?", (json.dumps(keys), sh["id"]))
+
+
+# ---------- Ocuparea platformei (disc Ø150 mm, 5% rezervă la margine, 2 mm între piese) ----------
+import platform_pack
+PLATFORM = dict(diameter=150.0, margin=0.05, gap=2.0)
+PLAT_COLORS = [(175, 169, 236), (159, 225, 203), (240, 153, 123), (250, 199, 117), (133, 183, 235), (237, 147, 177), (151, 196, 89), (179, 179, 179)]
+_plat_cache = {}
+
+
+def case_stl_files(c):
+    """STL-urile care se produc: designul (dacă există), altfel toate STL-urile primite; fără modele/antagoniști."""
+    fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],)) if (f["filename"] or "").lower().endswith(".stl")]
+    skip = re.compile(r"model|antag|gingiv|gum|scan|upperjaw|lowerjaw|maxilla|mandibul", re.I)
+    des = [f for f in fs if f["kind"] == "design"]
+    pool = des or fs
+    return [f for f in pool if not skip.search(f["filename"])] or pool
+
+
+def file_footprint(f, cid):
+    if f["footprint"]:
+        try:
+            return json.loads(f["footprint"])
+        except ValueError:
+            pass
+    path = os.path.join(upload_dir(cid), f["stored_name"])
+    if not storage.ensure_local_file(cid, f["stored_name"], path):
+        return None
+    try:
+        fp = platform_pack.footprint(path)
+    except Exception as e:
+        app.logger.warning("footprint %s: %s", f["id"], e)
+        fp = {"err": str(e)[:100]}
+    ex("UPDATE files SET footprint=? WHERE id=?", (json.dumps(fp), f["id"]))
+    return fp
+
+
+def est_area(work, qty):
+    """Suprafața estimată când lucrarea nu are STL: bară ~1100 mm², altfel ~120 mm² pe element."""
+    w = (work or "").lower()
+    per = 1100 if ("bar" in w or "bară" in w) else 120
+    return per * max(1, int(qty or 1))
+
+
+@app.route("/cam/platforma")
+@perm_required("production")
+def platform_view():
+    """Ocuparea platformei pentru lucrările bifate în tura următoare: % ocupat + așezarea automată."""
+    keys = [k for k in request.args.get("k", "").split(",") if k]
+    rows = {r["key"]: r for r in batch_rows()}
+    sel = [rows[k] for k in keys if k in rows]
+    sig = ",".join(sorted(keys)) + "|" + str(q("SELECT MAX(id) AS m FROM files", one=True)["m"] or 0)
+    if sig in _plat_cache:
+        return jsonify(_plat_cache[sig])
+    pieces, info, colors, ci, t0, pending = [], [], {}, {}, time.time(), 0
+    seen = set()
+    for r in sel:
+        c = r["c"]
+        client = r["client"] if not r["lab"] else "1LAB · " + (r.get("sub") or "")
+        if c["id"] in seen:            # aceeași lucrare cu mai multe etape: STL-urile se pun o singură dată
+            continue
+        ci[client] = PLAT_COLORS[len(seen) % len(PLAT_COLORS)]   # o culoare pe lucrare
+        seen.add(c["id"])
+        n0 = len(pieces)
+        est = False
+        for f in case_stl_files(c):
+            if time.time() - t0 > 40:
+                pending += 1
+                break
+            fp = file_footprint(f, c["id"])
+            if fp and not fp.get("err"):
+                pid = f"{c['id']}:{f['id']}"
+                pieces.append(dict(id=pid, mask=platform_pack.decode(fp)))
+                colors[pid] = ci[client]
+        if len(pieces) == n0:
+            est = True
+            pid = f"{c['id']}:est"
+            pieces.append(dict(id=pid, mask=platform_pack.blob(est_area(r["work"], r["qty"]))))
+            colors[pid] = ci[client]
+        info.append(dict(cid=c["id"], code=c["code"], client=client, work=r["work"], est=est, ids=[p["id"] for p in pieces[n0:]],
+                         color="#%02x%02x%02x" % ci[client]))
+    res = platform_pack.pack(pieces, **PLATFORM)
+    usable = res["usable"] or 1
+    area = {p["id"]: p["pad"] for p in res["placed"]}
+    left = set(res["left"])
+    for it in info:
+        it["pct"] = round(100 * sum(area.get(i, 0) for i in it["ids"]) / usable, 1)
+        it["left"] = any(i in left for i in it["ids"])
+        del it["ids"]
+    out = dict(pct=res["pct"], img=platform_pack.png(res, colors), items=info, left=len(left), pending=pending,
+               diameter=PLATFORM["diameter"], margin=int(PLATFORM["margin"] * 100))
+    if not pending:
+        _plat_cache[sig] = out
+        if len(_plat_cache) > 50:
+            _plat_cache.pop(next(iter(_plat_cache)))
+    return jsonify(out)
 
 
 @app.route("/cam/tura/fisiere")

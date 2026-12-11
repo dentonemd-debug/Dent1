@@ -43,6 +43,18 @@
 <div class="sh-steps">{% for lab in ['Pus la sinter', 'Sinter', 'Scos din sinter', 'Cuptor', 'Eliberare'] %}{% set i = loop.index %}
   <span class="sh-st {{ 'dn' if i < cur and not (i == 4 and skip) }}{{ ' sk' if i == 4 and skip }}{{ ' cur' if i == cur }}"><i>{{ '✓' if i < cur and not (i == 4 and skip) else ('–' if i == 4 and skip else i) }}</i><span class="sh-stx">{{ lab }}{% if i == 4 and skip %} (sărit){% endif %}{% set mk = t.marks[i] if t.marks else none %}{% if mk and (mk[0] or mk[1]) and not (i == 4 and skip) %}<small>{{ mk[0] }}{% if mk[0] and mk[1] %} · {% endif %}{{ mk[1] }}</small>{% endif %}</span></span>{% if not loop.last %}<span class="sh-ln{{ ' dn' if i < cur }}"></span>{% endif %}{% endfor %}</div>{% endmacro %}
 {% set cur = b.cur %}
+{% if b.pending %}
+<div class="card plat" id="plat" data-u="{{ url_for('platform_view') }}">
+  <div class="plat-img"><img id="plat-img" alt="Așezarea pe platformă" hidden><div class="plat-wait" id="plat-wait">Se calculează…</div></div>
+  <div class="plat-info">
+    <div class="plat-h"><span class="plat-pct" id="plat-pct">—</span><span class="muted">ocupat pe platforma Ø150 mm · tura {{ cur.slot[11:] if cur else 'următoare' }}</span></div>
+    <div class="plat-bar"><div id="plat-fill"></div></div>
+    <div id="plat-msg" class="small"></div>
+    <div id="plat-list" class="plat-list"></div>
+    <div class="muted small" style="margin-top:6px">Calculat din STL-urile lucrărilor bifate, inclusiv cei 2 mm dintre piese · 5% rezervă la margine · așezare automată aproximativă</div>
+  </div>
+</div>
+{% endif %}
 <div class="card table-card sh-card sh-next{{ ' sh-due' if cur and cur.due and not cur.hold and not b.busy }}">
   <div class="sh-h"><b>⏭ {{ 'Tura de pus acum' if cur and cur.due else 'Tura următoare' }} · {{ b.machine.name }} {{ cur.slot[11:] if cur else '' }}</b>
     <span class="muted small">{% if cur %}{% if cur.due %}ora turei a trecut de {{ cur.mins // 60 ~ ' h ' if cur.mins >= 60 }}{{ cur.mins % 60 }} min{% else %}pornește în {{ cur.mins // 60 ~ ' h ' if cur.mins >= 60 }}{{ cur.mins % 60 }} min{% endif %} · {% endif %}{% if b.pending %}{{ b.pending|length }} {{ 'lucrare' if b.pending|length == 1 else 'lucrări' }} · {{ b.groups|length }} {{ 'client' if b.groups|length == 1 else 'clienți' }}{% else %}nimic deocamdată{% endif %}</span></div>
@@ -101,6 +113,21 @@
   {{ gtable(t.groups, 'out', 'btsel') }}</div>
 {% endfor %}
 {% if b.outs %}<div class="bt-bar"><span id="btn-sum"></span><button class="btn primary" form="btform" id="btgo">✓ Eliberez selectate</button></div>{% endif %}
+<script>(function(){const box=document.getElementById('plat');if(!box)return;let t=null,seq=0;
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  async function run(){const my=++seq;const keys=[...document.querySelectorAll('.ldsel:checked')].map(b=>b.value);
+    document.getElementById('plat-wait').hidden=false;document.getElementById('plat-wait').textContent='Se calculează…';
+    if(!keys.length){document.getElementById('plat-pct').textContent='0%';document.getElementById('plat-fill').style.width='0';document.getElementById('plat-list').innerHTML='';document.getElementById('plat-wait').textContent='Nimic bifat';document.getElementById('plat-img').hidden=true;return}
+    try{const r=await fetch(box.dataset.u+'?k='+encodeURIComponent(keys.join(',')),{credentials:'same-origin'});const d=await r.json();if(my!==seq)return;
+      const img=document.getElementById('plat-img');img.src=d.img;img.hidden=false;document.getElementById('plat-wait').hidden=true;
+      const full=d.left>0||d.pct>=90;document.getElementById('plat-pct').textContent=d.pct+'%';document.getElementById('plat-pct').style.color=full?'#A32D2D':'';
+      const f=document.getElementById('plat-fill');f.style.width=Math.min(100,d.pct)+'%';f.style.background=full?'#A32D2D':(d.pct>=75?'#EF9F27':'#534AB7');
+      document.getElementById('plat-msg').innerHTML=d.left?'<b style="color:#A32D2D">⚠ Nu încap '+d.left+' piese — debifează câteva lucrări pentru tura următoare.</b>':(d.pending?'<span class="muted">Mai sunt fișiere de calculat — se actualizează…</span>':'');
+      document.getElementById('plat-list').innerHTML=d.items.map(i=>'<div><span class="plat-dot" style="background:'+i.color+'"></span>'+esc(i.client)+' · '+esc(i.code)+' · '+esc(i.work)+' · <b>'+i.pct+'%</b>'+(i.est?' <span class="plat-est">estimat, fără STL</span>':'')+(i.left?' <span class="plat-est" style="background:#FCEBEB;color:#791F1F">nu încape</span>':'')+'</div>').join('');
+      if(d.pending)setTimeout(run,1500);
+    }catch(e){if(my===seq)document.getElementById('plat-wait').textContent='Nu s-a putut calcula'}}
+  const later=()=>{clearTimeout(t);t=setTimeout(run,700)};
+  document.addEventListener('change',e=>{if(e.target.matches('.ldsel,.grpsel'))later()});run();})();</script>
 <script>(function(){var ch=document.querySelectorAll('input[name=dur]'),cu=document.querySelectorAll('input[name=dh],input[name=dm]');
   cu.forEach(function(i){i.addEventListener('input',function(){if(i.value)ch.forEach(function(c){c.checked=false})})});
   ch.forEach(function(c){c.addEventListener('change',function(){if(c.checked)cu.forEach(function(i){i.value=''})})});})();
