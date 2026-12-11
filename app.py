@@ -3933,8 +3933,10 @@ def cam_inbox():
     counts = {r["status"]: r["n"] for r in q("SELECT status, COUNT(*) AS n FROM inbox_mail GROUP BY status")}
     user, pw = gmail_creds()
     last = float(meta_get("gmail_last", "0") or 0)
+    # Cardul Google Drive e ascuns (decizia proprietarului, 11.12.2026); se reactivează cu GDRIVE_UI=1
     gd = dict(on=bool(meta_get("gdrive_refresh")), email=meta_get("gdrive_email"), err=meta_get("gdrive_error"),
-              keys=bool(meta_get("gdrive_client_id")), uri=gdrive_redirect_uri()) if g.user["role"] == "admin" else None
+              keys=bool(meta_get("gdrive_client_id")), uri=gdrive_redirect_uri()) \
+        if g.user["role"] == "admin" and os.environ.get("GDRIVE_UI") == "1" else None
     return render_template("cam_inbox.html", rows=rows, files=files, tab=tab, counts=counts, gmail_user=user, connected=bool(pw), gd=gd,
                            gmail_error=meta_get("gmail_error"), last=datetime.fromtimestamp(last).strftime("%d.%m %H:%M") if last else "")
 
