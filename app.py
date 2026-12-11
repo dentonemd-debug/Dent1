@@ -4846,7 +4846,7 @@ def fixed_salary_rows(tech_id, period):
 
 def salary_step_rows(tech_id, period):
     """Etapele bifate fără plată separată (tehnician la salariu fix sau etapă fără cost) — apar în raport cu 0,
-    ca să se vadă tot ce a lucrat. work_id negativ = id-ul bifei, ca să nu se amestece cu manoperele."""
+    ca să se vadă tot ce a lucrat. Etapele sărite („Sari peste”) nu apar deloc. work_id negativ = id-ul bifei, ca să nu se amestece cu manoperele."""
     out = []
     for d in q("""SELECT d.*, c.code, c.patient_code, c.teeth AS case_teeth, c.quantity AS case_qty,
                          COALESCE(NULLIF(u.clinic,''), u.name) AS client, i.teeth AS item_teeth, i.quantity AS item_qty,
@@ -4854,7 +4854,8 @@ def salary_step_rows(tech_id, period):
                   FROM step_done d JOIN cases c ON c.id=d.case_id JOIN users u ON u.id=c.doctor_id
                   LEFT JOIN case_items i ON i.id=d.item_id LEFT JOIN work_types w1 ON w1.id=i.work_type_id
                   LEFT JOIN work_types w2 ON w2.id=c.work_type_id LEFT JOIN work_steps s ON s.id=d.step_id
-                  WHERE d.done_by=? AND d.work_id IS NULL AND date(d.done_at) BETWEEN ? AND ? ORDER BY d.done_at, d.id""",
+                  WHERE d.done_by=? AND d.work_id IS NULL AND COALESCE(d.skipped, 0)=0
+                    AND date(d.done_at) BETWEEN ? AND ? ORDER BY d.done_at, d.id""",
                (tech_id, period["start"], period["end"])):
         teeth = normalize_teeth(d["item_teeth"] if d["item_id"] else d["case_teeth"])
         per_tooth = (d["unit"] or "dinte") == "dinte"
