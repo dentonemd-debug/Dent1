@@ -1,3 +1,5 @@
+{% if alarms %}<div class="mal">{% for a in alarms %}<div class="mal-i"><div class="mal-t">⚠ {{ a.what|upper }} A TERMINAT · {{ a.tura }}</div><div class="mal-s">{{ a.todo }} · {{ a.n }} {{ 'lucrare' if a.n == 1 else 'lucrări' }} · gata de la {{ a.at }}</div></div>{% endfor %}</div>{% endif %}
+{% if timers %}<div class="mtm">{% for t in timers %}<span>{{ '🔥' if t.what != 'Cuptorul' else '♨' }} {{ t.what }} · {{ t.tura }} · gata la <b>{{ t.at }}</b> · mai sunt {{ t.left // 60 ~ ' h ' if t.left >= 60 }}{{ t.left % 60 }} min</span>{% endfor %}</div>{% endif %}
 <div class="stats">
   <div class="st" data-f="all"><b>{{ stats.total }}</b><span>lucrări în lucru</span></div>
   <div class="st bor" data-f="urg"><b>{{ stats.urgent }}</b><span>urgente</span></div>

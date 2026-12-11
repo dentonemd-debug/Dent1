@@ -820,3 +820,11 @@ body.v3-lock{overflow:hidden}
 .sh-popin form{display:flex;flex-direction:column;gap:8px}
 @media (max-width:700px){.sh-popin{position:static;width:auto;margin-top:6px;box-shadow:none}.sh-btns .sh-pop{width:100%}}
 .sh-popin{padding-top:26px}.sh-x{position:absolute;top:4px;right:8px;background:none;border:0;font-size:20px;line-height:1;cursor:pointer;color:var(--muted,#667085);padding:2px 6px}
+.sh-dur{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px 0}
+.sh-chip input{position:absolute;opacity:0;pointer-events:none}.sh-chip span{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer;font-weight:600}
+.sh-chip input:checked+span{background:#111;color:#fff;border-color:#111}
+.sh-alt input{width:62px;padding:5px 6px;display:inline-block}
+.sh-timer{font-size:13.5px;background:#FAEEDA;color:#633806;border-radius:6px;padding:2px 10px}
+.sh-timer.done{background:#A32D2D;color:#fff;font-weight:700}
+.sh-cool{border:1.5px solid #D85A30}.sh-oven{border:1.5px solid #D85A30}
+.sh-alarm{border:2px solid #A32D2D!important;box-shadow:0 0 0 4px rgba(163,45,45,.15)}

@@ -26,6 +26,11 @@ tr.urg td:first-child{box-shadow:inset .35vw 0 0 #A8213F}
 .bar{height:5px;border-radius:5px;background:#2a2c31;margin-top:.45em;overflow:hidden;max-width:220px}.bar i{display:block;height:100%;background:#d7d9dd}
 .due{white-space:nowrap;font-weight:650}.due.late{color:#ff5c6c}.due.today{color:#ffb020}.due.none{color:#6b6f76;font-weight:400}
 .urgb{display:inline-block;background:#A8213F;color:#fff;border-radius:6px;font-size:.7em;font-weight:800;padding:.15em .5em;margin-left:.5em;vertical-align:middle;letter-spacing:.04em}
+.mal{display:flex;flex-direction:column;gap:.8vw;margin-bottom:1vw}
+.mal-i{background:#A32D2D;color:#fff;border-radius:16px;padding:1.2vw 1.6vw;animation:malp 1.2s ease-in-out infinite}
+.mal-t{font-size:max(2.2vw,26px);font-weight:850;letter-spacing:.02em}.mal-s{font-size:max(1.2vw,16px);margin-top:.3vw;opacity:.95}
+@keyframes malp{0%,100%{background:#A32D2D}50%{background:#d03434}}
+.mtm{display:flex;flex-wrap:wrap;gap:.8vw;margin-bottom:1vw}.mtm span{background:#2a1f0f;border:1px solid #6b4a12;color:#ffd38a;border-radius:12px;padding:.5vw 1vw;font-size:max(1.05vw,14px)}
 .empty{text-align:center;color:#8a8e96;padding:8vw 0;font-size:max(1.6vw,18px)}
 .foot{color:#55595f;font-size:max(.8vw,11px);margin-top:1vw;display:flex;justify-content:space-between}
 tr[data-id]{cursor:pointer}tr[data-id]:active td{background:#23262c}
@@ -162,6 +167,7 @@ body{padding-top:calc(1.6vw + 26px)}
 
   // ---- banner (30 s) ----
   let toastT = null, pending = [];
+  const alarmSaid = new Map();
   const low = s => s ? s.charAt(0).toLowerCase() + s.slice(1) : s;
   const showToast = () => {
     if (!pending.length) { $('toast').classList.remove('show'); return; }
@@ -242,6 +248,11 @@ body{padding-top:calc(1.6vw + 26px)}
         if (a.urgent) announce('Repet: ' + (a.kind === 'refacere' ? 'refacere' : 'lucrare nouă') + ', ' + low(a.work) + '.');
       });
       if (d.arrivals.length) showToast();
+      (d.alarms || []).forEach(a => {   // sinter / cuptor terminat: anunț acum și repetat la 5 minute până se apasă butonul
+        const last = alarmSaid.get(a.id) || 0;
+        if (Date.now() - last > 5 * 60000) { alarmSaid.set(a.id, Date.now());
+          announce('Atenție! ' + a.what + ' a terminat ' + a.tura + '. ' + a.todo); }
+      });
       markFresh(); chip();
     } catch (_) { $('live').textContent = '⚠ Fără conexiune · reîncerc'; $('live').className = 'offline'; }
   };

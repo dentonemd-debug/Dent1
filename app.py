@@ -16,7 +16,7 @@ import secrets
 import time
 import uuid
 import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
 import click
@@ -217,7 +217,8 @@ def init_db():
 
 
 MIGRATIONS = {
-    "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''")],  # tură urgentă în afara programului
+    "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''"),
+                       ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT")],  # cronometrele sinter / cuptor (UTC)  # tură urgentă în afara programului
     "users": [("lang", "TEXT NOT NULL DEFAULT 'ro'"),  # interfața în rusă (doar tehnicienii o pot alege)
               ("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
@@ -3282,35 +3283,73 @@ def run_label(loaded_at):
     return f"{mins // 60} h {mins % 60} min" if mins >= 60 else f"{max(mins, 0)} min"
 
 
+SHIFT_LIVE = ('in', 'cool', 'oven', 'out')   # în sinter · scoase din sinter · în cuptor · de eliberat
+
+
+def utc_plus(minutes):
+    return (datetime.utcnow() + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def timer_info(end):
+    """Cronometru: ora locală de final, minute rămase (negativ = a terminat de atâtea minute)."""
+    if not end:
+        return None
+    try:
+        e = datetime.fromisoformat(end)
+    except ValueError:
+        return None
+    left = -int(-(e - datetime.utcnow()).total_seconds() // 60)
+    return dict(end=end, at=to_local(e).strftime("%H:%M"), left=left, done=left <= 0,
+                ms=int(e.replace(tzinfo=timezone.utc).timestamp() * 1000))
+
+
 def machine_board(m, rows):
-    """Împarte lucrările utilajului: tura următoare (de pus) · în cuptor · de predat (pe ture)."""
+    """Împarte lucrările utilajului: tura următoare · în sinter · scoase din sinter · în cuptor · de eliberat."""
     shifts = q("SELECT s.*, u.name AS loaded_name FROM machine_shifts s LEFT JOIN users u ON u.id=s.loaded_by "
-               "WHERE s.machine_id=? AND s.status IN ('in','out') ORDER BY s.slot_at", (m["id"],))
+               "WHERE s.machine_id=? AND s.status IN ('in','cool','oven','out') ORDER BY s.slot_at", (m["id"],))
     live = {r["key"]: r for r in rows}
-    placed, ins, outs = set(), [], []
+    placed = set()
+    by = {k: [] for k in SHIFT_LIVE}
     for sh in shifts:
         keys = [k for k in json.loads(sh["keys"] or "[]") if k in live]
-        if sh["status"] == "out" and not keys:
-            ex("UPDATE machine_shifts SET status='done' WHERE id=?", (sh["id"],))   # toate predate
+        if sh["status"] != "in" and not keys:
+            ex("UPDATE machine_shifts SET status='done' WHERE id=?", (sh["id"],))   # toate eliberate
             continue
         placed.update(keys)
         trs = sorted((live[k] for k in keys), key=lambda r: r.get("arrived") or "")
-        (ins if sh["status"] == "in" else outs).append(dict(sh=sh, rows=trs, groups=group_by_client(trs), label=shift_label(sh["slot_at"]),
-                                                            put=to_local(datetime.fromisoformat(sh["loaded_at"])).strftime("%H:%M") if sh["loaded_at"] else "",
-                                                            run=run_label(sh["loaded_at"])))
+        by[sh["status"]].append(dict(sh=sh, rows=trs, groups=group_by_client(trs), label=shift_label(sh["slot_at"]),
+                                     put=to_local(datetime.fromisoformat(sh["loaded_at"])).strftime("%H:%M") if sh["loaded_at"] else "",
+                                     run=run_label(sh["loaded_at"]), sinter=timer_info(sh["sinter_end"]), oven=timer_info(sh["oven_end"])))
     left_from = {}
     for sh in q("SELECT slot_at, left_keys FROM machine_shifts WHERE machine_id=? ORDER BY slot_at", (m["id"],)):
         for k in json.loads(sh["left_keys"] or "[]"):
             left_from[k] = shift_label(sh["slot_at"])
     pending = [dict(r, postponed=left_from.get(r["key"])) for r in rows if r["key"] not in placed]
     pending.sort(key=lambda r: (not r["c"]["urgent"], r.get("arrived") or ""))
-    return dict(machine=m, cur=current_shift(m), pending=pending, groups=group_by_client(pending), ins=ins, outs=outs,
-                busy=ins[0] if ins else None)
+    return dict(machine=m, cur=current_shift(m), pending=pending, groups=group_by_client(pending), ins=by["in"], cools=by["cool"],
+                ovens=by["oven"], outs=by["out"], busy=by["in"][0] if by["in"] else None)
+
+
+def machine_alarms():
+    """Pentru ecranul TV CAM: sinter/cuptor terminat (alarmă roșie) și cronometrele care rulează."""
+    alarms, timers = [], []
+    for sh in q("""SELECT s.*, m.name AS mname FROM machine_shifts s JOIN machines m ON m.id=s.machine_id
+                   WHERE s.status IN ('in','oven') ORDER BY s.slot_at"""):
+        t = timer_info(sh["sinter_end"] if sh["status"] == "in" else sh["oven_end"])
+        if not t:
+            continue
+        tura = ("tura urgentă " if sh["extra"] else "tura ") + sh["slot_at"][11:]
+        n = len(json.loads(sh["keys"] or "[]"))
+        what = sh["mname"] if sh["status"] == "in" else "Cuptorul"
+        item = dict(id=f"{sh['id']}-{sh['status']}", what=what, tura=tura, n=n, at=t["at"], left=t["left"], ms=t["ms"],
+                    todo="Scoateți lucrările din sinter și puneți-le în cuptor." if sh["status"] == "in" else "Scoateți lucrările din cuptor.")
+        (alarms if t["done"] else timers).append(item)
+    return alarms, timers
 
 
 def drop_from_shifts(key):
     """Piesa trimisă la refacere iese din tura ei și intră din nou la „tura următoare”."""
-    for sh in q("SELECT id, keys FROM machine_shifts WHERE status IN ('in','out')"):
+    for sh in q("SELECT id, keys FROM machine_shifts WHERE status IN ('in','cool','oven','out')"):
         keys = json.loads(sh["keys"] or "[]")
         if key in keys:
             keys.remove(key)
@@ -3374,8 +3413,30 @@ def cam_batches():
     if request.method == "POST":
         action = request.form.get("action")
         mat = request.form.get("m", "")
-        if action in ("load", "out", "urgent", "hold", "unhold"):
+        if action in ("load", "out", "urgent", "hold", "unhold", "oven", "skipoven", "ovenout", "extend"):
             m = machine_for(mat)
+            dur = request.form.get("dur", type=int) or ((request.form.get("dh", 0, type=int) or 0) * 60 + (request.form.get("dm", 0, type=int) or 0))
+            if action in ("load", "urgent") and m and not (0 < dur <= 24 * 60):
+                flash("Alege durata sinterizării (ex. 6 h) ca să pornească cronometrul.", "error")
+                return redirect(url_for("cam_batches", m=mat))
+            sid = request.form.get("shift", type=int)
+            if m and action in ("oven", "skipoven", "ovenout", "extend"):
+                sh = q("SELECT * FROM machine_shifts WHERE id=? AND machine_id=?", (sid, m["id"]), one=True)
+                if sh and action == "oven" and sh["status"] == "cool":
+                    mins = request.form.get("oven_min", 120, type=int) or 120
+                    ex("UPDATE machine_shifts SET status='oven', oven_start=datetime('now'), oven_end=? WHERE id=?", (utc_plus(min(mins, 24 * 60)), sid))
+                    flash(f"Cuptorul pornit: gata la {(now_local() + timedelta(minutes=mins)):%H:%M}.", "ok")
+                elif sh and action == "skipoven" and sh["status"] == "cool":
+                    ex("UPDATE machine_shifts SET status='out' WHERE id=?", (sid,))
+                elif sh and action == "ovenout" and sh["status"] == "oven":
+                    ex("UPDATE machine_shifts SET status='out' WHERE id=?", (sid,))
+                    flash("Lucrările sunt scoase din cuptor: verifică-le și eliberează-le.", "ok")
+                elif sh and action == "extend" and sh["status"] in ("in", "oven"):
+                    col = "sinter_end" if sh["status"] == "in" else "oven_end"
+                    base = sh[col] or datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+                    base = max(datetime.fromisoformat(base), datetime.utcnow())
+                    ex(f"UPDATE machine_shifts SET {col}=? WHERE id=?", ((base + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S"), sid))
+                return redirect(url_for("cam_batches", m=mat))
             if m and action in ("hold", "unhold"):
                 cur = current_shift(m)
                 until = request.form.get("until", "").strip()
@@ -3395,8 +3456,8 @@ def cam_batches():
                     flash("Bifează lucrările urgente puse la sinter.", "error")
                 else:
                     slot = now_local().strftime("%Y-%m-%d %H:%M")
-                    ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by, extra, note)
-                          VALUES (?,?,'in',?,'[]',?,1,?)""", (m["id"], slot, json.dumps(sel), g.user["id"], note))
+                    ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by, extra, note, sinter_end)
+                          VALUES (?,?,'in',?,'[]',?,1,?,?)""", (m["id"], slot, json.dumps(sel), g.user["id"], note, utc_plus(dur)))
                     for k in sel:
                         log_event(int(k.split(":")[0]), f"Pus urgent la {m['name']} · {slot[11:]}" + (f" — {note}" if note else ""))
                     flash(f"Tură urgentă {slot[11:]} pusă la sinter: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}. Tura programată se face după ce o scoateți.", "ok")
@@ -3410,8 +3471,8 @@ def cam_batches():
                 if not sel:
                     flash("Bifează lucrările puse în cuptor.", "error")
                 elif cur and not q("SELECT 1 FROM machine_shifts WHERE machine_id=? AND slot_at=?", (m["id"], cur["slot"]), one=True):
-                    ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by)
-                          VALUES (?,?,'in',?,?,?)""", (m["id"], cur["slot"], json.dumps(sel), json.dumps([k for k in pend if k not in sel]), g.user["id"]))
+                    ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by, sinter_end)
+                          VALUES (?,?,'in',?,?,?,?)""", (m["id"], cur["slot"], json.dumps(sel), json.dumps([k for k in pend if k not in sel]), g.user["id"], utc_plus(dur)))
                     meta_set(f"hold_{m['id']}", "")
                     for k in sel:
                         log_event(int(k.split(":")[0]), f"Pus la {m['name']} · tura {cur['slot'][11:]} (pus la {now_local():%H:%M})")
@@ -3420,8 +3481,8 @@ def cam_batches():
                 sid = request.form.get("shift", type=int)
                 sh = q("SELECT * FROM machine_shifts WHERE id=? AND machine_id=? AND status='in'", (sid, m["id"]), one=True)
                 if sh:
-                    ex("UPDATE machine_shifts SET status='out', out_by=?, out_at=datetime('now') WHERE id=?", (g.user["id"], sid))
-                    flash(f"Tura {sh['slot_at'][11:]} e scoasă din sinter: verifică piesele și eliberează-le.", "ok")
+                    ex("UPDATE machine_shifts SET status='cool', out_by=?, out_at=datetime('now') WHERE id=?", (g.user["id"], sid))
+                    flash(f"Tura {sh['slot_at'][11:]} e scoasă din sinter. Pornește cuptorul când le pui.", "ok")
             return redirect(url_for("cam_batches", m=mat))
         if action == "defect":
             key = request.form.get("key", "")
@@ -4181,7 +4242,8 @@ def screen_board(div):
                      (SELECT COUNT(*) FROM inbox_files f WHERE f.mail_id=m.id) AS n_files, m.links
                      FROM inbox_mail m WHERE m.status='nou' ORDER BY m.received_at DESC, m.id DESC LIMIT 30""")
     cols = screen_columns(rows, inbox, today_s) if div == "cam" else None
-    return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div], inbox=inbox, cols=cols,
+    alarms, timers = machine_alarms() if div == "cam" else ([], [])
+    return dict(rows=rows, stats=stats, today_s=today_s, D=DIVISIONS[div], inbox=inbox, cols=cols, alarms=alarms, timers=timers,
                 tomorrow_s=date.fromordinal(today_local().toordinal() + 1).isoformat())
 
 
@@ -4331,7 +4393,8 @@ def lab_screen_data(token):
         for m in q("SELECT id, from_name, from_email, subject FROM inbox_mail WHERE id>? AND status='nou' ORDER BY id", (after_e,)):
             arrivals.append(dict(kind="email", id=None, code="email", work=m["subject"] or "(fără subiect)",
                                  clinic=m["from_name"] or m["from_email"], urgent=False, due=""))
-    out = dict(board=render_template("_screen_board.html", **screen_board(div)), arrivals=arrivals,
+    sb = screen_board(div)
+    out = dict(board=render_template("_screen_board.html", **sb), arrivals=arrivals, alarms=sb["alarms"],
                c=max(mc, after_c), r=max(mr, after_r), d=max(md, after_d), e=inbox_mark())
     # Rezumatul de dimineață: câte lucrări au intrat între două momente (ecranul trimite orele în UTC)
     frm, to = request.args.get("from", ""), request.args.get("to", "")

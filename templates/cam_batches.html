@@ -48,6 +48,10 @@
   {% if b.busy %}<div class="sh-note sh-busy">🔥 Sinterul e ocupat · {{ 'tura ' ~ cur.slot[11:] ~ ' așteaptă' if cur else 'tura următoare așteaptă' }} scoaterea turei {{ b.busy.label }} (rulează de {{ b.busy.run }})</div>{% endif %}
   {% if b.pending %}
   {{ gtable(b.groups, 'load', 'ldsel') }}
+  <div class="sh-dur"><b>Durata sinterizării:</b>
+    {% for mn in (180, 360, 540) %}<label class="sh-chip"><input type="radio" form="ldform" name="dur" value="{{ mn }}"><span>{{ mn // 60 }} h</span></label>{% endfor %}
+    <span class="sh-alt">alt: <input type="number" form="ldform" name="dh" min="0" max="24" placeholder="h"> h <input type="number" form="ldform" name="dm" min="0" max="59" step="5" placeholder="min"> min</span>
+    <span class="muted small">la final sună alarma pe TV</span></div>
   <div class="sh-btns">
     <details class="sh-pop"><summary class="btn">⚡ Pune acum (urgent)</summary><div class="sh-popin"><button type="button" class="sh-x" aria-label="Închide">×</button>
       <div class="small muted">Pleacă acum doar lucrările bifate. Tura {{ cur.slot[11:] if cur else 'programată' }} se face oricum după ce le scoateți.</div>
@@ -63,18 +67,36 @@
   <div class="muted small" style="padding:0 16px 12px">Debifează ce nu încape sau nu e gata: rămâne pentru tura următoare, marcat „amânat”.</div>
   {% else %}<div class="empty" style="padding:22px;text-align:center">Nimic de pus în tura următoare.</div>{% endif %}
 </div>
+{% macro timer(t_, what) %}{% if t_ %}<span class="sh-timer{{ ' done' if t_.done }}" data-end="{{ t_.ms }}" data-what="{{ what }}">{% if t_.done %}✓ {{ what }} a terminat la {{ t_.at }}{% else %}gata la <b>{{ t_.at }}</b> · mai sunt {{ t_.left // 60 ~ ' h ' if t_.left >= 60 }}{{ t_.left % 60 }} min{% endif %}</span>{% endif %}{% endmacro %}
+{% macro sform(t, action, label, primary=true) %}<form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="shift" value="{{ t.sh.id }}"><button class="btn{{ ' primary' if primary }}" name="action" value="{{ action }}">{{ label }}</button></form>{% endmacro %}
+{% macro tname(t) %}{{ ('tură urgentă ' ~ t.sh.slot_at[11:]) if t.sh.extra else ('tura ' ~ t.label) }}{% endmacro %}
 {% for t in b.ins %}
-<div class="card table-card sh-card sh-in"><div class="sh-h"><b>🔥 În sinter · {{ ('tură urgentă ' ~ t.sh.slot_at[11:]) if t.sh.extra else ('tura ' ~ t.label) }}</b><span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · pusă la {{ t.put }} de {{ t.sh.loaded_name or '—' }} · rulează de {{ t.run }}{% if t.sh.note %} · {{ t.sh.note }}{% endif %}</span></div>
+<div class="card table-card sh-card sh-in{{ ' sh-alarm' if t.sinter and t.sinter.done }}"><div class="sh-h"><b>🔥 În sinter · {{ tname(t) }}</b>{{ timer(t.sinter, 'Sinterul') }}<span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · pusă la {{ t.put }} de {{ t.sh.loaded_name or '—' }}{% if t.sh.note %} · {{ t.sh.note }}{% endif %}</span></div>
   {{ gtable(t.groups, 'in', 'in' ~ t.sh.id) }}
-  <form method="post" class="sh-btns"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="out"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="shift" value="{{ t.sh.id }}">
-    <button class="btn primary">✓ Am scos din sinter → la eliberare</button></form></div>
+  <div class="sh-btns">{% if t.sinter %}{{ sform(t, 'extend', '+30 min', false) }}{% endif %}{{ sform(t, 'out', '✓ Am scos din sinter') }}</div></div>
+{% endfor %}
+{% for t in b.cools %}
+<div class="card table-card sh-card sh-cool"><div class="sh-h"><b>⏳ Scoase din sinter · {{ tname(t) }}</b><span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · puneți-le în cuptor</span></div>
+  {{ gtable(t.groups, 'in', 'c' ~ t.sh.id) }}
+  <div class="sh-btns">{{ sform(t, 'skipoven', 'sar peste cuptor → la eliberare', false) }}
+    <form method="post" style="display:inline-flex;gap:8px;align-items:center"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="shift" value="{{ t.sh.id }}">
+      <select name="oven_min" style="width:auto">{% for mn in (60, 90, 120, 150, 180, 240) %}<option value="{{ mn }}" {{ 'selected' if mn == 120 }}>{{ mn // 60 }} h{{ ' ' ~ (mn % 60) ~ ' min' if mn % 60 }}</option>{% endfor %}</select>
+      <button class="btn primary" name="action" value="oven">🔥 Am pornit cuptorul</button></form></div></div>
+{% endfor %}
+{% for t in b.ovens %}
+<div class="card table-card sh-card sh-oven{{ ' sh-alarm' if t.oven and t.oven.done }}"><div class="sh-h"><b>♨ În cuptor · {{ tname(t) }}</b>{{ timer(t.oven, 'Cuptorul') }}<span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }}</span></div>
+  {{ gtable(t.groups, 'in', 'o' ~ t.sh.id) }}
+  <div class="sh-btns">{{ sform(t, 'extend', '+30 min', false) }}{{ sform(t, 'ovenout', '✓ Am scos din cuptor → la eliberare') }}</div></div>
 {% endfor %}
 {% for t in b.outs %}
 <div class="card table-card sh-card sh-out"><div class="sh-h"><b>📤 De eliberat · {{ ('tură urgentă ' ~ t.sh.slot_at[11:]) if t.sh.extra else ('tura ' ~ t.label) }}</b><span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · bifează ce e bun și eliberează</span></div>
   {{ gtable(t.groups, 'out', 'btsel') }}</div>
 {% endfor %}
 {% if b.outs %}<div class="bt-bar"><span id="btn-sum"></span><button class="btn primary" form="btform" id="btgo">✓ Eliberez selectate</button></div>{% endif %}
-<script>(function(){var pops=document.querySelectorAll('details.sh-pop');
+<script>(function(){var tick=function(){document.querySelectorAll('.sh-timer[data-end]').forEach(function(el){var m=Math.ceil((+el.dataset.end-Date.now())/60000);
+  if(m<=0){if(!el.classList.contains('done')){el.classList.add('done');el.textContent='✓ '+el.dataset.what+' a terminat';var c=el.closest('.sh-card');if(c)c.classList.add('sh-alarm')}}
+  else{var b=el.querySelector('b');el.innerHTML='gata la <b>'+(b?b.textContent:'')+'</b> · mai sunt '+(m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'}})};setInterval(tick,30000)})();
+(function(){var pops=document.querySelectorAll('details.sh-pop');
   var shut=function(ex){pops.forEach(function(d){if(d!==ex)d.removeAttribute('open')})};
   pops.forEach(function(d){d.addEventListener('toggle',function(){if(d.open)shut(d)})});
   document.addEventListener('click',function(e){if(!e.target.closest('details.sh-pop'))shut()});
