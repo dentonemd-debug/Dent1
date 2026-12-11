@@ -1,6 +1,6 @@
 {# Etapele fiecărei lucrări din caz. Laboratorul le bifează; medicul le vede fără numele tehnicianului. #}
 {% macro step_li(s, t, c, back, interactive) %}
-    {% set is_cur = (not s.done) and s.id == t.current_id %}
+    {% set is_cur = (not s.done) and (s.id == t.current_id or s.id in (t.open_ids or [])) %}
     {% set blocked = t.blocked_by and not s.done and not s.taken %}
     <li class="{{ 'done' if s.done }} {{ 'skipped' if s.skipped }} {{ 'cur' if is_cur }} {{ 'taken' if s.taken and not s.done }}">
       <span class="wsteps-dot"></span>

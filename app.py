@@ -3161,16 +3161,28 @@ def lab_cases_at_cam():
     if not cams:
         return out
     for c in q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='lab' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"):
+        done = None
         for cs in case_current_steps(c):
-            if cs["step"] and cs["step"]["id"] in cams and not cs["blocked"]:
-                special = CAM_STEP_PARTS.get(step_suffix(cs["step"]["name"]))
+            if not (cs["step"] and cs["step"]["id"] in cams and not cs["blocked"]):
+                continue
+            # toate etapele CAM nefăcute ale lucrării intră odată (fiecare în fila materialului ei)
+            if done is None:
+                done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
+                taken = {(r["item_id"], r["step_id"]): r["name"] for r in q(
+                    "SELECT t.item_id, t.step_id, u.name FROM step_taken t LEFT JOIN users u ON u.id=t.taken_by WHERE t.case_id=?", (c["id"],))}
+            it = cs["item"]
+            for st in item_steps(it["work_type_id"]):
+                if st["id"] not in cams or (it["id"], st["id"]) in done:
+                    continue
+                special = CAM_STEP_PARTS.get(step_suffix(st["name"]))
                 if special:      # ex. Transfer check: câte unul pe arcadă, la Sinter CrCo
-                    parts = [dict(name=special[0], material=special[1], qty=arch_count(c, cs["item"]), unit="buc")]
+                    parts = [dict(name=special[0], material=special[1], qty=arch_count(c, it), unit="buc")]
                 else:
-                    maps = cam_maps().get(cs["item"]["work_type_id"], [])
+                    maps = cam_maps().get(it["work_type_id"], [])
                     parts = [dict(name=m["cam_name"], material=m["material"] or guess_material(m["cam_name"]),
-                                  qty=cam_qty(m["qty"], c, cs["item"]), unit=m["unit"]) for m in maps]
-                out.append(dict(c=c, item=cs["item"], step=cs["step"], taken=cs["taken"], taker=cs["taker"], parts=[p for p in parts if p["qty"]]))
+                                  qty=cam_qty(m["qty"], c, it), unit=m["unit"]) for m in maps]
+                out.append(dict(c=c, item=it, step=st, taken=(it["id"], st["id"]) in taken, taker=taken.get((it["id"], st["id"])),
+                                parts=[p for p in parts if p["qty"]]))
     return out
 
 
@@ -4686,10 +4698,20 @@ def screen_rows(div):
         out.append(dict(c=c, cur=cur, n=n, n_done=n_done, for_cam=for_cam))
     if div == "cam":
         # cazurile 1LAB ajunse la „Producție CAM” apar și la CAM (același caz, fără dublură)
+        merged = {}   # o singură carte pe caz, chiar dacă la CAM sunt mai multe etape deodată (model, transfer check…)
         for r in lab_cases_at_cam():
-            out.append(dict(c=r["c"], cur=dict(step=r["step"]["name"], dept=None, who=r["taker"], working=r["taken"], gate=False, rest=False),
-                            n=1, n_done=0, for_cam=False, for_lab=True,
-                            parts=" + ".join(f"{p['name']} · {fmt_qty(p['qty'])} {p['unit'] or ''}".strip() for p in r["parts"])))
+            m = merged.get(r["c"]["id"])
+            parts = [f"{p['name']} · {fmt_qty(p['qty'])} {p['unit'] or ''}".strip() for p in r["parts"]]
+            if m:
+                m["parts"] += parts
+                m["cur"]["working"] = m["cur"]["working"] or r["taken"]
+                m["cur"]["who"] = m["cur"]["who"] or r["taker"]
+                continue
+            merged[r["c"]["id"]] = dict(c=r["c"], cur=dict(step="Producție CAM", dept=None, who=r["taker"], working=r["taken"], gate=False, rest=False),
+                                        n=1, n_done=0, for_cam=False, for_lab=True, parts=parts)
+        for m in merged.values():
+            m["parts"] = " + ".join(m["parts"])
+            out.append(m)
         out.sort(key=lambda r: (not r["c"]["urgent"], r["c"]["due_date"] is None, r["c"]["due_date"] or "", r["c"]["id"]))
     return out
 
@@ -5176,6 +5198,17 @@ def step_rate(user, st):
     return round((st["price"] or 0) * (user["step_coef"] if user["step_coef"] is not None else 1), 2)
 
 
+def open_cam_ids(steps, cur, c):
+    """La 1LAB CAM intră toate etapele CAM odată (modele la printare, transfer check la sinter…): când lucrarea a ajuns
+    la prima etapă CAM, toate etapele CAM nefăcute se pot prelua / preda în orice ordine."""
+    if not cur or c["division"] != "lab":
+        return []
+    cams = cam_step_ids()
+    if cur["id"] not in cams:
+        return []
+    return [x["id"] for x in steps if not x["done"] and x["id"] in cams]
+
+
 def case_tracks(c, items=None):
     """O „pistă” pentru fiecare lucrare din caz, cu etapele tipului de lucrare și ce s-a bifat.
     Medicul vede doar etapele, fără cine le-a făcut (done_by/tech se completează doar pentru laborator)."""
@@ -5233,6 +5266,7 @@ def case_tracks(c, items=None):
                        "qty": qty, "steps": steps, "n": len(steps), "n_done": n_done, "groups": groups,
                        "grouped": lab and any(x["dept_id"] for x in steps),
                        "current": cur["name"] if cur else None, "current_id": cur["id"] if cur else None,
+                       "open_ids": open_cam_ids(steps, cur, c),
                        "current_taken": bool(cur and cur["taken"]), "finished": bool(steps) and cur is None,
                        "extra": item_id in extras, "billed": bool(extras[item_id]["billed"]) if item_id in extras else True,
                        "added_by": extras[item_id]["added_by"] if item_id in extras else None,
@@ -5493,7 +5527,7 @@ def _case_step(case_id):
         return redirect(dest)
     # ordinea departamentelor: se preia / se predă doar etapa la care a ajuns lucrarea (administratorul poate corecta oricare)
     if action in ("take", "done", "skip") and not existing and not unskipped and track["current_id"] != step_id \
-            and g.user["role"] != "admin":
+            and step_id not in track.get("open_ids", []) and g.user["role"] != "admin":
         flash(f"Lucrarea e acum la etapa „{track['current']}”. Etapele se preiau și se predau în ordine.", "error")
         return redirect(dest)
     if action == "redo":
