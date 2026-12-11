@@ -1,6 +1,9 @@
 {% extends 'base.html' %}
 {% block title %}Șarje{% endblock %}
 {% block content %}
+{% macro thumb(r) %}<button type="button" class="th-btn" data-c="{{ r.c.id }}" title="Vezi piesa 3D"><img loading="lazy" src="{{ url_for('case_thumb', case_id=r.c.id) }}" width="64" height="64" alt=""></button>{% endmacro %}
+{% macro shade(r) %}{% set sc = r.c.shade|shade_chip %}{% if sc %}<span class="shd"><span class="shd-sw" style="background:{{ sc.color }}"></span>{{ sc.label }}</span>{% endif %}{% endmacro %}
+
 <div class="head"><div><h1>Șarje · 1LAB CAM</h1>
   <p class="muted">Verifici piesele scoase din mașină, bifezi ce e bun și apeși o singură dată <b>Eliberez selectate</b>. Piesele cu defect le trimiți la <b>Refacere</b>.</p></div></div>
 <div class="bt-tabs">
@@ -11,7 +14,7 @@
 {% macro brow(r, mode, cls='') %}
     <tr class="{{ 'bt-def' if r.defect and mode == 'out' }}">
       <td class="m-chk">{% if mode == 'in' %}{% elif mode == 'load' %}<input type="checkbox" class="ldsel" form="ldform" name="sel" value="{{ r.key }}" checked>{% elif not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
-      <td class="m-code"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}
+      <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}</div></div>
         {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td>
       <td class="m-work">{{ r.work }}<div class="muted small">{{ r.sub if r.lab else r.client }}{% if r.lab and r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>
         {% if mode == 'load' and r.defect %}<div class="sh-tag sh-redo">↻ refacere: „{{ r.defect.reason }}”</div>{% elif mode == 'load' and r.postponed %}<div class="sh-tag sh-late">amânat din tura {{ r.postponed }}</div>{% endif %}
@@ -155,7 +158,7 @@
     {% for r in rows %}
     <tr class="{{ 'bt-def' if r.defect }}">
       <td class="m-chk">{% if not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
-      <td class="m-code"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}</td>
+      <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}</div></div></td>
       <td class="m-work">{{ r.work }}{% if r.lab %}<div class="muted small">{{ r.sub }}{% if r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>{% endif %}
         {% if r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
       <td class="right nowrap m-qty">{{ r.qty }}</td>
@@ -189,4 +192,29 @@
   f.addEventListener('submit',function(e){var n=document.querySelectorAll('input[name=sel]:checked').length;if(!n){e.preventDefault();return}go.disabled=true;go.textContent='Se eliberează '+n+'…'});
   sync();})();
 </script>
+<div class="thm" id="thm" hidden><div class="thm-box">
+  <div class="thm-h"><b id="thm-t"></b><span id="thm-s" class="muted small"></span><button type="button" class="thm-x" id="thm-x" aria-label="Închide">✕</button></div>
+  <div id="thm-v"></div>
+  <div class="thm-f"><button type="button" class="btn sm" id="thm-p">◀ Anterior</button><button type="button" class="btn sm" id="thm-n">Următor ▶</button><a class="btn sm primary" id="thm-o" href="#">Deschide fișa →</a></div>
+</div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>(function(){const M=document.getElementById('thm');if(!M)return;let ids=[],cur=-1,n=0;
+  const V=document.getElementById('thm-v'), VJS={{ url_for('static', filename='viewer.js')|tojson }};
+  async function open(cid){ids=[...new Set([...document.querySelectorAll('.th-btn')].map(b=>b.dataset.c))];cur=ids.indexOf(String(cid));
+    M.hidden=false;document.body.classList.add('v3-lock');V.innerHTML='<div class="thm-load">Se încarcă…</div>';
+    try{const d=await (await fetch('/cam/caz/'+cid+'/modele.json',{credentials:'same-origin'})).json();
+      document.getElementById('thm-t').textContent=d.code;document.getElementById('thm-s').textContent=(d.shade?' · '+d.shade:'')+' · '+d.models.length+(d.models.length==1?' fișier 3D':' fișiere 3D');
+      document.getElementById('thm-o').href=d.url;
+      if(!d.models.length){V.innerHTML='<div class="thm-load">Lucrarea nu are fișiere STL/PLY/OBJ care se pot vedea (poate e doar arhivă).</div>';return}
+      V.innerHTML='';const el=document.createElement('div');el.className='viewer';el.id='viewer';el.dataset.models=JSON.stringify(d.models);el.dataset.extras='[]';
+      el.innerHTML='<div class="bar"></div><div class="hint"></div>';V.append(el);
+      await import(VJS+(VJS.includes('?')?'&':'?')+'n='+(++n));
+    }catch(e){V.innerHTML='<div class="thm-load">Nu s-a putut deschide: '+e.message+'</div>'}}
+  const close=()=>{M.hidden=true;V.innerHTML='';document.body.classList.remove('v3-lock')};
+  document.addEventListener('click',e=>{const b=e.target.closest('.th-btn');if(b){e.preventDefault();open(b.dataset.c)}});
+  document.getElementById('thm-x').onclick=close;M.addEventListener('click',e=>{if(e.target===M)close()});
+  document.addEventListener('keydown',e=>{if(!M.hidden&&e.key==='Escape')close()});
+  document.getElementById('thm-p').onclick=()=>{if(ids.length)open(ids[(cur-1+ids.length)%ids.length])};
+  document.getElementById('thm-n').onclick=()=>{if(ids.length)open(ids[(cur+1)%ids.length])};
+})();</script>
 {% endblock %}

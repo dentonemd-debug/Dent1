@@ -17,6 +17,23 @@ MAX_PTS = 600_000
 
 
 # ---------------------------------------------------------------- citirea STL
+def read_tris(path):
+    """Triunghiurile (N×3×3) din STL binar sau ASCII."""
+    with open(path, "rb") as fh:
+        head = fh.read(84)
+        rest = fh.read()
+    n = struct.unpack("<I", head[80:84])[0] if len(head) >= 84 else 0
+    if n and len(rest) == n * 50:
+        dt = np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])
+        return np.frombuffer(rest, dtype=dt, count=n)["v"].astype(np.float64)
+    txt = (head + rest).decode("ascii", "ignore")
+    nums = re.findall(r"vertex\s+([-+\deE.]+)\s+([-+\deE.]+)\s+([-+\deE.]+)", txt)
+    if not nums:
+        raise ValueError("fișierul nu pare un STL valid")
+    v = np.array(nums, dtype=np.float64)
+    return v[: len(v) // 3 * 3].reshape(-1, 3, 3)
+
+
 def read_points(path):
     """Vârfurile + centrele triunghiurilor (N×3), din STL binar sau ASCII."""
     with open(path, "rb") as fh:

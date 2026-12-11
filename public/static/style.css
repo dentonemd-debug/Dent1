@@ -872,3 +872,18 @@ body.v3-lock{overflow:hidden}
 }
 .plat-row{padding:3px 0}.plat-row .plat-dot{width:14px;height:14px;border-radius:4px;vertical-align:-2px}
 .plat-miss{margin-top:8px;padding:8px 10px;background:#FAEEDA;color:#633806;border-radius:8px;font-size:12.5px;line-height:1.6}
+/* Șarje: poza piesei + culoarea + vizualizator la apăsare */
+.th-cell{display:flex;align-items:center;gap:10px}
+.th-btn{flex:none;padding:0;border:0;background:#20242b;border-radius:10px;width:64px;height:64px;overflow:hidden;cursor:zoom-in}
+.th-btn img{display:block;width:64px;height:64px}
+.shd{display:inline-flex;align-items:center;gap:5px;border:1px solid #d6d8de;border-radius:6px;padding:0 7px;font-size:12px;font-weight:700;white-space:nowrap;vertical-align:1px;background:#fff}
+.shd-sw{width:13px;height:13px;border-radius:3px;border:1px solid rgba(0,0,0,.35)}
+.thm{position:fixed;inset:0;z-index:300;background:rgba(10,12,16,.62);display:flex;align-items:center;justify-content:center;padding:16px}
+.thm[hidden]{display:none}
+.thm-box{background:#fff;border-radius:14px;width:min(920px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column}
+.thm-h{display:flex;align-items:center;gap:8px;padding:12px 14px}.thm-h b{font-size:16px}
+.thm-x{margin-left:auto;border:0;background:#f0f1f4;border-radius:8px;width:36px;height:34px;font-size:16px;cursor:pointer}
+.thm-f{display:flex;gap:8px;padding:12px 14px;flex-wrap:wrap}.thm-f .primary{margin-left:auto}
+.thm-load{padding:60px 20px;text-align:center;color:#667085}
+.thm #viewer{border-radius:0}
+@media (max-width:760px){.thm{padding:0;align-items:flex-start}.thm-box{border-radius:0;max-height:100%}}

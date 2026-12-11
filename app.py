@@ -16,6 +16,8 @@ import secrets
 import time
 import uuid
 import zipfile
+
+import numpy as np
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
@@ -3531,6 +3533,95 @@ def platform_view():
         if len(_plat_cache) > 50:
             _plat_cache.pop(next(iter(_plat_cache)))
     return jsonify(out)
+
+
+# ---------- Șarje: poza piesei (miniatură din STL) + culoarea ----------
+import stl_thumb
+VITA = {"A1": "F1E3C8", "A2": "EADBB8", "A3": "E2CDA3", "A3.5": "DBC39A", "A4": "CFB287", "B1": "F3E8CF", "B2": "EDDDBB",
+        "B3": "E1CB9E", "B4": "D8BF8E", "C1": "E3D6BD", "C2": "D9CAAD", "C3": "CFBE9F", "C4": "BFA986", "D2": "E6D7BE",
+        "D3": "DCCBAE", "D4": "D8C7A7", "BL1": "F8F4EA", "BL2": "F6F0E2", "BL3": "F3EBD9", "BL4": "F0E6CF",
+        "OM1": "F8F4EA", "OM2": "F3EBD9", "OM3": "F0E6CF"}
+
+
+@app.template_filter("shade_chip")
+def shade_chip(raw):
+    """„A2” → (eticheta, culoarea aproximativă) pentru Șarje; None dacă nu e o culoare cunoscută."""
+    t = (raw or "").strip().upper().replace(",", ".")
+    if not t or t in ("—", "-"):
+        return None
+    m = re.search(r"\b(BL[1-4]|OM[1-3]|[A-D][1-4](?:\.5)?|[0-5]M[1-3](?:\.5)?|[0-5][LR][1-3](?:\.5)?)\b", t)
+    lab = m.group(1) if m else t[:8]
+    if lab in VITA:
+        hexc = VITA[lab]
+    elif m and lab[0].isdigit():                 # VITA 3D-Master: prima cifră = luminozitatea (0 cel mai alb)
+        hexc = ["F8F4EA", "F1E6CE", "E8D8B8", "DCC7A2", "CFB58C", "C0A276"][int(lab[0])]
+    else:
+        hexc = "E8DCC2"
+    return dict(label=lab, color="#" + hexc)
+
+
+def case_thumb_sources(c):
+    """Fișierele din care se face poza: STL-urile lucrării (inclusiv cele din .zip)."""
+    return case_stl_files(c)
+
+
+@app.route("/cam/caz/<int:case_id>/poza.png")
+@perm_required("production")
+def case_thumb(case_id):
+    c = q("SELECT * FROM cases WHERE id=?", (case_id,), one=True) or abort(404)
+    if c["division"] != "cam" and not lab_case_for_cam(c) and not is_lab():
+        abort(404)
+    fs = case_thumb_sources(c)
+    if not fs:
+        return Response(stl_thumb._png(np.full((160, 160, 3), (226, 228, 233), np.uint8)), mimetype="image/png",
+                        headers={"Cache-Control": "private, max-age=300", "X-No-Stl": "1"})
+    name = f"thumb_{max(f['id'] for f in fs)}_{len(fs)}.png"
+    folder = upload_dir(case_id)
+    path = os.path.join(folder, name)
+    if not (os.path.exists(path) or storage.ensure_local_file(case_id, name, path)):
+        os.makedirs(folder, exist_ok=True)
+        paths, tmp = [], []
+        for f in fs[:30]:
+            p = os.path.join(folder, f["stored_name"])
+            if not storage.ensure_local_file(case_id, f["stored_name"], p):
+                continue
+            if f["filename"].lower().endswith(".zip"):
+                try:
+                    with zipfile.ZipFile(p) as z:
+                        mem = [i for i in z.infolist() if i.filename.lower().endswith(".stl") and i.file_size < 150 * 1048576]
+                        good = [i for i in mem if not PLAT_SKIP.search(os.path.basename(i.filename))] or mem
+                        for k, i in enumerate(good[:20]):
+                            tp = os.path.join(folder, f"_th{uuid.uuid4().hex}.stl")
+                            with z.open(i) as src, open(tp, "wb") as dst:
+                                dst.write(src.read())
+                            paths.append(tp); tmp.append(tp)
+                except zipfile.BadZipFile:
+                    pass
+            else:
+                paths.append(p)
+        png = stl_thumb.render(paths)
+        for tp in tmp:
+            try:
+                os.remove(tp)
+            except OSError:
+                pass
+        with open(path, "wb") as fh:
+            fh.write(png)
+        storage.push_file(case_id, name, path)
+    return send_file(path, mimetype="image/png", max_age=86400)
+
+
+@app.route("/cam/caz/<int:case_id>/modele.json")
+@perm_required("production")
+def case_models_json(case_id):
+    """Fișierele 3D ale lucrării, pentru vizualizatorul deschis din Șarje."""
+    c = q("SELECT * FROM cases WHERE id=?", (case_id,), one=True) or abort(404)
+    fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (case_id,))
+          if os.path.splitext(f["filename"] or "")[1].lower() in (".stl", ".ply", ".obj")]
+    des = [f for f in fs if f["kind"] == "design"] or fs
+    return jsonify(code=c["code"], shade=c["shade"] or "", url=url_for("case_detail", case_id=case_id),
+                   models=[dict(id=f["id"], name=f["filename"], kind=f["kind"], size=f["size"] or 0,
+                                url=url_for("file_download", file_id=f["id"], inline=1)) for f in des])
 
 
 @app.route("/cam/tura/fisiere")
