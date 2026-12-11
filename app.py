@@ -3136,8 +3136,18 @@ def batch_rows():
                          qty=" + ".join(f"{fmt_qty(p['qty'])} {p['unit'] or ''}".strip() for p in r["parts"]) or "—",
                          parts=" + ".join(p["name"] for p in r["parts"]), materials=mats or ["Altele"]))
     defects = {f"{d['case_id']}:{d['item_id']}:{d['step_id']}": d for d in q("SELECT * FROM cam_defects WHERE resolved=0 ORDER BY id")}
+    # Ora la care lucrarea a ajuns la etapa CAM: ultima etapă predată la ea, altfel înregistrarea cazului
+    ids = sorted({r["c"]["id"] for r in rows})
+    last = {}
+    if ids:
+        for d in q(f"SELECT case_id, item_id, MAX(done_at) AS t FROM step_done WHERE case_id IN ({','.join('?' * len(ids))}) GROUP BY case_id, item_id", ids):
+            last[(d["case_id"], d["item_id"])] = d["t"]
+    today_s = today_local().isoformat()
     for r in rows:
         r["defect"] = defects.get(r["key"])
+        cid, item = (int(x) for x in r["key"].split(":")[:2])
+        r["arrived"] = _local_str(last.get((cid, item)) or r["c"]["created_at"])
+        r["arrived_label"] = arrived_label(r["arrived"], today_s)
     return rows
 
 
@@ -3263,6 +3273,7 @@ def machine_board(m, rows):
         for k in json.loads(sh["left_keys"] or "[]"):
             left_from[k] = shift_label(sh["slot_at"])
     pending = [dict(r, postponed=left_from.get(r["key"])) for r in rows if r["key"] not in placed]
+    pending.sort(key=lambda r: (not r["c"]["urgent"], r.get("arrived") or ""))
     return dict(machine=m, cur=current_shift(m), pending=pending, ins=ins, outs=outs)
 
 
