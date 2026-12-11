@@ -3384,9 +3384,20 @@ def drop_from_shifts(key):
 @app.route("/cam/tura/fisiere")
 @perm_required("production")
 def shift_files_zip():
-    """Toate fișierele de producție ale lucrărilor dintr-o tură, într-o arhivă (un dosar pe caz)."""
+    """Toate fișierele de producție ale lucrărilor dintr-o tură, într-o singură arhivă, fără dosare.
+    Fiecare fișier e redenumit Laborator_NrCaz_numeoriginal.ext (fără diacritice și spații);
+    pentru lucrările de la 1LAB: 1LAB_Clinica_NrCaz_numeoriginal.ext."""
+    import unicodedata
+
+    def clean(t, n=60):
+        t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode()
+        return re.sub(r"[^A-Za-z0-9.]+", "-", t).strip("-.")[:n] or "x"
+
     ids = sorted({int(k.split(":")[0]) for k in request.args.get("k", "").split(",") if k.split(":")[0].isdigit()})
-    buf = io.BytesIO()
+    who = {}
+    for r in batch_rows():
+        who.setdefault(r["c"]["id"], ("1LAB_" + clean(r["sub"] or "1LAB", 40)) if r["lab"] else clean(r["client"], 40))
+    buf, used = io.BytesIO(), set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for cid in ids:
             c = q("SELECT id, code, division FROM cases WHERE id=?", (cid,), one=True)
@@ -3395,8 +3406,15 @@ def shift_files_zip():
             kinds = ("design",) if c["division"] == "lab" else ("design", "scan", "other", "stl")
             for f in q(f"SELECT * FROM files WHERE case_id=? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id", (cid, *kinds)):
                 path = os.path.join(upload_dir(cid), f["stored_name"])
-                if storage.ensure_local_file(cid, f["stored_name"], path):
-                    z.write(path, f"{c['code']}/{f['filename']}")
+                if not storage.ensure_local_file(cid, f["stored_name"], path):
+                    continue
+                stem, ext = os.path.splitext(f["filename"] or "fisier")
+                base = f"{who.get(cid, 'CAM')}_{clean(c['code'], 30)}_{clean(stem, 50)}"
+                name, k = base + ext.lower(), 2
+                while name.lower() in used:
+                    name, k = f"{base}_{k}{ext.lower()}", k + 1
+                used.add(name.lower())
+                z.write(path, name)
     buf.seek(0)
     name = request.args.get("n", "tura").replace("/", "-")[:40]
     return send_file(buf, as_attachment=True, download_name=f"{name}.zip", mimetype="application/zip")
