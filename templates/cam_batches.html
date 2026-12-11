@@ -49,11 +49,11 @@
   {% if b.pending %}
   {{ gtable(b.groups, 'load', 'ldsel') }}
   <div class="sh-btns">
-    <details class="sh-pop"><summary class="btn">⚡ Pune acum (urgent)</summary><div class="sh-popin">
+    <details class="sh-pop"><summary class="btn">⚡ Pune acum (urgent)</summary><div class="sh-popin"><button type="button" class="sh-x" aria-label="Închide">×</button>
       <div class="small muted">Pleacă acum doar lucrările bifate. Tura {{ cur.slot[11:] if cur else 'programată' }} se face oricum după ce le scoateți.</div>
       <input form="ldform" name="note" maxlength="200" placeholder="La cererea cui? ex. Dr. Popescu, fixare mâine 9:00">
       <button class="btn primary" form="ldform" name="action" value="urgent">⚡ Am pus urgent la sinter</button></div></details>
-    {% if cur %}<details class="sh-pop"><summary class="btn">⏸ Așteptăm până la…</summary><div class="sh-popin">
+    {% if cur %}<details class="sh-pop"><summary class="btn">⏸ Așteptăm până la…</summary><div class="sh-popin"><button type="button" class="sh-x" aria-label="Închide">×</button>
       <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="action" value="hold">
         <label class="small">Tura {{ cur.slot[11:] }} pornește la<input type="time" name="until" required value="{{ cur.hold.until if cur.hold else '' }}"></label>
         <input name="note" maxlength="200" placeholder="Motiv, ex. așteptăm 1C-2026-0113 de la IceBerg">
@@ -74,7 +74,13 @@
   {{ gtable(t.groups, 'out', 'btsel') }}</div>
 {% endfor %}
 {% if b.outs %}<div class="bt-bar"><span id="btn-sum"></span><button class="btn primary" form="btform" id="btgo">✓ Eliberez selectate</button></div>{% endif %}
-<script>(function(){document.querySelectorAll('.grpsel').forEach(function(g){g.addEventListener('change',function(){var tr=g.closest('tr').nextElementSibling;
+<script>(function(){var pops=document.querySelectorAll('details.sh-pop');
+  var shut=function(ex){pops.forEach(function(d){if(d!==ex)d.removeAttribute('open')})};
+  pops.forEach(function(d){d.addEventListener('toggle',function(){if(d.open)shut(d)})});
+  document.addEventListener('click',function(e){if(!e.target.closest('details.sh-pop'))shut()});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')shut()});
+  document.querySelectorAll('.sh-x').forEach(function(x){x.addEventListener('click',function(e){e.preventDefault();shut()})});})();
+(function(){document.querySelectorAll('.grpsel').forEach(function(g){g.addEventListener('change',function(){var tr=g.closest('tr').nextElementSibling;
   while(tr&&!tr.classList.contains('bt-grp')){tr.querySelectorAll('input.'+g.dataset.c).forEach(function(b){b.checked=g.checked;b.dispatchEvent(new Event('change'))});tr=tr.nextElementSibling}
   })})})();</script>
 {% else %}
