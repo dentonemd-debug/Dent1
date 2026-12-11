@@ -39,6 +39,9 @@
       {% for r in gr.rows %}{{ brow(r, mode, cls) }}{% endfor %}
     {% endfor %}</tbody></table>
 {% endmacro %}
+{% macro steps(t) %}{% set st = t.sh.status %}{% set cur = {'next': 1, 'in': 2, 'cool': 3, 'oven': 4, 'out': 5}[st] %}{% set skip = st == 'out' and not t.sh.oven_start %}
+<div class="sh-steps">{% for lab in ['Pus la sinter', 'Sinter', 'Scos din sinter', 'Cuptor', 'Eliberare'] %}{% set i = loop.index %}
+  <span class="sh-st {{ 'dn' if i < cur and not (i == 4 and skip) }}{{ ' sk' if i == 4 and skip }}{{ ' cur' if i == cur }}"><i>{{ '✓' if i < cur and not (i == 4 and skip) else ('–' if i == 4 and skip else i) }}</i>{{ lab }}{% if i == 1 and t.put %} {{ t.put }}{% elif i == 4 and skip %} (sărit){% endif %}</span>{% if not loop.last %}<span class="sh-ln{{ ' dn' if i < cur }}"></span>{% endif %}{% endfor %}</div>{% endmacro %}
 {% set cur = b.cur %}
 <div class="card table-card sh-card sh-next{{ ' sh-due' if cur and cur.due and not cur.hold and not b.busy }}">
   <div class="sh-h"><b>⏭ {{ 'Tura de pus acum' if cur and cur.due else 'Tura următoare' }} · {{ b.machine.name }} {{ cur.slot[11:] if cur else '' }}</b>
@@ -47,6 +50,7 @@
     <form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="{{ mat }}"><button class="linkbtn" name="action" value="unhold">anulează amânarea</button></form></div>{% endif %}
   {% if b.busy %}<div class="sh-note sh-busy">🔥 Sinterul e ocupat · {{ 'tura ' ~ cur.slot[11:] ~ ' așteaptă' if cur else 'tura următoare așteaptă' }} scoaterea turei {{ b.busy.label }} (rulează de {{ b.busy.run }})</div>{% endif %}
   {% if b.pending %}
+  {{ steps({'sh': {'status': 'next', 'oven_start': none}, 'put': ''}) }}
   {{ gtable(b.groups, 'load', 'ldsel') }}
   <div class="sh-dur"><b>Durata sinterizării:</b>
     {% for mn in (180, 360, 540) %}<label class="sh-chip"><input type="radio" form="ldform" name="dur" value="{{ mn }}"><span>{{ mn // 60 }} h</span></label>{% endfor %}
@@ -69,9 +73,6 @@
 </div>
 {% macro timer(t_, what) %}{% if t_ %}<span class="sh-timer{{ ' done' if t_.done }}" data-end="{{ t_.ms }}" data-what="{{ what }}">{% if t_.done %}✓ {{ what }} a terminat la {{ t_.at }}{% else %}gata la <b>{{ t_.at }}</b> · mai sunt {{ t_.left // 60 ~ ' h ' if t_.left >= 60 }}{{ t_.left % 60 }} min{% endif %}</span>{% endif %}{% endmacro %}
 {% macro sform(t, action, label, primary=true) %}<form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="shift" value="{{ t.sh.id }}"><button class="btn{{ ' primary' if primary }}" name="action" value="{{ action }}">{{ label }}</button></form>{% endmacro %}
-{% macro steps(t) %}{% set st = t.sh.status %}{% set cur = {'in': 2, 'cool': 3, 'oven': 4, 'out': 5}[st] %}{% set skip = st == 'out' and not t.sh.oven_start %}
-<div class="sh-steps">{% for lab in ['Pus la sinter', 'Sinter', 'Scos din sinter', 'Cuptor', 'Eliberare'] %}{% set i = loop.index %}
-  <span class="sh-st {{ 'dn' if i < cur and not (i == 4 and skip) }}{{ ' sk' if i == 4 and skip }}{{ ' cur' if i == cur }}"><i>{{ '✓' if i < cur and not (i == 4 and skip) else ('–' if i == 4 and skip else i) }}</i>{{ lab }}{% if i == 1 and t.put %} {{ t.put }}{% elif i == 4 and skip %} (sărit){% endif %}</span>{% if not loop.last %}<span class="sh-ln{{ ' dn' if i < cur }}"></span>{% endif %}{% endfor %}</div>{% endmacro %}
 {% macro tname(t) %}{{ ('tură urgentă ' ~ t.sh.slot_at[11:]) if t.sh.extra else ('tura ' ~ t.label) }}{% endmacro %}
 {% for t in b.ins %}
 <div class="card table-card sh-card sh-in{{ ' sh-alarm' if t.sinter and t.sinter.done }}"><div class="sh-h"><b>🔥 În sinter · {{ tname(t) }}</b>{{ timer(t.sinter, 'Sinterul') }}<span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · pusă la {{ t.put }} de {{ t.sh.loaded_name or '—' }}{% if t.sh.note %} · {{ t.sh.note }}{% endif %}</span></div>
