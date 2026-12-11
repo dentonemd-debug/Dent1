@@ -217,6 +217,7 @@ def init_db():
 
 
 MIGRATIONS = {
+    "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''")],  # tură urgentă în afara programului
     "users": [("lang", "TEXT NOT NULL DEFAULT 'ro'"),  # interfața în rusă (doar tehnicienii o pot alege)
               ("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
@@ -3239,20 +3240,46 @@ def shift_label(slot_at, now=None):
 
 
 def current_shift(m, now=None):
-    """Tura de pus acum: ora trecută de cel mult SHIFT_GRACE minute și încă nepusă; altfel următoarea oră.
-    Dacă o tură n-a fost apăsată la timp, după SHIFT_GRACE lucrările trec singure la tura următoare."""
+    """Tura de pus: cea mai recentă oră trecută și încă nepusă (tura întârzie, nu se sare), altfel următoarea oră.
+    Turele urgente (extra) nu consumă orele din program: după ele tura programată se face oricum."""
     now = now or now_local()
-    slots = machine_slots(m, now.date() - timedelta(days=2), 10)
-    loaded = {r["slot_at"] for r in q("SELECT slot_at FROM machine_shifts WHERE machine_id=?", (m["id"],))}
-    last_loaded = max(loaded) if loaded else ""
-    past = [s for s in slots if now - timedelta(minutes=SHIFT_GRACE) <= s <= now and shift_slot_str(s) > last_loaded]
+    slots = machine_slots(m, now.date() - timedelta(days=3), 11)
+    regular = [r["slot_at"] for r in q("SELECT slot_at FROM machine_shifts WHERE machine_id=? AND COALESCE(extra,0)=0", (m["id"],))]
+    if regular:
+        last_loaded = max(regular)
+    else:   # prima folosire: nu arătăm ca întârziate turele de dinainte
+        last_loaded = shift_slot_str(now - timedelta(minutes=SHIFT_GRACE))
+    past = [s for s in slots if s <= now and shift_slot_str(s) > last_loaded]
     if past:
         s = past[-1]
-        return dict(slot=shift_slot_str(s), due=True, mins=int((now - s).total_seconds() // 60))
-    nxt = next((s for s in slots if s > now), None)
-    if not nxt:
-        return None
-    return dict(slot=shift_slot_str(nxt), due=False, mins=-int(-(nxt - now).total_seconds() // 60))
+        cur = dict(slot=shift_slot_str(s), due=True, mins=int((now - s).total_seconds() // 60))
+    else:
+        nxt = next((s for s in slots if s > now and shift_slot_str(s) > last_loaded), None)
+        if not nxt:
+            return None
+        cur = dict(slot=shift_slot_str(nxt), due=False, mins=-int(-(nxt - now).total_seconds() // 60))
+    hold = json.loads(meta_get(f"hold_{m['id']}", "") or "{}")
+    if hold.get("slot") == cur["slot"]:
+        cur["hold"] = hold
+    return cur
+
+
+def group_by_client(rows):
+    """Lucrările aceluiași client una lângă alta; clientul cu lucrarea cea mai veche primul (urgentele înainte)."""
+    groups = {}
+    for r in rows:
+        groups.setdefault(r["client"], []).append(r)
+    out = [dict(client=k, rows=v, lab=v[0]["lab"]) for k, v in groups.items()]
+    out.sort(key=lambda gr: (not any(r["c"]["urgent"] for r in gr["rows"]), min(r.get("arrived") or "" for r in gr["rows"])))
+    return out
+
+
+def run_label(loaded_at):
+    try:
+        mins = int((datetime.utcnow() - datetime.fromisoformat(loaded_at)).total_seconds() // 60)
+    except (TypeError, ValueError):
+        return ""
+    return f"{mins // 60} h {mins % 60} min" if mins >= 60 else f"{max(mins, 0)} min"
 
 
 def machine_board(m, rows):
@@ -3267,14 +3294,18 @@ def machine_board(m, rows):
             ex("UPDATE machine_shifts SET status='done' WHERE id=?", (sh["id"],))   # toate predate
             continue
         placed.update(keys)
-        (ins if sh["status"] == "in" else outs).append(dict(sh=sh, rows=[live[k] for k in keys], label=shift_label(sh["slot_at"])))
+        trs = sorted((live[k] for k in keys), key=lambda r: r.get("arrived") or "")
+        (ins if sh["status"] == "in" else outs).append(dict(sh=sh, rows=trs, groups=group_by_client(trs), label=shift_label(sh["slot_at"]),
+                                                            put=to_local(datetime.fromisoformat(sh["loaded_at"])).strftime("%H:%M") if sh["loaded_at"] else "",
+                                                            run=run_label(sh["loaded_at"])))
     left_from = {}
     for sh in q("SELECT slot_at, left_keys FROM machine_shifts WHERE machine_id=? ORDER BY slot_at", (m["id"],)):
         for k in json.loads(sh["left_keys"] or "[]"):
             left_from[k] = shift_label(sh["slot_at"])
     pending = [dict(r, postponed=left_from.get(r["key"])) for r in rows if r["key"] not in placed]
     pending.sort(key=lambda r: (not r["c"]["urgent"], r.get("arrived") or ""))
-    return dict(machine=m, cur=current_shift(m), pending=pending, ins=ins, outs=outs)
+    return dict(machine=m, cur=current_shift(m), pending=pending, groups=group_by_client(pending), ins=ins, outs=outs,
+                busy=ins[0] if ins else None)
 
 
 def drop_from_shifts(key):
@@ -3343,8 +3374,33 @@ def cam_batches():
     if request.method == "POST":
         action = request.form.get("action")
         mat = request.form.get("m", "")
-        if action in ("load", "out"):
+        if action in ("load", "out", "urgent", "hold", "unhold"):
             m = machine_for(mat)
+            if m and action in ("hold", "unhold"):
+                cur = current_shift(m)
+                until = request.form.get("until", "").strip()
+                if action == "unhold" or not cur:
+                    meta_set(f"hold_{m['id']}", "")
+                elif re.fullmatch(r"\d{1,2}:\d{2}", until):
+                    meta_set(f"hold_{m['id']}", json.dumps(dict(slot=cur["slot"], until=until.zfill(5),
+                                                                note=request.form.get("note", "").strip()[:200], by=g.user["name"])))
+                    flash(f"Tura {cur['slot'][11:]} amânată până la {until}.", "ok")
+                return redirect(url_for("cam_batches", m=mat))
+            if m and action == "urgent":
+                rows_m = [r for r in batch_rows() if mat in r["materials"]]
+                pend = [r["key"] for r in machine_board(m, rows_m)["pending"]]
+                sel = [k for k in request.form.getlist("sel") if k in pend]
+                note = request.form.get("note", "").strip()[:200]
+                if not sel:
+                    flash("Bifează lucrările urgente puse la sinter.", "error")
+                else:
+                    slot = now_local().strftime("%Y-%m-%d %H:%M")
+                    ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by, extra, note)
+                          VALUES (?,?,'in',?,'[]',?,1,?)""", (m["id"], slot, json.dumps(sel), g.user["id"], note))
+                    for k in sel:
+                        log_event(int(k.split(":")[0]), f"Pus urgent la {m['name']} · {slot[11:]}" + (f" — {note}" if note else ""))
+                    flash(f"Tură urgentă {slot[11:]} pusă la sinter: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}. Tura programată se face după ce o scoateți.", "ok")
+                return redirect(url_for("cam_batches", m=mat))
             if m and action == "load":
                 cur = current_shift(m)
                 rows_m = [r for r in batch_rows() if mat in r["materials"]]
@@ -3356,15 +3412,16 @@ def cam_batches():
                 elif cur and not q("SELECT 1 FROM machine_shifts WHERE machine_id=? AND slot_at=?", (m["id"], cur["slot"]), one=True):
                     ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by)
                           VALUES (?,?,'in',?,?,?)""", (m["id"], cur["slot"], json.dumps(sel), json.dumps([k for k in pend if k not in sel]), g.user["id"]))
+                    meta_set(f"hold_{m['id']}", "")
                     for k in sel:
-                        log_event(int(k.split(":")[0]), f"Pus la {m['name']} · tura {cur['slot'][11:]}")
-                    flash(f"Tura {cur['slot'][11:]} pusă în cuptor: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}.", "ok")
+                        log_event(int(k.split(":")[0]), f"Pus la {m['name']} · tura {cur['slot'][11:]} (pus la {now_local():%H:%M})")
+                    flash(f"Tura {cur['slot'][11:]} pusă la sinter: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}.", "ok")
             elif m and action == "out":
                 sid = request.form.get("shift", type=int)
                 sh = q("SELECT * FROM machine_shifts WHERE id=? AND machine_id=? AND status='in'", (sid, m["id"]), one=True)
                 if sh:
                     ex("UPDATE machine_shifts SET status='out', out_by=?, out_at=datetime('now') WHERE id=?", (g.user["id"], sid))
-                    flash(f"Tura {sh['slot_at'][11:]} e scoasă: verifică piesele și predă-le.", "ok")
+                    flash(f"Tura {sh['slot_at'][11:]} e scoasă din sinter: verifică piesele și eliberează-le.", "ok")
             return redirect(url_for("cam_batches", m=mat))
         if action == "defect":
             key = request.form.get("key", "")
@@ -3397,7 +3454,7 @@ def cam_batches():
                     c = q("SELECT code FROM cases WHERE id=?", (cid,), one=True)
                     fail.append(c["code"] if c else str(cid))
             if ok:
-                flash(f"✓ Predate: {ok} {'lucrare' if ok == 1 else 'lucrări'}.", "ok")
+                flash(f"✓ Eliberate: {ok} {'lucrare' if ok == 1 else 'lucrări'}.", "ok")
             if fail:
                 flash("Nu s-au putut preda: " + ", ".join(fail[:8]) + ". Deschide cazul ca să vezi de ce.", "error")
         return redirect(url_for("cam_batches", m=mat))
