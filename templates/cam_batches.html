@@ -41,7 +41,7 @@
 {% endmacro %}
 {% macro steps(t) %}{% set st = t.sh.status %}{% set cur = {'next': 1, 'in': 2, 'cool': 3, 'oven': 4, 'out': 5}[st] %}{% set skip = st == 'out' and not t.sh.oven_start %}
 <div class="sh-steps">{% for lab in ['Pus la sinter', 'Sinter', 'Scos din sinter', 'Cuptor', 'Eliberare'] %}{% set i = loop.index %}
-  <span class="sh-st {{ 'dn' if i < cur and not (i == 4 and skip) }}{{ ' sk' if i == 4 and skip }}{{ ' cur' if i == cur }}"><i>{{ '✓' if i < cur and not (i == 4 and skip) else ('–' if i == 4 and skip else i) }}</i>{{ lab }}{% if i == 1 and t.put %} {{ t.put }}{% elif i == 4 and skip %} (sărit){% endif %}</span>{% if not loop.last %}<span class="sh-ln{{ ' dn' if i < cur }}"></span>{% endif %}{% endfor %}</div>{% endmacro %}
+  <span class="sh-st {{ 'dn' if i < cur and not (i == 4 and skip) }}{{ ' sk' if i == 4 and skip }}{{ ' cur' if i == cur }}"><i>{{ '✓' if i < cur and not (i == 4 and skip) else ('–' if i == 4 and skip else i) }}</i><span class="sh-stx">{{ lab }}{% if i == 4 and skip %} (sărit){% endif %}{% set mk = t.marks[i] if t.marks else none %}{% if mk and (mk[0] or mk[1]) and not (i == 4 and skip) %}<small>{{ mk[0] }}{% if mk[0] and mk[1] %} · {% endif %}{{ mk[1] }}</small>{% endif %}</span></span>{% if not loop.last %}<span class="sh-ln{{ ' dn' if i < cur }}"></span>{% endif %}{% endfor %}</div>{% endmacro %}
 {% set cur = b.cur %}
 <div class="card table-card sh-card sh-next{{ ' sh-due' if cur and cur.due and not cur.hold and not b.busy }}">
   <div class="sh-h"><b>⏭ {{ 'Tura de pus acum' if cur and cur.due else 'Tura următoare' }} · {{ b.machine.name }} {{ cur.slot[11:] if cur else '' }}</b>

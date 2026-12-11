@@ -218,7 +218,8 @@ def init_db():
 
 MIGRATIONS = {
     "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''"),
-                       ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT")],  # cronometrele sinter / cuptor (UTC)  # tură urgentă în afara programului
+                       ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT"),
+                       ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER")],  # cine/când la fiecare pas  # cronometrele sinter / cuptor (UTC)  # tură urgentă în afara programului
     "users": [("lang", "TEXT NOT NULL DEFAULT 'ro'"),  # interfața în rusă (doar tehnicienii o pot alege)
               ("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
@@ -3305,8 +3306,10 @@ def timer_info(end):
 
 def machine_board(m, rows):
     """Împarte lucrările utilajului: tura următoare · în sinter · scoase din sinter · în cuptor · de eliberat."""
-    shifts = q("SELECT s.*, u.name AS loaded_name FROM machine_shifts s LEFT JOIN users u ON u.id=s.loaded_by "
-               "WHERE s.machine_id=? AND s.status IN ('in','cool','oven','out') ORDER BY s.slot_at", (m["id"],))
+    shifts = q("""SELECT s.*, u.name AS loaded_name, u2.name AS out_name, u3.name AS oven_name, u4.name AS oven_out_name
+                  FROM machine_shifts s LEFT JOIN users u ON u.id=s.loaded_by LEFT JOIN users u2 ON u2.id=s.out_by
+                  LEFT JOIN users u3 ON u3.id=s.oven_by LEFT JOIN users u4 ON u4.id=s.oven_out_by
+                  WHERE s.machine_id=? AND s.status IN ('in','cool','oven','out') ORDER BY s.slot_at""", (m["id"],))
     live = {r["key"]: r for r in rows}
     placed = set()
     by = {k: [] for k in SHIFT_LIVE}
@@ -3319,7 +3322,8 @@ def machine_board(m, rows):
         trs = sorted((live[k] for k in keys), key=lambda r: r.get("arrived") or "")
         by[sh["status"]].append(dict(sh=sh, rows=trs, groups=group_by_client(trs), label=shift_label(sh["slot_at"]),
                                      put=to_local(datetime.fromisoformat(sh["loaded_at"])).strftime("%H:%M") if sh["loaded_at"] else "",
-                                     run=run_label(sh["loaded_at"]), sinter=timer_info(sh["sinter_end"]), oven=timer_info(sh["oven_end"])))
+                                     run=run_label(sh["loaded_at"]), sinter=timer_info(sh["sinter_end"]), oven=timer_info(sh["oven_end"]),
+                                     marks=shift_marks(sh)))
     left_from = {}
     for sh in q("SELECT slot_at, left_keys FROM machine_shifts WHERE machine_id=? ORDER BY slot_at", (m["id"],)):
         for k in json.loads(sh["left_keys"] or "[]"):
@@ -3328,6 +3332,27 @@ def machine_board(m, rows):
     pending.sort(key=lambda r: (not r["c"]["urgent"], r.get("arrived") or ""))
     return dict(machine=m, cur=current_shift(m), pending=pending, groups=group_by_client(pending), ins=by["in"], cools=by["cool"],
                 ovens=by["oven"], outs=by["out"], busy=by["in"][0] if by["in"] else None)
+
+
+def shift_marks(sh):
+    """Sub fiecare pas din bara turei: ora (Moldova) și cine a apăsat."""
+    def hm(t):
+        try:
+            return to_local(datetime.fromisoformat(t)).strftime("%H:%M") if t else ""
+        except ValueError:
+            return ""
+    def who(n):
+        return (n or "").split(" ")[0]
+    sinter = timer_info(sh["sinter_end"])
+    oven = timer_info(sh["oven_end"])
+    return {
+        1: (hm(sh["loaded_at"]), who(sh["loaded_name"])),
+        2: (("până la " + sinter["at"]) if sinter and sh["status"] == "in" else (f"{hm(sh['loaded_at'])}–{hm(sh['out_at'])}" if sh["out_at"] else ""), ""),
+        3: (hm(sh["out_at"]), who(sh["out_name"])),
+        4: ((hm(sh["oven_start"]) + ("–" + hm(sh["oven_out_at"]) if sh["oven_out_at"] else (" · până la " + oven["at"] if oven else ""))) if sh["oven_start"] else "",
+            who(sh["oven_name"]) + (" / scos: " + who(sh["oven_out_name"]) if sh["oven_out_name"] and sh["oven_out_name"] != sh["oven_name"] else "")),
+        5: ("", ""),
+    }
 
 
 def machine_alarms():
@@ -3425,12 +3450,12 @@ def cam_batches():
                 sh = q("SELECT * FROM machine_shifts WHERE id=? AND machine_id=?", (sid, m["id"]), one=True)
                 if sh and action == "oven" and sh["status"] == "cool":
                     mins = request.form.get("oven_min", 120, type=int) or 120
-                    ex("UPDATE machine_shifts SET status='oven', oven_start=datetime('now'), oven_end=? WHERE id=?", (utc_plus(min(mins, 24 * 60)), sid))
+                    ex("UPDATE machine_shifts SET status='oven', oven_start=datetime('now'), oven_end=?, oven_by=? WHERE id=?", (utc_plus(min(mins, 24 * 60)), g.user["id"], sid))
                     flash(f"Cuptorul pornit: gata la {(now_local() + timedelta(minutes=mins)):%H:%M}.", "ok")
                 elif sh and action == "skipoven" and sh["status"] == "cool":
                     ex("UPDATE machine_shifts SET status='out' WHERE id=?", (sid,))
                 elif sh and action == "ovenout" and sh["status"] == "oven":
-                    ex("UPDATE machine_shifts SET status='out' WHERE id=?", (sid,))
+                    ex("UPDATE machine_shifts SET status='out', oven_out_at=datetime('now'), oven_out_by=? WHERE id=?", (g.user["id"], sid))
                     flash("Lucrările sunt scoase din cuptor: verifică-le și eliberează-le.", "ok")
                 elif sh and action == "extend" and sh["status"] in ("in", "oven"):
                     col = "sinter_end" if sh["status"] == "in" else "oven_end"

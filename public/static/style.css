@@ -835,3 +835,5 @@ body.v3-lock{overflow:hidden}
 .sh-st.sk{text-decoration:line-through;opacity:.7}
 .sh-ln{width:22px;height:2px;background:#dfe1e6;border-radius:2px}.sh-ln.dn{background:#3B6D11}
 @media (max-width:700px){.sh-ln{width:10px}}
+.sh-stx{display:inline-flex;flex-direction:column;line-height:1.2}.sh-stx small{font-size:11px;font-weight:500;color:var(--muted,#667085)}
+.sh-steps{align-items:flex-start}.sh-ln{margin-top:9px}
