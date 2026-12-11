@@ -758,12 +758,13 @@ body.v3-lock{overflow:hidden}
   .bt-m thead{display:none}
   .bt-m,.bt-m tbody{display:block}
   .bt-m tr.bt-grp{display:block}.bt-m tr.bt-grp td{display:block;padding:10px 12px 4px}.bt-m tr.bt-grp td:first-child{display:none}
-  .bt-m tbody tr:not(.bt-grp){display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"chk code due" "chk work work" "chk qty act";
+  .bt-m tbody tr:not(.bt-grp){display:grid;grid-template-columns:30px minmax(0,1fr) auto;grid-template-areas:"chk code due" "chk work work" "chk in in" "chk qty act";
     column-gap:8px;row-gap:2px;padding:10px 12px;border-top:1px solid var(--line)}
   .bt-m tbody tr:not(.bt-grp) td{display:block;padding:0;border:0;text-align:left;white-space:normal}
   .bt-m .m-chk{grid-area:chk;padding-top:2px}.bt-m .m-code{grid-area:code}.bt-m .m-due{grid-area:due;text-align:right!important;font-weight:600}
   .bt-m .m-work{grid-area:work}.bt-m .m-qty{grid-area:qty;color:var(--muted,#667085)}.bt-m .m-qty::before{content:"× "}
   .bt-m .m-act{grid-area:act;text-align:right!important}
+  .bt-m .m-in{grid-area:in;color:var(--muted,#667085)}.bt-m .m-in::before{content:"intrat la CAM: "}
   /* schema dinților: toată arcada pe lățimea ecranului */
   .odo{display:flex;width:calc(100% + 16px);margin-left:-8px;margin-right:-8px;padding:8px 5px;overflow:visible}
   .odo-row{width:100%}

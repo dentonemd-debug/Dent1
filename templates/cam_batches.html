@@ -12,11 +12,12 @@
     <tr class="{{ 'bt-def' if r.defect and mode == 'out' }}">
       <td class="m-chk">{% if mode == 'load' %}<input type="checkbox" class="ldsel" form="ldform" name="sel" value="{{ r.key }}" checked>{% elif not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
       <td class="m-code"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}
-        {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}{% if r.arrived_label %}<div class="muted small nowrap" title="{{ r.arrived }}">{{ r.arrived_label }}</div>{% endif %}</td>
+        {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td>
       <td class="m-work">{{ r.work }}<div class="muted small">{{ r.sub if r.lab else r.client }}{% if r.lab and r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>
         {% if mode == 'load' and r.defect %}<div class="sh-tag sh-redo">↻ refacere: „{{ r.defect.reason }}”</div>{% elif mode == 'load' and r.postponed %}<div class="sh-tag sh-late">amânat din tura {{ r.postponed }}</div>{% endif %}
         {% if mode == 'out' and r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
       <td class="right nowrap m-qty">{{ r.qty }}</td>
+      <td class="nowrap m-in" title="{{ r.arrived }}"><b>{{ (r.arrived_label or '—')|replace('intrat ', '') }}</b></td>
       <td class="nowrap m-due">{{ r.c.due_date|d if r.c.due_date else '—' }}</td>
       <td class="right m-act">{% if mode == 'out' %}{% if r.defect %}
           <label class="bt-redo-ok"><input type="checkbox" form="btform" name="sel" value="{{ r.key }}"> refăcută, predau</label>
@@ -35,7 +36,7 @@
   <div class="sh-h"><b>⏭ {{ 'Tura de pus acum' if b.cur and b.cur.due else 'Tura următoare' }} · {{ b.machine.name }} {{ b.cur.slot[11:] if b.cur else '' }}</b>
     <span class="muted small">{% if b.cur %}{% if b.cur.due %}<span class="sh-warn">ora turei a trecut de {{ b.cur.mins }} min</span>{% else %}pornește în {{ b.cur.mins // 60 ~ ' h ' if b.cur.mins >= 60 }}{{ b.cur.mins % 60 }} min{% endif %} · {% endif %}{{ b.pending|length }} {{ 'lucrare' if b.pending|length == 1 else 'lucrări' }}</span></div>
   {% if b.pending %}
-  <table class="bt bt-m"><thead><tr><th style="width:34px"><input type="checkbox" id="ldall" checked aria-label="Selectează tot"></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Termen</th><th></th></tr></thead>
+  <table class="bt bt-m"><thead><tr><th style="width:34px"><input type="checkbox" id="ldall" checked aria-label="Selectează tot"></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Intrat la CAM</th><th>Termen</th><th></th></tr></thead>
     <tbody>{% for r in b.pending %}{{ brow(r, 'load') }}{% endfor %}</tbody></table>
   <div class="sh-btns"><a class="btn" href="{{ url_for('shift_files_zip', k=b.pending|map(attribute='key')|join(','), n=b.machine.name ~ '-' ~ (b.cur.slot|replace(' ', '-')|replace(':', '') if b.cur else 'tura')) }}">⬇ Descarcă fișierele turei</a>
     <button class="btn primary" form="ldform" onclick="return confirm('Ai pus în cuptor lucrările bifate? Tura se închide, iar ce vine de acum intră în tura următoare.')">▶ Am pus tura în cuptor</button></div>
@@ -50,7 +51,7 @@
 {% endfor %}
 {% for t in b.outs %}
 <div class="card table-card sh-card sh-out"><div class="sh-h"><b>📤 De predat · tura {{ t.label }}</b><span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · bifează piesele bune și predă</span></div>
-  <table class="bt bt-m"><thead><tr><th style="width:34px"></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Termen</th><th></th></tr></thead>
+  <table class="bt bt-m"><thead><tr><th style="width:34px"></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Intrat la CAM</th><th>Termen</th><th></th></tr></thead>
     <tbody>{% for r in t.rows %}{{ brow(r, 'out') }}{% endfor %}</tbody></table></div>
 {% endfor %}
 {% if b.outs %}<div class="bt-bar"><span id="btn-sum"></span><button class="btn primary" form="btform" id="btgo">✓ Predau selectate</button></div>{% endif %}
@@ -60,17 +61,18 @@
 <div class="card table-card">
 {% if groups %}
 <table class="bt bt-m">
-  <thead><tr><th style="width:34px"><input type="checkbox" id="btall" aria-label="Selectează tot" checked></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Termen</th><th></th></tr></thead>
+  <thead><tr><th style="width:34px"><input type="checkbox" id="btall" aria-label="Selectează tot" checked></th><th>Caz</th><th>Lucrare</th><th class="right">Cant.</th><th>Intrat la CAM</th><th>Termen</th><th></th></tr></thead>
   <tbody>
   {% for client, rows in groups.items() %}
-    <tr class="bt-grp"><td></td><td colspan="5">{{ client }}{% if client == '1LAB' %} <span class="bt-lab">DE LA 1LAB</span>{% else %} <span class="muted small" style="font-weight:500">· client CAM</span>{% endif %}</td></tr>
+    <tr class="bt-grp"><td></td><td colspan="6">{{ client }}{% if client == '1LAB' %} <span class="bt-lab">DE LA 1LAB</span>{% else %} <span class="muted small" style="font-weight:500">· client CAM</span>{% endif %}</td></tr>
     {% for r in rows %}
     <tr class="{{ 'bt-def' if r.defect }}">
       <td class="m-chk">{% if not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
-      <td class="m-code"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}{% if r.arrived_label %}<div class="muted small nowrap" title="{{ r.arrived }}">{{ r.arrived_label }}</div>{% endif %}</td>
+      <td class="m-code"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}</td>
       <td class="m-work">{{ r.work }}{% if r.lab %}<div class="muted small">{{ r.sub }}{% if r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>{% endif %}
         {% if r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
       <td class="right nowrap m-qty">{{ r.qty }}</td>
+      <td class="nowrap m-in" title="{{ r.arrived }}"><b>{{ (r.arrived_label or '—')|replace('intrat ', '') }}</b></td>
       <td class="nowrap m-due">{{ r.c.due_date|d if r.c.due_date else '—' }}</td>
       <td class="right m-act">{% if r.defect %}
           <label class="bt-redo-ok"><input type="checkbox" form="btform" name="sel" value="{{ r.key }}"> refăcută, predau</label>
