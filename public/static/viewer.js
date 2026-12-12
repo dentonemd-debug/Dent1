@@ -58,7 +58,14 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
+// cameră ortografică: fără perspectivă (fără efect de „lupă”), liniile paralele rămân paralele —
+// se vede corect axul de inserție al barelor și al punților
+const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 0.1, 5000);
+let camHalf = 50, camAspect = 1;
+function frustum() {
+  camera.left = -camHalf * camAspect; camera.right = camHalf * camAspect;
+  camera.top = camHalf; camera.bottom = -camHalf; camera.updateProjectionMatrix();
+}
 // rotire liberă în toate direcțiile (fără blocaj sus / jos, ca în exocad / programele de scanare)
 const controls = new TrackballControls(camera, renderer.domElement);
 controls.rotateSpeed = 3.2; controls.zoomSpeed = 1.2; controls.panSpeed = 0.9;
@@ -130,7 +137,8 @@ function view(dir = 'home') {
   const v = { home: [0, -0.6, 1.1], top: [0, 0, 1.25], side: [1.25, 0, 0.25], under: [0, 0, -1.25] }[dir];
   controls.target.copy(c); camera.up.set(0, 1, 0);
   camera.position.copy(c).add(new THREE.Vector3(v[0] * size, v[1] * size, v[2] * size));
-  camera.near = size / 100; camera.far = size * 20; camera.updateProjectionMatrix();
+  camHalf = size * 0.42; camera.zoom = 1;
+  camera.near = size / 100; camera.far = size * 20; frustum();
   controls.update();
 }
 
@@ -356,7 +364,7 @@ async function downloadChecked(b) {
 // ---------- dimensiuni + randare ----------
 function resize() {
   const w = stage.clientWidth, hh = stage.clientHeight;
-  renderer.setSize(w, hh); camera.aspect = w / hh; camera.updateProjectionMatrix(); controls.handleResize?.();
+  renderer.setSize(w, hh); camAspect = w / hh; frustum(); controls.handleResize?.();
 }
 new ResizeObserver(resize).observe(stage);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && el.classList.contains('v3-full')) fsBtn.click(); });
