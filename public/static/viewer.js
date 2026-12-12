@@ -63,6 +63,7 @@ const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 5000);
 const controls = new TrackballControls(camera, renderer.domElement);
 controls.rotateSpeed = 3.2; controls.zoomSpeed = 1.2; controls.panSpeed = 0.9;
 controls.staticMoving = false; controls.dynamicDampingFactor = 0.2;
+controls.noPan = true;   // lucrarea se rotește mereu în jurul centrului ei (nu fuge în părți)
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1));
 const key = new THREE.DirectionalLight(0xffffff, 1.4);
 camera.add(key); key.position.set(30, 40, 60);
@@ -101,7 +102,21 @@ function paint() {
     });
     o.visible = mode === 'one' ? m.id === selected : m.on;
   });
+  recenter();
   syncList();
+}
+
+// centrul de rotație = mijlocul pieselor vizibile; camera se mută la fel, deci imaginea nu sare
+let lastSig = '';
+function recenter() {
+  const sig = Object.entries(meshes).filter(([, o]) => o.visible).map(([k]) => k).join(',');
+  if (sig === lastSig) return;
+  lastSig = sig;
+  const b = box(); if (b.isEmpty()) return;
+  const c = b.getCenter(new THREE.Vector3());
+  const d = c.clone().sub(controls.target);
+  controls.target.copy(c); camera.position.add(d);
+  controls.update();
 }
 
 function box() {
@@ -202,7 +217,7 @@ function select(id, fromList) {
 }
 
 // ---------- jos: indicații + pe rând ----------
-foot.append(h('span', 'v3-hint', 'Rotește: click stânga · Mută: click dreapta · Zoom: rotița' + (many ? ' · Click pe model = îl alegi în listă' : '')));
+foot.append(h('span', 'v3-hint', 'Rotește: click stânga · Zoom: rotița · Centrează = vedere inițială' + (many ? ' · Click pe model = îl alegi în listă' : '')));
 let pos = null;
 const status = h('span', 'v3-status');
 foot.append(status);
@@ -350,7 +365,7 @@ const mq = window.matchMedia('(max-width: 760px)');
 const cur = h('div', 'v3-cur'); stage.append(cur);
 const fsMini = h('button', 'v3-fsmini', '⤢'); fsMini.type = 'button'; fsMini.title = 'Ecran mare'; fsMini.onclick = () => fsBtn.click();
 stage.append(fsMini);
-const touchHint = h('div', 'v3-thint', '1 deget rotește · 2 degete mută / zoom'); stage.append(touchHint);
+const touchHint = h('div', 'v3-thint', '1 deget rotește · 2 degete zoom'); stage.append(touchHint);
 if (side && models.length <= 6) side.querySelector('.v3-top')?.classList.add('v3-few');
 function place() {
   if (mq.matches) { el.append(bar); if (side) el.append(side); el.classList.add('v3-mob'); }
