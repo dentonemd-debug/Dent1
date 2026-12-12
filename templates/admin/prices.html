@@ -5,7 +5,7 @@
 {% set cadcol = DIV().key == 'cam' %}
 <div class="head"><div><h1>Listă de prețuri · {{ DIV().name }}</h1>
   <p class="muted" style="margin:0">{% if cadcol %}Prețul unui caz = preț × cantitate. <b>STL</b>: clientul trimite designul gata, laboratorul doar produce. <b>CAD</b>: laboratorul face și designul.{% else %}Prețul unui caz = preț pe unitate × cantitate (câte elemente sau arcade).{% endif %}</p></div>
-  <div class="row" style="flex:0 0 auto;gap:8px"><a class="btn" href="{{ url_for('services_export') }}">⬇ Excel servicii (1LAB + CAM)</a>
+  <div class="row xl-btns" style="flex:0 1 auto;gap:8px;flex-wrap:wrap"><a class="btn" href="{{ url_for('services_export') }}">⬇ Excel servicii (1LAB + CAM)</a>
     <a class="btn" href="{{ url_for('services_import') }}">⬆ Încarcă Excel corectat</a></div></div>
 <div class="card" style="margin-bottom:16px">
   <h2>Adaugă lucrare</h2>

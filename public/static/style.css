@@ -887,3 +887,13 @@ body.v3-lock{overflow:hidden}
 .thm-load{padding:60px 20px;text-align:center;color:#667085}
 .thm #viewer{border-radius:0}
 @media (max-width:760px){.thm{padding:0;align-items:flex-start}.thm-box{border-radius:0;max-height:100%}}
+/* Corecturi audit 12.12: tabla Producție se derulează în ea (pagina nu mai fuge), stoc/manopere/contacte pe telefon */
+.main{min-width:0}
+@media (max-width:700px){
+  .stk-form{flex-wrap:wrap!important;gap:6px!important}
+  .stk-form select,.stk-form input{flex:1 1 40%!important;min-width:0}
+  .stk-form button{flex:1 1 100%}
+  table.m-cards td.stk-td{flex:1 1 100%;display:block}
+  table.m-cards td.stk-td::before{display:block;margin-bottom:6px}
+  .xl-btns .btn{flex:1 1 100%;justify-content:center}
+}

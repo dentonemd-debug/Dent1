@@ -8,7 +8,7 @@
     <p class="muted" style="margin:0">{{ c.locality }}{% if c.region and c.region != c.locality %} · {{ c.region }}{% endif %}{% if c.idno %} · IDNO {{ c.idno }}{% endif %}</p>
   </div>
   {% set ph = c.phones|phones %}
-  <a class="btn" href="{{ url_for('admin_users', name=(c.leaders.split('(')[0].strip() if c.leaders else ''), clinic=c.name, email=((c.emails|split)[0] if c.emails else ''), phone=(ph[0][1] if ph else '')) }}">+ Doctor nou la această clinică</a>
+  {% if can('users') %}<a class="btn" href="{{ url_for('admin_users', name=(c.leaders.split('(')[0].strip() if c.leaders else ''), clinic=c.name, email=((c.emails|split)[0] if c.emails else ''), phone=(ph[0][1] if ph else '')) }}">+ Doctor nou la această clinică</a>{% endif %}
 </div>
 
 <div class="case-grid">

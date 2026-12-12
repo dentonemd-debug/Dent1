@@ -10,7 +10,7 @@
   <div class="field shrink" style="margin:0"><button class="btn">Caută</button></div>
 </form>
 {% if rows %}
-<div class="card" style="padding:0;overflow:auto"><table>
+<div class="card" style="padding:0;overflow:auto"><table class="m-cards">
   <thead><tr><th>{{ 'Laborator' if cur_div() == 'cam' else 'Clinică' }}</th><th>{{ 'Tehnician' if cur_div() == 'cam' else 'Doctor' }}</th><th>Telefon</th><th>Email</th></tr></thead>
   <tbody>{% for r in rows %}<tr>
     <td><b>{{ r.clinic or '—' }}</b>{% if r.clinic_address %}<div class="muted small">{{ r.clinic_address }}</div>{% endif %}</td>

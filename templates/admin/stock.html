@@ -18,7 +18,7 @@
 {% endif %}
 
 <div class="card table-card" style="margin-bottom:16px">
-  <table>
+  <table class="m-cards">
     <thead><tr><th>Material</th><th class="right">În stoc</th><th class="right">Minim</th><th>Intrare / ieșire</th></tr></thead>
     <tbody>
     {% for s in items %}
@@ -26,8 +26,8 @@
         <td><b>{{ s.name }}</b></td>
         <td class="right nowrap {{ 'overdue' if s.qty <= s.min_qty }}">{{ '%g'|format(s.qty) }} {{ s.unit }}</td>
         <td class="right muted nowrap">{{ '%g'|format(s.min_qty) }}</td>
-        <td style="width:520px">
-          <form method="post" action="{{ url_for('admin_stock_move', item_id=s.id) }}" class="row" style="flex-wrap:nowrap">
+        <td class="stk-td" style="width:520px">
+          <form method="post" action="{{ url_for('admin_stock_move', item_id=s.id) }}" class="row stk-form" style="flex-wrap:nowrap">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <select name="dir" style="flex:0 0 110px"><option value="in">+ Intrare</option><option value="out">− Ieșire</option></select>
             <input name="qty" placeholder="cant." style="flex:0 0 80px" inputmode="decimal">
@@ -43,7 +43,7 @@
 
 <div class="card">
   <h2>Ultimele mișcări</h2>
-  <table>
+  <table class="m-cards">
     <thead><tr><th>Data</th><th>Material</th><th class="right">Cantitate</th><th>Motiv</th><th>Caz</th><th>Cine</th></tr></thead>
     <tbody>
     {% for m in moves %}

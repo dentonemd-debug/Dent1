@@ -80,7 +80,7 @@
     <h2 style="margin:0">Modalitate de plată <span class="badge" style="background:#eef2ff;color:#3538cd">intern · nu apare pe raport</span></h2>
     {% if st %}<span class="shrink badge {{ 'st-gata' if st.status == 'facturat' else 'st-productie' if st.status == 'trimis' else 'st-aprobare' }}">{{ SETTLE_STATUS[st.status] }}</span>{% endif %}
   </div>
-  {% if billing_missing %}<p class="small" style="color:var(--warn);margin:4px 0 10px">Lipsesc datele pentru factură (denumire juridică, IDNO). Le completezi la <a href="{{ url_for('admin_users') }}">Utilizatori → Gestionează</a>.</p>{% endif %}
+  {% if billing_missing %}<p class="small" style="color:var(--warn);margin:4px 0 10px">Lipsesc datele pentru factură (denumire juridică, IDNO). Le completezi la {% if can('users') %}<a href="{{ url_for('admin_users') }}">Utilizatori → Gestionează</a>{% else %}Utilizatori → Gestionează (administratorul){% endif %}.</p>{% endif %}
   {% if st_mismatch %}<p class="small" style="color:var(--danger);margin:4px 0 10px"><b>Atenție:</b> totalul raportului s-a schimbat după ce ai salvat modalitatea de plată. Salveaz-o din nou.</p>{% endif %}
   {% if st %}
   <dl class="meta" style="grid-template-columns:1fr auto;margin-bottom:10px">

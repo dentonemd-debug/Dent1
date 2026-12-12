@@ -43,7 +43,7 @@
 
 {% if d.summary %}
 <div class="card table-card" style="max-width:720px;margin-top:16px">
-  <table><thead><tr><th>Rezumat pe manopere</th><th class="right">Cant.</th><th class="right">Tarif</th><th class="right">Total</th></tr></thead>
+  <table class="m-cards"><thead><tr><th>Rezumat pe manopere</th><th class="right">Cant.</th><th class="right">Tarif</th><th class="right">Total</th></tr></thead>
   <tbody>{% for s in d.summary %}<tr><td>{{ s.work }}</td><td class="right">{{ '%g'|format(s.qty) }}</td><td class="right nowrap">{{ s.rate|money(s.currency) }}</td><td class="right nowrap">{{ s.total|money(s.currency) }}</td></tr>{% endfor %}</tbody></table>
 </div>
 {% endif %}
