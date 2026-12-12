@@ -3186,6 +3186,14 @@ def lab_cases_at_cam():
     return out
 
 
+def cam_client_label(c):
+    """În Șarje: tehnicianul (clientul) și laboratorul lui — la același laborator pot fi mai mulți tehnicieni."""
+    who, lab = (c["doctor_name"] or "").strip(), (c["clinic"] or "").strip()
+    if who and lab and who.lower() != lab.lower():
+        return f"{who} · {lab}"
+    return who or lab or "—"
+
+
 def batch_rows():
     """Lucrările din „Șarje”: tot ce e acum la o etapă CAM — cazurile clienților CAM și cazurile 1LAB ajunse la Producție CAM."""
     rows = []
@@ -3195,7 +3203,7 @@ def batch_rows():
             if not st or cs["blocked"] or it["gate"]:
                 continue
             n_steps = len(item_steps(it["work_type_id"]))
-            rows.append(dict(key=f"{c['id']}:{it['id']}:{st['id']}", c=c, lab=False, client=c["clinic"] or c["doctor_name"] or "—",
+            rows.append(dict(key=f"{c['id']}:{it['id']}:{st['id']}", c=c, lab=False, client=cam_client_label(c),
                              work=(it["name"] or "Lucrare") + (f" · {st['name']}" if n_steps > 1 else ""),
                              qty=f"{it['quantity'] or 1}", materials=[it["material"] or guess_material(it["name"])]))
     for r in lab_cases_at_cam():
@@ -3705,7 +3713,7 @@ def shift_files_zip():
     ids = sorted({int(k.split(":")[0]) for k in request.args.get("k", "").split(",") if k.split(":")[0].isdigit()})
     who = {}
     for r in batch_rows():
-        who.setdefault(r["c"]["id"], ("1LAB_" + clean(r["sub"] or "1LAB", 40)) if r["lab"] else clean(r["client"], 40))
+        who.setdefault(r["c"]["id"], ("1LAB_" + clean(r["sub"] or "1LAB", 40)) if r["lab"] else clean(r["c"]["clinic"] or r["c"]["doctor_name"] or "CAM", 40))
     buf, used = io.BytesIO(), set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for cid in ids:
