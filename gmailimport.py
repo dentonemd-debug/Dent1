@@ -65,9 +65,12 @@ def parse(raw):
                 files.append((fn, data))
     links = sorted(set(LINK_RE.findall(text + "\n" + html)))
     nul = lambda t: (t or "").replace("\x00", "")     # Postgres nu acceptă caracterul NUL în text
+    auto = bool(msg.get("List-Unsubscribe") or msg.get("List-Id")
+                or re.search(r"(no-?reply|do-?not-?reply|mailer-daemon|notification|newsletter|news@|info@.*\.(com|net)$)", (addr or "").lower())
+                or (msg.get("Auto-Submitted") or "").lower().startswith("auto-") or (msg.get("Precedence") or "").lower() in ("bulk", "list"))
     return dict(msg_id=nul(msg.get("Message-ID") or "").strip(), from_email=nul(addr).lower(), from_name=nul(name or addr),
                 subject=nul(_h(msg.get("Subject"))).strip(), body=nul(text).strip()[:6000], received_at=when, files=files,
-                links=[nul(x) for x in links])
+                links=[nul(x) for x in links], auto=auto)
 
 
 FAILED = []   # erorile pe emailuri individuale din ultima sincronizare
@@ -84,7 +87,9 @@ def fetch(user, password, since, known, save, budget=7.0, limit=6):
         M.login(user, password)
         M.select("INBOX", readonly=False)
         # toate emailurile primite (și cele fără fișiere), fără reclame / rețele sociale / notificări automate
-        query = f'after:{since} -label:{LABEL} -category:promotions -category:social -category:updates -category:forums'
+        # fără filtre pe categoriile Gmail: Gmail pune uneori comenzile clienților la „Updates”/„Forums” chiar dacă
+        # apar în Inbox; reclamele și notificările automate se recunosc mai jos după antet (List-Unsubscribe, no-reply)
+        query = f'in:inbox after:{since} -label:{LABEL}'
         typ, data = M.uid("search", None, "X-GM-RAW", '"' + query.replace('"', "") + '"')
         uids = (data[0] or b"").split() if typ == "OK" else []
         uids = uids[::-1]          # cele mai noi întâi: un email vechi problematic nu mai blochează comenzile noi
@@ -98,6 +103,9 @@ def fetch(user, password, since, known, save, budget=7.0, limit=6):
                 if typ != "OK" or not d or not isinstance(d[0], tuple):
                     continue
                 m = parse(d[0][1])
+                if m.get("auto"):          # newsletter / notificare automată: se marchează și se sare
+                    M.uid("store", uid, "+X-GM-LABELS", f'("{LABEL}")')
+                    continue
                 if not (m["msg_id"] and known(m["msg_id"])):
                     save(m)
                     out.append(m["subject"])
