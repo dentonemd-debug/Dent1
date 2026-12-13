@@ -66,7 +66,7 @@ def parse(raw):
     links = sorted(set(LINK_RE.findall(text + "\n" + html)))
     nul = lambda t: (t or "").replace("\x00", "")     # Postgres nu acceptă caracterul NUL în text
     auto = bool(msg.get("List-Unsubscribe") or msg.get("List-Id")
-                or re.search(r"(no-?reply|do-?not-?reply|mailer-daemon|notification|newsletter|news@|info@.*\.(com|net)$)", (addr or "").lower())
+                or re.search(r"(no-?reply|do-?not-?reply|mailer-daemon|notification|newsletter)", (addr or "").lower())
                 or (msg.get("Auto-Submitted") or "").lower().startswith("auto-") or (msg.get("Precedence") or "").lower() in ("bulk", "list"))
     return dict(msg_id=nul(msg.get("Message-ID") or "").strip(), from_email=nul(addr).lower(), from_name=nul(name or addr),
                 subject=nul(_h(msg.get("Subject"))).strip(), body=nul(text).strip()[:6000], received_at=when, files=files,
