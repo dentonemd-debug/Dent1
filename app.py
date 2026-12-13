@@ -4096,10 +4096,16 @@ def gmail_sync(force=False, budget=7.0):
             ex("INSERT INTO inbox_files (mail_id, filename, stored_name, size) VALUES (?,?,?,?)", (mid, fn[:200], stored, len(data)))
 
     try:
+        gmailimport.FAILED.clear()
         got, left = gmailimport.fetch(user, pw, since, known, save, budget=budget, limit=25)
-        meta_set("gmail_error", "")
+        if gmailimport.FAILED:
+            app.logger.error("gmail: emailuri neimportate: %s", gmailimport.FAILED)
+            meta_set("gmail_error", f"{now_local().strftime('%d.%m %H:%M')} · {len(gmailimport.FAILED)} email(uri) nu s-au putut importa: {gmailimport.FAILED[0][:160]}")
+        else:
+            meta_set("gmail_error", "")
         return dict(n=len(got), left=left)
     except Exception as e:   # parolă greșită, IMAP indisponibil etc.: se arată în pagină
+        app.logger.error("gmail sync: %s", e)
         meta_set("gmail_error", f"{now_local().strftime('%d.%m %H:%M')} · {str(e)[:200]}")
         return dict(error=str(e))
     finally:

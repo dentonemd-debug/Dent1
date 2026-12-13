@@ -64,8 +64,13 @@ def parse(raw):
             if data:
                 files.append((fn, data))
     links = sorted(set(LINK_RE.findall(text + "\n" + html)))
-    return dict(msg_id=(msg.get("Message-ID") or "").strip(), from_email=addr.lower(), from_name=name or addr,
-                subject=_h(msg.get("Subject")).strip(), body=text.strip()[:6000], received_at=when, files=files, links=links)
+    nul = lambda t: (t or "").replace("\x00", "")     # Postgres nu acceptă caracterul NUL în text
+    return dict(msg_id=nul(msg.get("Message-ID") or "").strip(), from_email=nul(addr).lower(), from_name=nul(name or addr),
+                subject=nul(_h(msg.get("Subject"))).strip(), body=nul(text).strip()[:6000], received_at=when, files=files,
+                links=[nul(x) for x in links])
+
+
+FAILED = []   # erorile pe emailuri individuale din ultima sincronizare
 
 
 def fetch(user, password, since, known, save, budget=7.0, limit=6):
@@ -82,19 +87,28 @@ def fetch(user, password, since, known, save, budget=7.0, limit=6):
         query = f'after:{since} -label:{LABEL} -category:promotions -category:social -category:updates -category:forums'
         typ, data = M.uid("search", None, "X-GM-RAW", '"' + query.replace('"', "") + '"')
         uids = (data[0] or b"").split() if typ == "OK" else []
+        uids = uids[::-1]          # cele mai noi întâi: un email vechi problematic nu mai blochează comenzile noi
+        errors = []
         for uid in uids[:limit]:
             if time.time() - t0 > budget:
                 break
-            typ, d = M.uid("fetch", uid, "(BODY.PEEK[])")
-            if typ != "OK" or not d or not isinstance(d[0], tuple):
-                continue
             seen += 1
-            m = parse(d[0][1])
-            if not (m["msg_id"] and known(m["msg_id"])):
-                save(m)
-                out.append(m["subject"])
-            M.uid("store", uid, "+X-GM-LABELS", f'("{LABEL}")')
+            try:
+                typ, d = M.uid("fetch", uid, "(BODY.PEEK[])")
+                if typ != "OK" or not d or not isinstance(d[0], tuple):
+                    continue
+                m = parse(d[0][1])
+                if not (m["msg_id"] and known(m["msg_id"])):
+                    save(m)
+                    out.append(m["subject"])
+                M.uid("store", uid, "+X-GM-LABELS", f'("{LABEL}")')
+            except imaplib.IMAP4.abort:
+                raise
+            except Exception as e:  # un singur email stricat nu oprește importul celorlalte
+                errors.append(f"{e.__class__.__name__}: {str(e)[:150]}")
         left = max(0, len(uids) - seen)
+        if errors:
+            FAILED.extend(errors)
     finally:
         try:
             M.logout()
