@@ -926,3 +926,9 @@ tr.wt-dragging td{background:#eef2ff}
   .fd-item .fd-move select{max-width:none;width:auto}
 }
 @media (max-width:700px){.fd-item .fd-move select{width:auto!important;min-width:0}}
+
+/* Comenzi 1LAB CAM: cazurile 1LAB aflate la CAM */
+.lab-tag{display:inline-block;margin-left:4px;font-size:10.5px;font-weight:800;letter-spacing:.04em;color:#fff;background:#800020;border-radius:5px;padding:1px 5px;vertical-align:1px}
+.cases-tbl tr.from-lab td:first-child{box-shadow:inset 3px 0 0 #800020}
+.tabs a.tab-lab{border:1.5px solid #800020;color:#800020}
+.tabs a.tab-lab.on{background:#800020;color:#fff}

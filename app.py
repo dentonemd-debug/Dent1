@@ -1827,8 +1827,66 @@ def cases():
                     WHERE c.doctor_id=? AND c.status IN ('aprobare','gata') ORDER BY c.status, c.due_date""", (g.user["id"],))
     progress = {r["id"]: tracks_summary(case_tracks(r)) for r in rows[:200]
                 if r["status"] not in ("livrat", "anulat", "gata")}
+    # 1LAB CAM: cazurile 1LAB ajunse acum la o etapă CAM apar în aceeași listă (eticheta „1LAB”), ca să nu se piardă
+    lab_rows = []
+    if g.user["role"] != "doctor" and cur_div() == "cam" and not search:
+        lab_rows = cam_lab_rows()
+        if mine and g.user["role"] == "tech":
+            lab_rows = [r for r in lab_rows if g.user["name"] in r["cam_takers"]]
+        for r in lab_rows:
+            progress[r["id"]] = r["cam_progress"]
+        if status == "delalab":
+            rows = lab_rows
+        elif status in ("active", "productie"):
+            rows = sorted(list(rows) + lab_rows, key=lambda r: (r["created_at"] or "", r["id"]), reverse=True)
     return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts, todo=todo,
-                           progress=progress)
+                           progress=progress, n_from_lab=len(lab_rows))
+
+
+MAT_DOT = {"Sinter CrCo": "🟧", "Zirconiu": "🟦", "Titan": "⬜", "PMMA": "🟪", "Printare": "🟩", "Altele": "⬛"}
+
+
+def cam_lab_rows():
+    """Cazurile 1LAB aflate acum la o etapă CAM, ca rânduri pentru lista Comenzi · 1LAB CAM (unul pe caz)."""
+    by = {}
+    for r in lab_cases_at_cam():
+        c = r["c"]
+        row = by.get(c["id"])
+        if row is None:
+            n = q("""SELECT (SELECT COUNT(*) FROM files WHERE case_id=?) AS f, (SELECT COUNT(*) FROM comments WHERE case_id=?) AS m""",
+                  (c["id"], c["id"]), one=True)
+            row = by[c["id"]] = dict(c, n_files=n["f"], n_comments=n["m"], from_lab=True, cam_parts=[], cam_takers=set(),
+                                     tech_name=None, status="productie")
+        nm = r["step"]["name"]
+        short = re.split(r"\s[-–—]\s", nm, maxsplit=1)
+        short = short[1] if len(short) > 1 else nm
+        mats = list(dict.fromkeys(p["material"] for p in r["parts"])) or ["Altele"]
+        for m in mats:
+            row["cam_parts"].append(f"{MAT_DOT.get(m, '⬛')} {m} · {short}" + (f" · {r['taker']}" if r["taker"] else ""))
+        if r["taker"]:
+            row["cam_takers"].add(r["taker"])
+            row["tech_name"] = row["tech_name"] or r["taker"]
+    out = list(by.values())
+    for row in out:
+        row["cam_progress"] = "; ".join(dict.fromkeys(row["cam_parts"]))
+    return out
+
+
+_lab_at_cam_n = {"t": 0, "n": 0}
+
+
+@app.context_processor
+def inject_lab_at_cam():
+    """Cercul roșu de lângă „Comenzi” la 1LAB CAM: câte cazuri 1LAB așteaptă acum la CAM (recalculat cel mult o dată pe minut)."""
+    if g.get("user") is None or g.user["role"] == "doctor" or not is_lab() or cur_div() != "cam":
+        return {}
+    if time.time() - _lab_at_cam_n["t"] > 60:
+        try:
+            _lab_at_cam_n["n"] = len({r["c"]["id"] for r in lab_cases_at_cam()})
+        except Exception:
+            get_db().rollback()
+        _lab_at_cam_n["t"] = time.time()
+    return dict(lab_at_cam=_lab_at_cam_n["n"])
 
 
 FDI_TEETH = [str(q_ * 10 + n) for q_ in (1, 2, 3, 4) for n in range(1, 9)]
