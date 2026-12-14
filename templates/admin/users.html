@@ -65,7 +65,7 @@
 {% endmacro %}
 {% block content %}
 <div class="head"><div><h1>Utilizatori</h1><p class="muted" style="margin:0">{% if tab == 'clienti' %}Doctorii nu se pot înregistra singuri. Laboratorul le creează contul.{% elif tab == 'cereri' %}Clinici care au aplicat din site. „Creează cont” completează formularul cu datele lor.{% else %}Conturile celor care lucrează în laborator.{% endif %}</p></div>
-  {% if tab != 'cereri' %}<div class="shrink"><a class="btn primary" href="#cont-nou" onclick="document.getElementById('cont-nou').open=true">{{ '+ Client nou' if tab == 'clienti' else '+ Angajat nou' }}</a></div>{% endif %}</div>
+  {% if tab != 'cereri' %}<div class="shrink" style="display:flex;gap:8px;flex-wrap:wrap">{% if tab == 'clienti' %}<a class="btn" href="{{ url_for('clients_pdf') }}" target="_blank">⬇ Export PDF clienți</a>{% endif %}<a class="btn primary" href="#cont-nou" onclick="document.getElementById('cont-nou').open=true">{{ '+ Client nou' if tab == 'clienti' else '+ Angajat nou' }}</a></div>{% endif %}</div>
 
 <nav class="utabs">
   <a href="{{ url_for('admin_users', tab='clienti') }}" class="{{ 'on' if tab == 'clienti' }}">Clienți {{ DIV().name }} <i>{{ clients|selectattr('active')|list|length }}</i></a>

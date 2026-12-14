@@ -6520,6 +6520,29 @@ def purge_user(user):
     return back
 
 
+@app.route("/admin/utilizatori/clienti.pdf")
+@perm_required("users")
+def clients_pdf():
+    """Clienții activi 1LAB și 1LAB CAM într-un PDF (coloanele goale la toți nu apar)."""
+    import clients_pdf as cp
+    sections = []
+    for dv in DIVISIONS:
+        rows = []
+        for u in q("""SELECT u.*, k.name AS kname FROM users u LEFT JOIN clinics k ON k.id=u.clinic_id
+                      WHERE u.role='doctor' AND u.division=? AND u.active=1 AND u.email NOT IN (?,?)
+                      ORDER BY LOWER(COALESCE(NULLIF(u.clinic,''), k.name, u.name)), LOWER(u.name)""",
+                   (dv, INTERNAL_CLIENT_EMAIL, DEMO_SEP_EMAIL)):
+            disc = u["discount"] or 0
+            rows.append(dict(clinic=u["clinic"] or u["kname"] or "", name=u["name"], phone=u["phone"] or "",
+                             email=u["email"] if "@" in (u["email"] or "") else "", legal_name=u["legal_name"] or "",
+                             idno=u["idno"] or "", legal_address=u["legal_address"] or "",
+                             discount=f"{disc:g}%" if disc else ""))
+        sections.append((f"Clienți {DIVISIONS[dv]['name']}", rows))
+    data = cp.build(sections, now_local().strftime("%d.%m.%Y %H:%M"))
+    return Response(data, mimetype="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename=Clienti_1LAB_{today_local().isoformat()}.pdf"})
+
+
 @app.route("/admin/utilizatori/<int:user_id>", methods=["POST"])
 @perm_required("users")
 def admin_user_update(user_id):
