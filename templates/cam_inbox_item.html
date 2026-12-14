@@ -56,9 +56,10 @@
     {% endif %}
     <div class="field"><label>{{ 'Lucrări · cantitate' if dv == 'lab' else 'Servicii · cantitate' }}</label>
       {% for k in range(1, 7) %}{% set gi = (guess['items'][k-1] if guess['items']|length >= k else none) if dv == 'cam' else none %}
-      <div class="row ib-item" style="gap:6px;margin-bottom:6px{% if k > 1 and not gi %};display:none{% endif %}" data-k="{{ k }}">
-        <select name="{{ dv }}_wt{{ k }}" style="flex:1"><option value="">—</option>{% for c in X.wts %}<option value="{{ c.id }}" data-name="{{ c.name }}" data-cur="{{ c.currency }}" data-unit="{{ c.unit }}" data-stl="{{ c.price }}" data-cad="{{ c.price_cad if c.price_cad is not none else c.price }}" {{ 'selected' if gi and gi[0] == c.id }}>{{ c.name }}</option>{% endfor %}</select>
-        <input name="{{ dv }}_qty{{ k }}" type="number" min="0" step="1" value="{{ gi[1] if gi else 1 }}" style="width:80px"></div>
+      <div class="row ib-item" style="gap:6px;margin-bottom:10px;flex-wrap:wrap{% if k > 1 and not gi %};display:none{% endif %}" data-k="{{ k }}">
+        <select name="{{ dv }}_wt{{ k }}" style="flex:1 1 100%;min-width:0"><option value="">—</option>{% for c in X.wts %}<option value="{{ c.id }}" data-name="{{ c.name }}" data-cur="{{ c.currency }}" data-unit="{{ c.unit }}" data-stl="{{ c.price }}" data-cad="{{ c.price_cad if c.price_cad is not none else c.price }}" {{ 'selected' if gi and gi[0] == c.id }}>{{ c.name }}</option>{% endfor %}</select>
+        <div class="ib-full small" style="flex:1 1 100%;font-weight:600;line-height:1.35;margin:-2px 2px 0" hidden></div>
+        <label class="muted small" style="display:flex;align-items:center;gap:6px;margin:0">Cantitate <input name="{{ dv }}_qty{{ k }}" type="number" min="0" step="1" value="{{ gi[1] if gi else 1 }}" style="width:90px"></label></div>
       {% endfor %}
       <button type="button" class="btn link sm" data-ib-more>+ încă {{ 'o lucrare' if dv == 'lab' else 'un serviciu' }}</button></div>
     {% if dv == 'lab' %}<div class="field"><label>Dinți</label><input name="teeth" placeholder="ex. 14, 15, 16"></div>{% endif %}
@@ -170,8 +171,18 @@ document.getElementById('ib-zip')?.addEventListener('click', async e => {
     if (ok) { save(); location.reload(); } else { a.disabled = false; a.textContent = '👁 Vizualizează tot'; } });
 })();
 </script>
+<script>
+// denumirea completă a serviciului ales, sub listă (lista închisă taie denumirile lungi)
+document.querySelectorAll('.ib-item select').forEach(sel => {
+  const box = sel.parentElement.querySelector('.ib-full');
+  const upd = () => { const o = sel.selectedOptions[0]; const t = o && o.value ? o.textContent.trim() : '';
+    box.textContent = t; box.hidden = !t || sel.scrollWidth <= sel.clientWidth && t.length < 34; };
+  sel.addEventListener('change', upd); new MutationObserver(upd).observe(sel, {subtree: true, characterData: true, childList: true}); upd();
+});
+</script>
 {% if models %}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
-<script type="module" src="{{ url_for('static', filename='viewer.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='viewer.js') }}">
+</script>
 {% endif %}
 {% endblock %}
