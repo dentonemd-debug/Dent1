@@ -520,6 +520,8 @@ def migrate():
         changed = True
     if seed_separation(db):
         changed = True
+    if fix_cam_only_techs(db):
+        changed = True
     if seed_cam_link(db):
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='model_unit_steps'").fetchone():
@@ -796,6 +798,28 @@ DEPT_GUESS = [  # (cuvinte din denumirea etapei, departament) — primul care se
 
 SEPARATION_NAME = "Separare structură în Blender"
 DEMO_SEP_EMAIL = "demo-separare@1lab.md"
+
+
+CAM_ONLY_TECHS = [("ion", "don"), ("culis", "mihai"), ("tudor", "condrea")]   # cerut 14.12.2026: lucrează doar la 1LAB CAM
+
+
+def fix_cam_only_techs(db):
+    """O singură dată: tehnicienii de la 1LAB CAM au acces doar la 1LAB CAM (nu mai bifează etapele 1LAB)."""
+    import unicodedata
+    if db.execute("SELECT 1 FROM app_meta WHERE k='cam_only_techs'").fetchone():
+        return False
+    fold = lambda t: unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+    done = []
+    for u in db.execute("SELECT id, name FROM users WHERE role='tech'").fetchall():
+        words = re.findall(r"[a-z]+", fold(u["name"]))
+        for want in CAM_ONLY_TECHS:
+            if all(any(w.startswith(x) for w in words) for x in want):
+                db.execute("UPDATE users SET divisions='cam', division='cam' WHERE id=?", (u["id"],))
+                done.append(u["name"])
+                break
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_only_techs', ?)", (json.dumps(done, ensure_ascii=False),))
+    app.logger.warning("Doar 1LAB CAM: %s", ", ".join(done) or "niciunul găsit")
+    return True
 
 
 def seed_separation(db):
