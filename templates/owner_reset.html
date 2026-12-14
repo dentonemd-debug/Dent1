@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Resetare parolă · 1lab.md</title>
+<link rel="icon" href="/favicon.ico?v=3" sizes="48x48">
+<link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='brand/favicon.svg') }}?v=3">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="login">
+  <div class="art">
+    <a class="brand" href="{{ url_for('index') }}" aria-label="1LAB"><img src="{{ url_for('static', filename='brand/logo-dark.svg') }}" alt="1LAB Dental Laboratory"></a>
+    <div>
+      <h1>Resetare parolă</h1>
+      <p>Setează o parolă nouă pentru contul administratorului principal.</p>
+    </div>
+    <p class="small">© 1LAB</p>
+  </div>
+  <div class="form">
+    <div class="card">
+      <h1>Parolă nouă</h1>
+      <p class="muted" style="margin-top:0">Cont: <b>{{ email }}</b></p>
+      {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="cod" value="{{ cod }}">
+        <div class="field"><label>Parolă nouă (minim 10 caractere)</label><input type="password" name="password" id="pw1" required minlength="10" autocomplete="new-password"></div>
+        <div class="field"><label>Repetă parola</label><input type="password" name="password2" id="pw2" required minlength="10" autocomplete="new-password"></div>
+        <label style="display:flex;gap:8px;align-items:center;margin:0 0 14px"><input type="checkbox" onclick="for(const i of [pw1,pw2]) i.type=this.checked?'text':'password'"> Arată parola</label>
+        <button class="btn primary" style="width:100%">Salvează parola</button>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

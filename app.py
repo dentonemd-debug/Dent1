@@ -1609,6 +1609,34 @@ def first_setup():
     return render_template("setup.html", error=error, cod=given)
 
 
+@app.route("/resetare-owner", methods=["GET", "POST"])
+def owner_reset():
+    """Resetarea parolei administratorului principal (owner) când nu mai poate intra.
+    Merge doar cu codul din variabila OWNER_RESET_TOKEN (Vercel); fără ea pagina dă 404.
+    După resetare, variabila se șterge din Vercel."""
+    import hmac
+    token = os.environ.get("OWNER_RESET_TOKEN", "")
+    given = request.values.get("cod", "")
+    if DEMO_MODE or len(token) < 12 or not hmac.compare_digest(given, token):
+        abort(404)
+    owner = q("SELECT * FROM users WHERE is_owner=1 ORDER BY id LIMIT 1", one=True)
+    if not owner:
+        abort(404)
+    error = None
+    if request.method == "POST":
+        pw = request.form.get("password", "")
+        if len(pw) < 10:
+            error = "Parola trebuie să aibă cel puțin 10 caractere."
+        elif pw != request.form.get("password2", ""):
+            error = "Parolele nu coincid."
+        else:
+            ex("UPDATE users SET password_hash=?, active=1 WHERE id=?", (generate_password_hash(pw), owner["id"]))
+            session.clear()
+            flash("Parola administratorului principal a fost schimbată. Intră cu parola nouă, apoi șterge OWNER_RESET_TOKEN din Vercel.", "ok")
+            return redirect(url_for("login"))
+    return render_template("owner_reset.html", error=error, cod=given, email=owner["email"])
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
