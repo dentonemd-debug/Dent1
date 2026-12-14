@@ -6720,6 +6720,24 @@ def services_import():
     return render_template("admin/services_import.html", changes=changes)
 
 
+CAM_GROUPS = [("Sinter CrCo", "SINTER"), ("Zirconiu", "ZIRCONIU"), ("Titan", "TITAN"), ("PMMA", "PMMA"),
+              ("Printare", "PRINTARE"), ("Altele", "ALTELE")]
+
+
+@app.route("/admin/etape/grupare", methods=["GET", "POST"])
+@perm_required("price_list")
+def cam_group_preview():
+    """Previzualizarea împărțirii serviciilor 1LAB CAM pe materiale (SINTER, ZIRCONIU, TITAN, PMMA, PRINTARE, ALTELE)."""
+    wts = q("""SELECT * FROM work_types WHERE division='cam' AND COALESCE(deleted,0)=0
+               ORDER BY category, pos, id""")
+    by = {lab: [] for _, lab in CAM_GROUPS}
+    lab_of = dict(CAM_GROUPS)
+    for w in wts:
+        mat = (w["material"] or "").strip() or guess_material(w["name"])
+        by[lab_of.get(mat, "ALTELE")].append(w)
+    return render_template("admin/cam_grouping.html", groups=[(lab, by[lab]) for _, lab in CAM_GROUPS], total=len(wts))
+
+
 @app.route("/admin/preturi", methods=["GET", "POST"])
 @perm_required("price_list")
 def admin_prices():

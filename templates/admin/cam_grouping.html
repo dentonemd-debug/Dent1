@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Grupare pe materiale · 1LAB CAM{% endblock %}
+{% block content %}
+<div class="head"><div><a class="muted" href="{{ url_for('admin_steps') }}">← Etape de lucru</a>
+  <h1>Grupare pe materiale · 1LAB CAM</h1>
+  <p class="muted">Previzualizare: așa s-ar împărți cele {{ total }} servicii CAM pe categorii. <b>Nu s-a schimbat nimic încă.</b>
+  Categoria actuală e scrisă cu gri lângă fiecare serviciu.</p></div></div>
+{% for lab, ws in groups %}
+<div class="card table-card" style="margin-bottom:14px">
+  <div style="padding:12px 16px;font-weight:800;font-size:15px;background:var(--bg-soft,#f6f7f9)">{{ loop.index }}. {{ lab }} <span class="muted small" style="font-weight:500">· {{ ws|length }} {{ 'serviciu' if ws|length == 1 else 'servicii' }}</span></div>
+  {% if ws %}<table class="m-cards"><tbody>
+  {% for w in ws %}<tr style="{{ 'opacity:.5' if not w.active }}"><td><b>{{ w.name }}</b>{% if not w.active %} <span class="muted small">(inactiv)</span>{% endif %}</td>
+    <td class="muted small right">acum: {{ w.category or '—' }}</td></tr>{% endfor %}
+  </tbody></table>{% else %}<div class="muted small" style="padding:12px 16px">Niciun serviciu.</div>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}
