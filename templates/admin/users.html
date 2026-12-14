@@ -71,15 +71,15 @@
     var a=document.getElementById('cl-pdf'); if(!a) return;
     var mob=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints>1 && /Mac/.test(navigator.platform));
     if(!mob || !navigator.canShare) return;
+    // fișierul se pregătește dinainte: iPhone deschide partajarea doar imediat după atingere
+    var file=null, n='Clienti_1LAB_'+new Date().toISOString().slice(0,10)+'.pdf';
+    fetch(a.href,{credentials:'same-origin'}).then(function(r){ return r.ok ? r.blob() : null; }).then(function(b){
+      if(b) file=new File([b], n, {type:'application/pdf'});
+    }).catch(function(){});
     a.addEventListener('click', function(e){
-      e.preventDefault(); var t=a.textContent; a.textContent='Se pregătește…';
-      fetch(a.href,{credentials:'same-origin'}).then(function(r){ if(!r.ok) throw 0; return r.blob(); }).then(function(b){
-        var d=new Date(), n='Clienti_1LAB_'+d.toISOString().slice(0,10)+'.pdf';
-        var f=new File([b], n, {type:'application/pdf'});
-        a.textContent=t;
-        if(navigator.canShare({files:[f]})) return navigator.share({files:[f], title:n}).catch(function(){});
-        var u=URL.createObjectURL(b), x=document.createElement('a'); x.href=u; x.download=n; document.body.appendChild(x); x.click(); x.remove();
-      }).catch(function(){ a.textContent=t; location.href=a.href; });
+      if(!file || !navigator.canShare({files:[file]})) return;
+      e.preventDefault();
+      navigator.share({files:[file], title:n}).catch(function(){});
     });
   })();
   </script>{% endif %}<a class="btn primary" href="#cont-nou" onclick="document.getElementById('cont-nou').open=true">{{ '+ Client nou' if tab == 'clienti' else '+ Angajat nou' }}</a></div>{% endif %}</div>
