@@ -31,7 +31,7 @@
   <table>
     <tr><th>Când</th><th>Cui</th><th>Canal</th><th>Mesaj</th><th>Caz</th><th>Rezultat</th></tr>
     {% for n in log %}
-    <tr><td class="nowrap small">{{ n.created_at|dt }}</td><td>{{ n.user_name or '—' }}</td><td>{{ 'Email' if n.channel == 'email' else 'Telegram' }}</td>
+    <tr><td class="nowrap small">{{ n.created_at|dt }}</td><td>{{ n.user_name or '—' }}</td><td>{{ {'email': 'Email', 'link': 'Link resetare'}.get(n.channel, 'Telegram') }}</td>
       <td>{{ n.title }}</td><td>{{ n.code or '' }}</td>
       <td>{% if n.ok %}<span class="badge st-gata">trimis</span>{% else %}<span class="badge st-corecturi" title="{{ n.error }}">eroare</span> <span class="muted small">{{ n.error[:60] }}</span>{% endif %}</td></tr>
     {% else %}

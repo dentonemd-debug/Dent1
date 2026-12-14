@@ -6841,7 +6841,7 @@ def admin_users():
                          CASE u.role WHEN 'admin' THEN 0 WHEN 'reception' THEN 1 WHEN 'tech' THEN 2 ELSE 3 END, u.name""")
     clinic_names = [r["name"] for r in q("""SELECT name FROM clinics WHERE division=?
                                              ORDER BY status='client' DESC, lower(name)""", (cur_div(),))]
-    return render_template("admin/users.html", tab=tab, clients=clients, team=team, prefill=request.args, requests=requests_,
+    return render_template("admin/users.html", reset_link=session.pop("reset_link", None), tab=tab, clients=clients, team=team, prefill=request.args, requests=requests_,
                            clinic_names=clinic_names, all_depts=departments("lab"),
                            team_roles={k: v for k, v in ROLES.items() if k in STAFF_ROLES and (k != "admin" or is_owner())},
                            PERMISSIONS=PERMISSIONS, user_perms=user_perms, is_owner=is_owner, ROLE_DEFAULT_PERMS=ROLE_DEFAULT_PERMS)
@@ -6940,6 +6940,16 @@ def admin_user_update(user_id):
         else:
             ex("UPDATE users SET active=? WHERE id=?", (0 if user["active"] else 1, user_id))
             flash("Statusul contului a fost schimbat.", "ok")
+    elif action == "reset_link":
+        # link de resetare pe care adminul îl trimite pe Viber/WhatsApp — doar pentru echipa internă, nu pentru clienți
+        if user["role"] not in STAFF_ROLES or not user["active"]:
+            flash("Linkul de resetare se poate genera doar pentru conturile active ale echipei.", "error")
+        else:
+            token = _reset_serializer().dumps({"u": user["id"], "h": _reset_fp(user)})
+            session["reset_link"] = {"uid": user["id"], "url": public_url(url_for("reset_password", token=token))}
+            ex("INSERT INTO notif_log (user_id, case_id, channel, title, ok, error) VALUES (?,?,?,?,?,?)",
+               (user["id"], None, "link", f"Link de resetare a parolei generat de {g.user['name']}"[:200], 1, ""))
+        return redirect(url_for("admin_users", tab="echipa"))
     elif action == "password":
         pw = request.form.get("password", "")
         if len(pw) < 8:

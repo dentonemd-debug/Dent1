@@ -2,7 +2,7 @@
 {% block title %}Utilizatori{% endblock %}
 {% macro manage(u) %}
 {% if u.role != 'admin' or is_owner() or u.id == g.user.id %}
-          <details style="display:inline-block;text-align:left">
+          <details style="display:inline-block;text-align:left" {{ 'open' if reset_link and reset_link.uid == u.id }}>
             <summary class="btn sm">Gestionează</summary>
             <div class="card manage-pop">
               <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}">
@@ -45,9 +45,25 @@
                   <button class="btn sm" name="defaults" value="1" title="Drepturile standard ale rolului ales">Implicite rolului</button></div>
               </form>
               {% endif %}
-              <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:14px">
+              {% if u.role != 'doctor' and u.active %}
+              <div style="margin-top:14px">
+                <p class="muted small" style="margin:0 0 6px"><b>Parolă uitată</b></p>
+                {% if reset_link and reset_link.uid == u.id %}
+                <div class="row"><input readonly id="rl-{{ u.id }}" value="{{ reset_link.url }}" style="font-size:12px" onclick="this.select()">
+                  <button type="button" class="btn sm primary shrink" onclick="const i=document.getElementById('rl-{{ u.id }}');i.select();navigator.clipboard.writeText(i.value).then(()=>{this.textContent='Copiat ✓'})">Copiază</button></div>
+                <div class="muted small" style="margin-top:4px">Trimite-l pe Viber/WhatsApp. Valabil 1 oră, o singură dată.</div>
+                {% else %}
+                <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reset_link">
+                  <button class="btn sm">🔗 Generează link de resetare</button>
+                </form>
+                <div class="muted small" style="margin-top:4px">Îl trimiți tu; parola o alege omul.</div>
+                {% endif %}
+              </div>
+              {% endif %}
+              <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:10px">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="password">
-                <div class="row"><input name="password" placeholder="Parolă nouă" minlength="8" required><button class="btn sm shrink">Resetează</button></div>
+                <div class="row"><input name="password" placeholder="{{ 'sau setează tu o parolă nouă' if u.role != 'doctor' else 'Parolă nouă' }}" minlength="8" required><button class="btn sm shrink">Resetează</button></div>
               </form>
               <form method="post" action="{{ url_for('admin_user_update', user_id=u.id) }}" style="margin-top:14px">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="toggle">
