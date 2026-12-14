@@ -2373,7 +2373,7 @@ def case_detail(case_id):
                  JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? AND f.kind!='voce' ORDER BY f.id DESC""", (case_id,))
     if not is_lab():
         files = [f for f in files if not f["lab_only"]]
-    fgroups = None
+    fgroups, all_files = None, files
     if is_lab():
         dm = sort_case_files(c, q("SELECT * FROM files WHERE case_id=? ORDER BY id", (case_id,)))
         if dm:
@@ -2384,7 +2384,7 @@ def case_detail(case_id):
                 fs = [dict(f, why=dm[f["id"]][1]) for f in files if dm.get(f["id"], (None,))[0] == d]
                 if fs or d in want or d == file_dest.UNSORTED:
                     fgroups.append(dict(dest=d, label=FILE_GROUP_LABEL.get(d, d), files=fs))
-            files = [f for f in files if f["id"] not in dm]
+            all_files, files = files, [f for f in files if f["id"] not in dm]
     comments = q("""SELECT m.*, u.name AS author, u.role AS author_role, f.id AS audio_id FROM comments m
                     JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.audio_file_id
                     WHERE m.case_id=? ORDER BY m.id""", (case_id,))
@@ -2399,10 +2399,10 @@ def case_detail(case_id):
     stock = q("SELECT * FROM stock_items ORDER BY name") if is_lab() else []
     work_types = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
                       ORDER BY category = 'Colaborare laboratoare' DESC, category, id""", (c["division"],)), c["division"]) if can("case_prices") else []
-    models = [f for f in files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
-    tex_files = [f for f in files if os.path.splitext(f["filename"])[1].lower() in (".mtl", ".jpg", ".jpeg", ".png")]
-    images = [f for f in files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
-    dicoms = [f for f in files if is_dicom_file(f)]
+    models = [f for f in all_files if os.path.splitext(f["filename"])[1].lower() in MODEL_EXT]
+    tex_files = [f for f in all_files if os.path.splitext(f["filename"])[1].lower() in (".mtl", ".jpg", ".jpeg", ".png")]
+    images = [f for f in all_files if os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT]
+    dicoms = [f for f in all_files if is_dicom_file(f)]
     prices = client_prices(c["doctor_id"]) if can("case_prices") else {}
     items = case_items(case_id)
     tooth_color = {}
@@ -2413,7 +2413,7 @@ def case_detail(case_id):
         tooth_color = {t: ITEM_COLORS[0] for t in teeth_set(c["teeth"])}
     reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
                    WHERE r.case_id=? ORDER BY r.id""", (case_id,))
-    return render_template("case_detail.html", c=c, files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
+    return render_template("case_detail.html", c=c, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
                            techs=techs, stock=stock, models=models, tex_files=tex_files, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),

@@ -175,7 +175,7 @@
         </div>
       {% endfor %}
       </div>
-      {% if files %}<div class="fd-h" style="margin-top:14px"><b>Scanări, poze, documente</b> <span class="muted small">{{ files|length }}</span></div>{% endif %}
+      {% if rest_files %}<div class="fd-h" style="margin-top:14px"><b>Scanări, poze, documente</b> <span class="muted small">{{ rest_files|length }}</span></div>{% endif %}
       <script>
       (function(){
         var box=document.querySelector('.fd-groups'); if(!box) return;
@@ -202,7 +202,7 @@
       })();
       </script>
       {% endif %}
-      {% for f in files %}
+      {% for f in rest_files %}
         {{ frow(f) }}
       {% else %}
         {% if not fgroups %}<p class="muted">Niciun fișier încă.</p>{% endif %}
