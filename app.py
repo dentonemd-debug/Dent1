@@ -234,7 +234,8 @@ MIGRATIONS = {
               ("fixed_salary", "REAL"), ("fixed_currency", "TEXT NOT NULL DEFAULT 'MDL'"),   # salariul fix lunar
               ("depts", "TEXT NOT NULL DEFAULT ''"),   # departamentele tehnicianului (id-uri, „1,3”)
               ("division", "TEXT NOT NULL DEFAULT 'lab'"),   # clienți: partea căreia îi aparțin (lab | cam)
-              ("divisions", "TEXT NOT NULL DEFAULT ''")],    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
+              ("divisions", "TEXT NOT NULL DEFAULT ''"),
+              ("dept_only", "INTEGER NOT NULL DEFAULT 0")],  # bifează doar etapele departamentelor lui (ex. designerii CAD)    # echipă: părțile la care are acces („lab,cam”)  # la salariu fix: etapele bifate nu se plătesc separat
     # gate: lucrare care se face prima (ex. separare în Blender la 1LAB); celelalte lucrări din caz o așteaptă
     "work_types": [("gate", "INTEGER NOT NULL DEFAULT 0"), ("material", "TEXT NOT NULL DEFAULT ''"), ("price_cad", "REAL"), ("currency", "TEXT NOT NULL DEFAULT 'MDL'"),
                    ("category", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
@@ -521,6 +522,8 @@ def migrate():
     if seed_separation(db):
         changed = True
     if fix_cam_only_techs(db):
+        changed = True
+    if fix_cad_only_techs(db):
         changed = True
     if seed_cam_link(db):
         changed = True
@@ -819,6 +822,29 @@ def fix_cam_only_techs(db):
                 break
     db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_only_techs', ?)", (json.dumps(done, ensure_ascii=False),))
     app.logger.warning("Doar 1LAB CAM: %s", ", ".join(done) or "niciunul găsit")
+    return True
+
+
+CAD_ONLY_TECHS = [("arteom",), ("artiom",), ("dmitri", "statov"), ("baltat", "andrei")]   # cerut 14.12.2026: doar Design CAD
+
+
+def fix_cad_only_techs(db):
+    """O singură dată: designerii CAD lucrează la 1LAB și bifează doar etapele departamentului Design CAD."""
+    import unicodedata
+    if db.execute("SELECT 1 FROM app_meta WHERE k='cad_only_techs'").fetchone():
+        return False
+    dep = next((d for d in db.execute("SELECT id, name FROM departments").fetchall()
+                if "design" in (d["name"] or "").lower() or "cad" in (d["name"] or "").lower().split()), None)
+    fold = lambda t: unicodedata.normalize("NFKD", t or "").encode("ascii", "ignore").decode().lower()
+    done = []
+    if dep:
+        for u in db.execute("SELECT id, name FROM users WHERE role='tech'").fetchall():
+            words = re.findall(r"[a-z]+", fold(u["name"]))
+            if any(all(any(w.startswith(x) for w in words) for x in want) for want in CAD_ONLY_TECHS):
+                db.execute("UPDATE users SET divisions='lab', depts=?, dept_only=1 WHERE id=?", (str(dep["id"]), u["id"]))
+                done.append(u["name"])
+    db.execute("INSERT INTO app_meta (k, v) VALUES ('cad_only_techs', ?)", (json.dumps(done, ensure_ascii=False),))
+    app.logger.warning("Doar Design CAD (%s): %s", dep["name"] if dep else "departament negăsit", ", ".join(done) or "niciunul găsit")
     return True
 
 
@@ -5419,7 +5445,12 @@ def step_side_ok(c, step_id, user=None):
     if not u or u["role"] != "tech":
         return True
     side = "cam" if c["division"] == "cam" or step_id in cam_step_ids() else "lab"
-    return side in user_divs(u)
+    if side not in user_divs(u):
+        return False
+    if "dept_only" in u.keys() and u["dept_only"] and user_dept_ids(u):
+        st = q("SELECT dept_id FROM work_steps WHERE id=?", (step_id,), one=True)
+        return bool(st and st["dept_id"] in user_dept_ids(u))
+    return True
 
 
 def open_cam_ids(steps, cur, c):
@@ -5732,7 +5763,10 @@ def _case_step(case_id):
     dest = back if back.startswith("/") else url_for("case_detail", case_id=case_id) + "#etape"
     if request.form.get("action") in ("take", "done", "skip", "redo") and not step_side_ok(c, step_id):
         side = "1LAB CAM" if c["division"] == "cam" or step_id in cam_step_ids() else "1LAB"
-        flash(f"„{st['name']}” e o etapă {side}. O bifează tehnicienii de la {side}.", "error")
+        if side in user_divs():
+            flash(f"„{st['name']}” nu e în departamentul tău. O bifează colegii de la acel departament.", "error")
+        else:
+            flash(f"„{st['name']}” e o etapă {side}. O bifează tehnicienii de la {side}.", "error")
         return redirect(dest)
     label = track["name"] + (f" {track['teeth']}" if track["teeth"] else "")
     existing = q("SELECT * FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
@@ -6820,7 +6854,8 @@ def admin_user_update(user_id):
             perms = None if set(chosen) == set(ROLE_DEFAULT_PERMS.get(role, [])) else json.dumps(sorted(set(chosen)))
         divs = ",".join(d for d in DIVISIONS if request.form.get("div_" + d)) or "lab"
         depts = ",".join(str(d["id"]) for d in q("SELECT id FROM departments") if request.form.get(f"dept_{d['id']}"))
-        ex("UPDATE users SET role=?, perms=?, divisions=?, depts=? WHERE id=?", (role, perms, divs, depts, user_id))
+        ex("UPDATE users SET role=?, perms=?, divisions=?, depts=?, dept_only=? WHERE id=?",
+           (role, perms, divs, depts, 1 if request.form.get("dept_only") and depts else 0, user_id))
         flash(f"Drepturile pentru {user['name']} au fost salvate.", "ok")
     return redirect(url_for("admin_users", tab="clienti" if user["role"] == "doctor" else "echipa"))
 
