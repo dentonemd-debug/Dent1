@@ -820,7 +820,7 @@ def fix_cam_only_techs(db):
                 db.execute("UPDATE users SET divisions='cam', division='cam' WHERE id=?", (u["id"],))
                 done.append(u["name"])
                 break
-    db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_only_techs', ?)", (json.dumps(done, ensure_ascii=False),))
+    db.execute("INSERT OR IGNORE INTO app_meta (k, v) VALUES ('cam_only_techs', ?)", (json.dumps(done, ensure_ascii=False),))
     app.logger.warning("Doar 1LAB CAM: %s", ", ".join(done) or "niciunul găsit")
     return True
 
@@ -843,7 +843,7 @@ def fix_cad_only_techs(db):
             if any(all(any(w.startswith(x) for w in words) for x in want) for want in CAD_ONLY_TECHS):
                 db.execute("UPDATE users SET divisions='lab', depts=?, dept_only=1 WHERE id=?", (str(dep["id"]), u["id"]))
                 done.append(u["name"])
-    db.execute("INSERT INTO app_meta (k, v) VALUES ('cad_only_techs', ?)", (json.dumps(done, ensure_ascii=False),))
+    db.execute("INSERT OR IGNORE INTO app_meta (k, v) VALUES ('cad_only_techs', ?)", (json.dumps(done, ensure_ascii=False),))
     app.logger.warning("Doar Design CAD (%s): %s", dep["name"] if dep else "departament negăsit", ", ".join(done) or "niciunul găsit")
     return True
 
