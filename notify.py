@@ -62,6 +62,31 @@ def send_email(to, subject, title, lines, link=None, link_label="Deschide în 1L
                  {"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}"})
 
 
+def send_reset_email(to, first_name, link):
+    """Emailul cu linkul de resetare a parolei (doar pentru echipa laboratorului)."""
+    if not email_ready():
+        return False, "email neconfigurat"
+    hi = f"Bună, {html.escape(first_name)}," if first_name else "Bună,"
+    page = ("<div style='background:#f3f3f4;padding:28px 12px;font-family:Inter,Arial,sans-serif'>"
+            "<div style='max-width:520px;margin:auto;background:#fff;border:1px solid #e3e3e6;border-radius:10px;overflow:hidden'>"
+            "<div style='background:#0b0b0c;padding:20px 28px'><span style='display:inline-block;width:6px;height:6px;"
+            "background:#800020;margin-right:3px'></span><span style='color:#fff;font-weight:700;font-size:24px;"
+            "letter-spacing:-0.5px'>1LAB</span><div style='color:#8a929e;font-size:9px;letter-spacing:3px;margin-top:2px'>"
+            "DENTAL LABORATORY</div></div>"
+            "<div style='padding:28px;color:#1a1a1c;font-size:15px;line-height:1.55'>"
+            f"<p style='margin:0 0 12px'>{hi}</p>"
+            "<p style='margin:0 0 12px'>Ai cerut o parolă nouă pentru contul tău 1lab.md. Apasă butonul de mai jos ca să o setezi.</p>"
+            f"<p style='margin:24px 0'><a href='{html.escape(link)}' style='background:#800020;color:#fff;padding:12px 22px;"
+            "border-radius:6px;text-decoration:none;font-weight:600'>Setează parola nouă</a></p>"
+            "<p style='color:#666;font-size:13px;margin:0'>Linkul este valabil o oră și se poate folosi o singură dată. "
+            "Dacă nu tu ai cerut resetarea, ignoră acest email — parola rămâne neschimbată.</p></div></div></div>")
+    text = (f"{hi}\n\nAi cerut o parolă nouă pentru contul tău 1lab.md. Deschide linkul ca să o setezi:\n{link}\n\n"
+            "Linkul este valabil o oră și se poate folosi o singură dată. Dacă nu tu ai cerut resetarea, ignoră acest email.")
+    return _post("https://api.resend.com/emails",
+                 {"from": os.environ["MAIL_FROM"], "to": [to], "subject": "Resetarea parolei 1lab.md", "html": page, "text": text},
+                 {"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}"})
+
+
 def send_telegram(chat_id, title, lines, link=None, link_label="Deschide în 1LAB"):
     if not telegram_ready():
         return False, "telegram neconfigurat"

@@ -33,6 +33,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="field"><label>Email</label><input type="email" name="email" required autofocus></div>
         <div class="field"><label>Parolă</label><input type="password" name="password" required></div>
+        <p class="small" style="text-align:right;margin:-6px 0 14px"><a href="{{ url_for('forgot_password') }}">Am uitat parola</a></p>
         <button class="btn primary" style="width:100%">Intră</button>
       </form>
       <p class="muted small" style="margin-bottom:0">Nu aveți cont? <a href="{{ url_for('partner_apply') }}">Devino partener</a> · <a href="{{ url_for('index') }}">← 1lab.md</a></p>

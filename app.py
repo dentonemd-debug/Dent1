@@ -1609,32 +1609,74 @@ def first_setup():
     return render_template("setup.html", error=error, cod=given)
 
 
-@app.route("/resetare-owner", methods=["GET", "POST"])
-def owner_reset():
-    """Resetarea parolei administratorului principal (owner) când nu mai poate intra.
-    Merge doar cu codul din variabila OWNER_RESET_TOKEN (Vercel); fără ea pagina dă 404.
-    După resetare, variabila se șterge din Vercel."""
-    import hmac
-    token = os.environ.get("OWNER_RESET_TOKEN", "")
-    given = request.values.get("cod", "")
-    if DEMO_MODE or len(token) < 12 or not hmac.compare_digest(given, token):
-        abort(404)
-    owner = q("SELECT * FROM users WHERE is_owner=1 ORDER BY id LIMIT 1", one=True)
-    if not owner:
-        abort(404)
+# ---- Am uitat parola: doar pentru echipă (tehnicieni, recepție, admini din 1LAB și 1LAB CAM), nu pentru clienți ----
+RESET_MAX_AGE = 3600  # linkul e valabil o oră
+
+
+def _reset_serializer():
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(app.secret_key, salt="parola-uitata")
+
+
+def _reset_fp(user):
+    # amprenta parolei actuale: după schimbare, linkul vechi nu mai merge (o singură folosire)
+    return hashlib.sha256((user["password_hash"] or "").encode()).hexdigest()[:16]
+
+
+def _reset_user(token):
+    try:
+        data = _reset_serializer().loads(token, max_age=RESET_MAX_AGE)
+    except Exception:
+        return None
+    user = q("SELECT * FROM users WHERE id=? AND active=1", (data.get("u"),), one=True)
+    if not user or user["role"] not in STAFF_ROLES or data.get("h") != _reset_fp(user):
+        return None
+    return user
+
+
+@app.route("/parola-uitata", methods=["GET", "POST"])
+def forgot_password():
+    sent = False
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()[:160]
+        user = q("SELECT * FROM users WHERE email=? AND active=1", (email,), one=True) if email else None
+        if user and user["role"] in STAFF_ROLES:
+            key = f"pwreset:{user['id']}"
+            last = q("SELECT v FROM app_meta WHERE k=?", (key,), one=True)
+            now = int(time.time())
+            if not last or now - int(last["v"] or 0) > 120:  # cel mult un email la 2 minute
+                if last:
+                    ex("UPDATE app_meta SET v=? WHERE k=?", (str(now), key))
+                else:
+                    ex("INSERT INTO app_meta (k, v) VALUES (?, ?)", (key, str(now)))
+                token = _reset_serializer().dumps({"u": user["id"], "h": _reset_fp(user)})
+                ok, info = notify.send_reset_email(user["email"], (user["name"] or "").split()[0] if user["name"] else "",
+                                                   public_url(url_for("reset_password", token=token)))
+                if not ok:
+                    app.logger.warning("email resetare neexpediat pentru user %s: %s", user["id"], info)
+        # același răspuns pentru orice adresă (nu dezvăluim cine are cont)
+        sent = True
+    return render_template("forgot_password.html", sent=sent)
+
+
+@app.route("/parola-noua/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    user = _reset_user(token)
+    if not user:
+        return render_template("reset_password.html", invalid=True, error=None, email=None)
     error = None
     if request.method == "POST":
         pw = request.form.get("password", "")
-        if len(pw) < 10:
-            error = "Parola trebuie să aibă cel puțin 10 caractere."
+        if len(pw) < 8:
+            error = "Parola trebuie să aibă minim 8 caractere."
         elif pw != request.form.get("password2", ""):
             error = "Parolele nu coincid."
         else:
-            ex("UPDATE users SET password_hash=?, active=1 WHERE id=?", (generate_password_hash(pw), owner["id"]))
+            ex("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(pw), user["id"]))
             session.clear()
-            flash("Parola administratorului principal a fost schimbată. Intră cu parola nouă, apoi șterge OWNER_RESET_TOKEN din Vercel.", "ok")
+            flash("Parola a fost schimbată. Intră cu parola nouă.", "ok")
             return redirect(url_for("login"))
-    return render_template("owner_reset.html", error=error, cod=given, email=owner["email"])
+    return render_template("reset_password.html", invalid=False, error=error, email=user["email"])
 
 
 @app.route("/login", methods=["GET", "POST"])
