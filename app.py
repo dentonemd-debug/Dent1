@@ -6540,7 +6540,7 @@ def clients_pdf():
         sections.append((f"Clienți {DIVISIONS[dv]['name']}", rows))
     data = cp.build(sections, now_local().strftime("%d.%m.%Y %H:%M"))
     return Response(data, mimetype="application/pdf",
-                    headers={"Content-Disposition": f"inline; filename=Clienti_1LAB_{today_local().isoformat()}.pdf"})
+                    headers={"Content-Disposition": f"attachment; filename=Clienti_1LAB_{today_local().isoformat()}.pdf"})
 
 
 @app.route("/admin/utilizatori/<int:user_id>", methods=["POST"])
