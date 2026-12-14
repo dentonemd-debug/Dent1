@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Împărțirea fișierelor · 1LAB CAM{% endblock %}
+{% block content %}
+<div class="head"><div><a class="muted" href="{{ url_for('admin_steps') }}">← Etape de lucru</a>
+  <h1>Împărțirea fișierelor pe utilaje</h1>
+  <p class="muted" style="max-width:780px">Fiecare fișier de producție ajunge automat la SINTER CrCo, ZIRCONIU, TITAN, PMMA sau PRINTARE.
+  Întâi se citește <b>constructionInfo</b> (materialul ales în exocad pe fiecare dinte), apoi <b>cuvintele din nume</b> de mai jos,
+  apoi <b>lucrările din caz</b> (dacă e un singur material). Ce nu se poate deduce rămâne „Nesortat” și se trage cu mâna.</p></div></div>
+<form method="post" class="card" style="max-width:780px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label><b>Cuvinte din numele fișierului</b> · câte unul pe rând: <code>cuvânt = destinație</code></label>
+  <p class="muted small" style="margin:4px 0 8px">Destinații: {{ dests|join(' · ') }}. Cuvintele scurte (până la 3 litere, ex. „zr”, „ti”) trebuie să apară exact,
+  separate prin _ sau -. Cuvintele lungi pot fi și începutul unui cuvânt („titan” prinde și „titanium”).
+  Fișierele cu model / gingiva / antagonist merg mereu la PRINTARE. „waxup” și „slm” nu sunt în listă: pot fi și zirconiu, și metal.</p>
+  <textarea name="rules" rows="22" style="font-family:ui-monospace,Menlo,monospace;font-size:13px">{% for w, d in rules %}{{ w }} = {{ d }}
+{% endfor %}</textarea>
+  <div style="margin-top:10px"><button class="btn primary">Salvează</button></div>
+</form>
+{% endblock %}

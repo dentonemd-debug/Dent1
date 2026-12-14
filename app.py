@@ -262,7 +262,9 @@ MIGRATIONS = {
     "comments": [("audio_file_id", "INTEGER")],
     # poze făcute cu camera la scanare: etapa pe care o arată, nota, și dacă le vede și clinica
     "files": [("step_label", "TEXT NOT NULL DEFAULT ''"), ("note", "TEXT NOT NULL DEFAULT ''"),
-              ("lab_only", "INTEGER NOT NULL DEFAULT 0"), ("footprint", "TEXT")],  # amprenta STL pe platformă (calculată o dată)
+              ("lab_only", "INTEGER NOT NULL DEFAULT 0"), ("footprint", "TEXT"),
+              ("dest", "TEXT"), ("dest_why", "TEXT NOT NULL DEFAULT ''"), ("dest_manual", "INTEGER NOT NULL DEFAULT 0"),
+              ("ci_json", "TEXT")],  # unde merge fișierul în CAM (Sinter CrCo, Zirconiu…), de ce, și dacă a fost mutat cu mâna  # amprenta STL pe platformă (calculată o dată)
     "clinics": [("division", "TEXT NOT NULL DEFAULT 'lab'")],  # CRM: clinici (1LAB) sau laboratoare (1LAB CAM)  # mesaj vocal (fișier de tip „voce”)
     "payments": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
     "expenses": [("currency", "TEXT NOT NULL DEFAULT 'MDL'")],
@@ -2263,6 +2265,18 @@ def case_detail(case_id):
                  JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? AND f.kind!='voce' ORDER BY f.id DESC""", (case_id,))
     if not is_lab():
         files = [f for f in files if not f["lab_only"]]
+    fgroups = None
+    if is_lab():
+        dm = sort_case_files(c, q("SELECT * FROM files WHERE case_id=? ORDER BY id", (case_id,)))
+        if dm:
+            parts, _, has_print = case_cam_parts(c)
+            want = [d for d in FILE_GROUPS if d in parts or (d == "Printare" and has_print)]
+            fgroups = []
+            for d in FILE_GROUPS:
+                fs = [dict(f, why=dm[f["id"]][1]) for f in files if dm.get(f["id"], (None,))[0] == d]
+                if fs or d in want or d == file_dest.UNSORTED:
+                    fgroups.append(dict(dest=d, label=FILE_GROUP_LABEL.get(d, d), files=fs))
+            files = [f for f in files if f["id"] not in dm]
     comments = q("""SELECT m.*, u.name AS author, u.role AS author_role, f.id AS audio_id FROM comments m
                     JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.audio_file_id
                     WHERE m.case_id=? ORDER BY m.id""", (case_id,))
@@ -2291,7 +2305,7 @@ def case_detail(case_id):
         tooth_color = {t: ITEM_COLORS[0] for t in teeth_set(c["teeth"])}
     reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
                    WHERE r.case_id=? ORDER BY r.id""", (case_id,))
-    return render_template("case_detail.html", c=c, files=files, comments=comments, events=events, reopens=reopens,
+    return render_template("case_detail.html", c=c, files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
                            techs=techs, stock=stock, models=models, tex_files=tex_files, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
@@ -3469,7 +3483,163 @@ _plat_cache = {}
 PLAT_SKIP = re.compile(r"model|antag|gingiv|gum|scan|upperjaw|lowerjaw|maxilla|mandibul", re.I)
 
 
-def case_stl_files(c):
+# ---------- Fișierele de producție împărțite pe destinații CAM (Sinter CrCo, Zirconiu, Titan, PMMA, Printare…) ----------
+import file_dest
+FILE_GROUPS = file_dest.DESTS + [file_dest.UNSORTED, file_dest.REF]
+FILE_GROUP_LABEL = {"Sinter CrCo": "SINTER CrCo", "Zirconiu": "ZIRCONIU", "Titan": "TITAN", "PMMA": "PMMA",
+                    "Printare": "PRINTARE", "Altele": "ALTELE", file_dest.UNSORTED: "Nesortat · trage-l unde trebuie",
+                    file_dest.REF: "Nu se produc (proiect, referință)"}
+
+
+def file_rules():
+    row = q("SELECT v FROM app_meta WHERE k='file_rules'", one=True)
+    try:
+        return [tuple(x) for x in json.loads(row["v"])] if row else list(file_dest.DEFAULT_RULES)
+    except (ValueError, TypeError):
+        return list(file_dest.DEFAULT_RULES)
+
+
+def is_prod_file(c, f):
+    """Fișierele care se produc la CAM: la 1LAB cele de design, la clienții CAM toate modelele 3D și arhivele."""
+    n = (f["filename"] or "").lower()
+    if n.endswith(".constructioninfo"):
+        return f["kind"] == "design" or c["division"] == "cam"
+    if not n.endswith(file_dest.PROD_EXT):
+        return False
+    return f["kind"] == "design" if c["division"] == "lab" else f["kind"] in ("design", "scan", "stl", "other", "cbct", "document")
+
+
+def case_cam_parts(c):
+    """Materialele CAM ale cazului (fără printare), dinții fiecăruia și dacă are printare."""
+    parts, teeth = set(), {}
+    has_print = False
+    items = case_items(c["id"]) or ([dict(work_type_id=c["work_type_id"], teeth=c["teeth"])] if c["work_type_id"] else [])
+    for it in items:
+        t = teeth_set(normalize_teeth(it["teeth"] or c["teeth"] or ""))
+        mats = []
+        if c["division"] == "cam":
+            w = q("SELECT name, material FROM work_types WHERE id=?", (it["work_type_id"],), one=True)
+            if w:
+                mats.append(w["material"] or guess_material(w["name"]))
+        else:
+            mats += [m["material"] or guess_material(m["cam_name"]) for m in cam_maps().get(it["work_type_id"], [])]
+            for st in item_steps(it["work_type_id"]):
+                sp = CAM_STEP_PARTS.get(step_suffix(st["name"]))
+                if sp:
+                    mats.append(sp[1])
+        for m in mats:
+            if m == "Printare":
+                has_print = True
+                continue
+            parts.add(m)
+            teeth.setdefault(m, set()).update(str(x) for x in t)
+    return parts, teeth, has_print
+
+
+def case_construction_info(c, files):
+    """Materialele pe dinți din toate fișierele .constructionInfo ale cazului (citite o dată, apoi ținute în ci_json)."""
+    out = {"teeth": {}, "files": {}}
+    for f in files:
+        if not (f["filename"] or "").lower().endswith(".constructioninfo"):
+            continue
+        info = None
+        if f["ci_json"]:
+            try:
+                info = json.loads(f["ci_json"])
+            except ValueError:
+                info = None
+        if info is None:
+            path = os.path.join(upload_dir(c["id"]), f["stored_name"])
+            try:
+                if storage.ensure_local_file(c["id"], f["stored_name"], path) and os.path.getsize(path) < 20 * 1048576:
+                    with open(path, "rb") as fh:
+                        info = file_dest.parse_construction_info(fh.read())
+            except Exception as e:
+                app.logger.warning("constructionInfo %s: %r", f["id"], e)
+            info = info or {"teeth": {}, "files": {}}
+            ex("UPDATE files SET ci_json=? WHERE id=?", (json.dumps(info), f["id"]))
+        for k in ("teeth", "files"):
+            for a, b in info.get(k, {}).items():
+                out[k].setdefault(a, b)
+    return out
+
+
+def sort_case_files(c, files=None):
+    """Pune fiecare fișier de producție la destinația lui (fără cele mutate cu mâna). Întoarce {file_id: (dest, motiv)}."""
+    files = files if files is not None else q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
+    prod = [f for f in files if is_prod_file(c, f)]
+    if not prod:
+        return {}
+    ci = case_construction_info(c, prod)
+    parts, pteeth, has_print = case_cam_parts(c)
+    rules, out = file_rules(), {}
+    for f in prod:
+        if f["dest_manual"] and f["dest"]:
+            out[f["id"]] = (f["dest"], "mutat manual")
+            continue
+        if (f["filename"] or "").lower().endswith(".constructioninfo"):
+            d, why = file_dest.REF, "proiect exocad"
+        else:
+            d, why = file_dest.classify(f["filename"], f["kind"], rules=rules, ci=ci, parts=parts, part_teeth=pteeth,
+                                        has_print=has_print)
+        out[f["id"]] = (d, why)
+        if f["dest"] != d or (f["dest_why"] or "") != why:
+            ex("UPDATE files SET dest=?, dest_why=? WHERE id=?", (d, why, f["id"]))
+    return out
+
+
+@app.route("/fisiere/<int:file_id>/grup", methods=["POST"])
+@roles_required(*STAFF_ROLES)
+def file_group(file_id):
+    """Mută un fișier de producție la altă destinație (tras cu mouse-ul sau ales din listă). „auto” = din nou automat."""
+    f = q("SELECT * FROM files WHERE id=?", (file_id,), one=True) or abort(404)
+    c = get_case_or_404(f["case_id"])
+    d = request.form.get("dest", "")
+    if d == "auto":
+        ex("UPDATE files SET dest_manual=0 WHERE id=?", (file_id,))
+        sort_case_files(c)
+    elif d in FILE_GROUPS:
+        ex("UPDATE files SET dest=?, dest_manual=1, dest_why='mutat manual' WHERE id=?", (d, file_id))
+        log_event(c["id"], f"Fișier mutat la {FILE_GROUP_LABEL.get(d, d)}: {f['filename']}")
+    else:
+        abort(400)
+    if request.headers.get("X-Requested-With") == "fetch":
+        return jsonify(ok=True)
+    return redirect(url_for("case_detail", case_id=c["id"]) + "#fisiere")
+
+
+@app.route("/admin/fisiere-reguli", methods=["GET", "POST"])
+@perm_required("price_list")
+def file_rules_admin():
+    """Cuvintele din numele fișierelor după care se împart automat pe destinații."""
+    if request.method == "POST":
+        rules = []
+        for line in request.form.get("rules", "").splitlines():
+            if "=" in line:
+                w, d = (x.strip() for x in line.split("=", 1))
+                d = next((x for x in file_dest.DESTS if x.lower() == d.lower() or FILE_GROUP_LABEL.get(x, "").lower() == d.lower()), None)
+                if w and d:
+                    rules.append((w.lower()[:30], d))
+        ex("DELETE FROM app_meta WHERE k='file_rules'")
+        ex("INSERT INTO app_meta (k, v) VALUES ('file_rules', ?)", (json.dumps(rules, ensure_ascii=False),))
+        ex("UPDATE files SET dest=NULL WHERE dest_manual=0")
+        flash(f"Am salvat {len(rules)} reguli. Fișierele nemutate manual se reîmpart.", "ok")
+        return redirect(url_for("file_rules_admin"))
+    return render_template("admin/file_rules.html", rules=file_rules(), dests=file_dest.DESTS)
+
+
+def case_stl_files(c, dest=None):
+    """Cu dest (ex. „Sinter CrCo”): doar fișierele acelei destinații (plus cele nesortate)."""
+    fs = _case_stl_files(c)
+    if not dest:
+        return fs
+    dm = sort_case_files(c)
+    if not dm:
+        return fs
+    return [f for f in fs if dm.get(f["id"], (file_dest.UNSORTED,))[0] in (dest, file_dest.UNSORTED)]
+
+
+def _case_stl_files(c):
     """Fișierele care se produc: STL-urile de design (dacă există), altfel STL-urile și arhivele .zip primite;
     fără modele/antagoniști."""
     fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
@@ -3572,7 +3742,7 @@ def platform_view():
         seen.add(c["id"])
         if client not in ci:
             ci[client] = PLAT_COLORS[len(ci) % len(PLAT_COLORS)]   # o culoare pe client, cât mai diferite
-        files_c = case_stl_files(c)
+        files_c = case_stl_files(c, "Sinter CrCo")
         loose = {f["filename"].lower() for f in files_c if f["filename"].lower().endswith(".stl")}
         n0 = len(pieces)
         for f in files_c:
@@ -3711,6 +3881,8 @@ def shift_files_zip():
         return re.sub(r"[^A-Za-z0-9.]+", "-", t).strip("-.")[:n] or "x"
 
     ids = sorted({int(k.split(":")[0]) for k in request.args.get("k", "").split(",") if k.split(":")[0].isdigit()})
+    dest = request.args.get("dest", "")
+    dest = dest if dest in file_dest.DESTS else ""
     who = {}
     for r in batch_rows():
         who.setdefault(r["c"]["id"], ("1LAB_" + clean(r["sub"] or "1LAB", 40)) if r["lab"] else clean(r["c"]["clinic"] or r["c"]["doctor_name"] or "CAM", 40))
@@ -3721,7 +3893,11 @@ def shift_files_zip():
             if not c:
                 continue
             kinds = ("design",) if c["division"] == "lab" else ("design", "scan", "other", "stl")
-            for f in q(f"SELECT * FROM files WHERE case_id=? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id", (cid, *kinds)):
+            fl = q(f"SELECT * FROM files WHERE case_id=? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id", (cid, *kinds))
+            dm = sort_case_files(q("SELECT * FROM cases WHERE id=?", (cid,), one=True)) if dest else {}
+            if dm:    # doar ce merge la utilajul turei (și ce n-a putut fi împărțit)
+                fl = [f for f in fl if f["id"] not in dm or dm[f["id"]][0] in (dest, file_dest.UNSORTED)]
+            for f in fl:
                 path = os.path.join(upload_dir(cid), f["stored_name"])
                 if not storage.ensure_local_file(cid, f["stored_name"], path):
                     continue
@@ -5212,6 +5388,16 @@ def step_rate(user, st):
     return round((st["price"] or 0) * (user["step_coef"] if user["step_coef"] is not None else 1), 2)
 
 
+def step_side_ok(c, step_id, user=None):
+    """Tehnicianul bifează doar etapele părții lui: cei de la 1LAB (CAD, ceramică…) nu bifează etapele CAM,
+    cei de la 1LAB CAM nu bifează etapele 1LAB. Cine are acces la ambele părți le poate bifa pe toate."""
+    u = user if user is not None else g.get("user")
+    if not u or u["role"] != "tech":
+        return True
+    side = "cam" if c["division"] == "cam" or step_id in cam_step_ids() else "lab"
+    return side in user_divs(u)
+
+
 def open_cam_ids(steps, cur, c):
     """La 1LAB CAM intră toate etapele CAM odată (modele la printare, transfer check la sinter…): când lucrarea a ajuns
     la prima etapă CAM, toate etapele CAM nefăcute se pot prelua / preda în orice ordine."""
@@ -5261,6 +5447,7 @@ def case_tracks(c, items=None):
                           "skipped": bool(d and "skipped" in d.keys() and d["skipped"]),
                           "skip_reason": (d["skip_reason"] if d and "skip_reason" in d.keys() else ""),
                           "dept_id": st["dept_id"] if "dept_id" in st.keys() else None,
+                          "side_ok": step_side_ok(c, st["id"]) if lab else True,
                           "op": st["operation_id"]})
         n_done = sum(1 for x in steps if x["done"])
         cur = next((x for x in steps if not x["done"]), None)
@@ -5519,6 +5706,10 @@ def _case_step(case_id):
         abort(404)
     back = request.form.get("next") or ""
     dest = back if back.startswith("/") else url_for("case_detail", case_id=case_id) + "#etape"
+    if request.form.get("action") in ("take", "done", "skip", "redo") and not step_side_ok(c, step_id):
+        side = "1LAB CAM" if c["division"] == "cam" or step_id in cam_step_ids() else "1LAB"
+        flash(f"„{st['name']}” e o etapă {side}. O bifează tehnicienii de la {side}.", "error")
+        return redirect(dest)
     label = track["name"] + (f" {track['teeth']}" if track["teeth"] else "")
     existing = q("SELECT * FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, step_id), one=True)
     action = request.form.get("action")

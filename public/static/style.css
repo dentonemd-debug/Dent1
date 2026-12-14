@@ -899,3 +899,30 @@ body.v3-lock{overflow:hidden}
 }
 .wt-drag{display:inline-block;vertical-align:middle;margin-right:4px}
 tr.wt-dragging td{background:#eef2ff}
+
+/* Fișierele de producție pe destinații CAM (trase între grupuri) */
+.fd-groups{display:grid;gap:10px}
+.fd-grp{border:1.5px solid #e3e6ea;border-radius:12px;padding:8px 10px 4px;background:#fff;transition:border-color .12s,background .12s}
+.fd-grp.empty{border-style:dashed;padding-bottom:8px}
+.fd-grp.unsorted{border-color:#f0c36d;background:#fffaf0}
+.fd-grp.unsorted.empty{display:none}
+.fd-grp.ref{background:#f7f8fa}
+.fd-grp.over{border-color:#0f766e;background:#eefaf7}
+.fd-h{display:flex;gap:8px;align-items:baseline;font-size:13px;letter-spacing:.02em;margin:0 0 4px}
+.fd-empty{padding:6px 2px}
+.fd-item{cursor:grab}
+.fd-item.dragging{opacity:.4}
+.fd-item.moving{opacity:.6}
+.fd-handle{color:#9aa1ab;font-size:18px;padding:0 2px;cursor:grab;user-select:none}
+.fd-why{color:#0f766e}
+.fd-why.man{color:#b54708}
+.fd-move select{font-size:12px;padding:4px 6px;height:auto;width:auto;max-width:110px}
+@media (max-width:700px){.fd-handle{display:none}.fd-move select{max-width:90px}}
+.fd-grp,.fd-groups{min-width:0}
+@media (max-width:700px){
+  .fd-item{flex-wrap:wrap;gap:8px 10px}
+  .fd-item .nm{flex:1 1 calc(100% - 50px)}
+  .fd-item .fd-move{margin-left:46px}
+  .fd-item .fd-move select{max-width:none;width:auto}
+}
+@media (max-width:700px){.fd-item .fd-move select{width:auto!important;min-width:0}}

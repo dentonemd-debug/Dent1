@@ -144,21 +144,68 @@
 
     <div class="card" id="fisiere">
       <h2>Fișiere</h2>
-      {% for f in files %}
+      {% macro frow(f, drag=false) %}
         {% set ext = f.filename.rsplit('.',1)[-1]|upper if '.' in f.filename else '—' %}
-        <div class="file">
+        <div class="file {{ 'fd-item' if drag }}" {% if drag %}draggable="true" data-id="{{ f.id }}"{% endif %}>
+          {% if drag %}<span class="fd-handle" title="Trage în alt grup">⠿</span>{% endif %}
           <div class="ic">{{ ext[:4] }}</div>
           <div class="nm"><b title="{{ f.filename }}">{{ f.filename }}</b>
             <span class="muted small"><span class="badge {{ 'k-design' if f.kind == 'design' }}">{{ FILE_KIND_LABEL.get(f.kind, f.kind) }}</span>
-              {{ f.size|size }} · {{ f.uploader }} · {{ f.created_at|dt }}</span></div>
+              {{ f.size|size }} · {{ f.uploader }} · {{ f.created_at|dt }}{% if drag and f.why %} · <span class="fd-why {{ 'man' if f.why == 'mutat manual' }}">{{ f.why }}</span>{% endif %}</span></div>
+          {% if drag %}<form class="inline fd-move" method="post" action="{{ url_for('file_group', file_id=f.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <select name="dest" onchange="this.form.submit()" title="Mută la alt grup"><option value="">Mută…</option>
+              {% for d in FILE_GROUPS %}<option value="{{ d }}">{{ FILE_GROUP_LABEL[d] }}</option>{% endfor %}
+              {% if f.why == 'mutat manual' %}<option value="auto">↺ Din nou automat</option>{% endif %}</select></form>{% endif %}
           <a class="btn sm" href="{{ url_for('file_download', file_id=f.id) }}">Descarcă</a>
           {% if f.uploader_id == g.user.id or g.user.role == 'admin' %}
           <form class="inline" method="post" action="{{ url_for('file_delete', file_id=f.id) }}" data-confirm="Ștergi fișierul {{ f.filename }}?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn sm danger" title="Șterge">✕</button></form>
           {% endif %}
         </div>
+      {% endmacro %}
+      {% if fgroups %}
+      <p class="muted small" style="margin:-4px 0 10px">Fișierele de producție sunt împărțite automat după constructionInfo, numele fișierului și lucrările din caz. Dacă unul e greșit, trage-l de ⠿ în grupul bun (sau „Mută…”).
+        {% if can('price_list') %}<a href="{{ url_for('file_rules_admin') }}">Cuvinte din nume →</a>{% endif %}</p>
+      <div class="fd-groups">
+      {% for gr in fgroups %}
+        <div class="fd-grp {{ 'unsorted' if gr.dest == 'Nesortat' }} {{ 'ref' if gr.dest == 'Referință' }} {{ 'empty' if not gr.files }}" data-dest="{{ gr.dest }}">
+          <div class="fd-h"><b>{{ gr.label }}</b> <span class="muted small">{{ gr.files|length }}</span></div>
+          {% for f in gr.files %}{{ frow(f, true) }}{% else %}<div class="fd-empty muted small">Trage aici fișierele pentru {{ gr.label }}.</div>{% endfor %}
+        </div>
+      {% endfor %}
+      </div>
+      {% if files %}<div class="fd-h" style="margin-top:14px"><b>Scanări, poze, documente</b> <span class="muted small">{{ files|length }}</span></div>{% endif %}
+      <script>
+      (function(){
+        var box=document.querySelector('.fd-groups'); if(!box) return;
+        var CSRF={{ csrf_token()|tojson }}, drag=null;
+        box.querySelectorAll('.fd-item').forEach(function(it){
+          it.addEventListener('dragstart',function(e){drag=it; it.classList.add('dragging'); e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',it.dataset.id);});
+          it.addEventListener('dragend',function(){it.classList.remove('dragging'); drag=null; box.querySelectorAll('.fd-grp.over').forEach(function(g){g.classList.remove('over');});});
+        });
+        box.querySelectorAll('.fd-grp').forEach(function(gr){
+          gr.addEventListener('dragover',function(e){if(!drag) return; e.preventDefault(); gr.classList.add('over');});
+          gr.addEventListener('dragleave',function(e){if(!gr.contains(e.relatedTarget)) gr.classList.remove('over');});
+          gr.addEventListener('drop',function(e){
+            e.preventDefault(); gr.classList.remove('over'); if(!drag || drag.closest('.fd-grp')===gr) return;
+            var it=drag, fd=new FormData(); fd.append('csrf_token',CSRF); fd.append('dest',gr.dataset.dest);
+            gr.querySelector('.fd-empty') && gr.querySelector('.fd-empty').remove();
+            gr.appendChild(it); it.classList.add('moving');
+            fetch('/fisiere/'+it.dataset.id+'/grup',{method:'POST',body:fd,headers:{'X-Requested-With':'fetch'},credentials:'same-origin'})
+              .then(function(r){ if(!r.ok) throw 0; it.classList.remove('moving');
+                var w=it.querySelector('.fd-why'); if(w){w.textContent='mutat manual'; w.classList.add('man');}
+                box.querySelectorAll('.fd-grp').forEach(function(g){g.querySelector('.fd-h .small').textContent=g.querySelectorAll('.fd-item').length;}); })
+              .catch(function(){ location.reload(); });
+          });
+        });
+      })();
+      </script>
+      {% endif %}
+      {% for f in files %}
+        {{ frow(f) }}
       {% else %}
-        <p class="muted">Niciun fișier încă.</p>
+        {% if not fgroups %}<p class="muted">Niciun fișier încă.</p>{% endif %}
       {% endfor %}
       <form method="post" enctype="multipart/form-data" action="{{ url_for('case_upload', case_id=c.id) }}" style="margin-top:16px">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

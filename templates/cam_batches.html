@@ -81,7 +81,7 @@
         <label class="small">Tura {{ cur.slot[11:] }} pornește la<input type="time" name="until" required value="{{ cur.hold.until if cur.hold else '' }}"></label>
         <input name="note" maxlength="200" placeholder="Motiv, ex. așteptăm 1C-2026-0113 de la IceBerg">
         <button class="btn primary">Amână tura</button></form></div></details>{% endif %}
-    <a class="btn" href="{{ url_for('shift_files_zip', k=b.pending|map(attribute='key')|join(','), n=b.machine.name ~ '-' ~ (cur.slot|replace(' ', '-')|replace(':', '') if cur else 'tura')) }}">⬇ Fișierele turei</a>
+    <a class="btn" href="{{ url_for('shift_files_zip', k=b.pending|map(attribute='key')|join(','), dest=b.machine.material, n=b.machine.name ~ '-' ~ (cur.slot|replace(' ', '-')|replace(':', '') if cur else 'tura')) }}">⬇ Fișierele turei</a>
     <button class="btn primary" form="ldform" name="action" value="load" onclick="return confirm('{{ 'Sinterul pare încă ocupat cu tura ' ~ b.busy.label ~ '. ' if b.busy }}Ați pus la sinter lucrările bifate? Ce vine de acum intră în tura următoare.')">▶ Am pus la sinter</button></div>
   <div class="muted small" style="padding:0 16px 12px">Debifează ce nu încape sau nu e gata: rămâne pentru tura următoare, marcat „amânat”.</div>
   {% else %}<div class="empty" style="padding:22px;text-align:center">Nimic de pus în tura următoare.</div>{% endif %}
