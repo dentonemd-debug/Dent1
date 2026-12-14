@@ -3,8 +3,14 @@
 {% block content %}
 <div class="head"><div><a class="muted" href="{{ url_for('admin_steps') }}">← Etape de lucru</a>
   <h1>Grupare pe materiale · 1LAB CAM</h1>
-  <p class="muted">Previzualizare: așa s-ar împărți cele {{ total }} servicii CAM pe categorii. <b>Nu s-a schimbat nimic încă.</b>
-  Categoria actuală e scrisă cu gri lângă fiecare serviciu.</p></div></div>
+  <p class="muted">Așa se împart cele {{ total }} servicii CAM pe categorii. Categoria actuală e scrisă cu gri lângă fiecare serviciu.</p></div></div>
+<form method="post" class="card" style="padding:14px 16px;margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="apply">
+  <div style="flex:1;min-width:220px" class="small">Apasă <b>Aplică</b> ca serviciile să treacă în aceste categorii, în ordinea de mai jos.
+  Apoi, în <b>Etape și manopere</b>, tragi de mânerul ⠿ ca să schimbi ordinea în fiecare categorie.</div>
+  <button class="btn primary" type="submit">✓ Aplică gruparea</button>
+</form>
 {% for lab, ws in groups %}
 <div class="card table-card" style="margin-bottom:14px">
   <div style="padding:12px 16px;font-weight:800;font-size:15px;background:var(--bg-soft,#f6f7f9)">{{ loop.index }}. {{ lab }} <span class="muted small" style="font-weight:500">· {{ ws|length }} {{ 'serviciu' if ws|length == 1 else 'servicii' }}</span></div>

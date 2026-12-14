@@ -6735,6 +6735,20 @@ def cam_group_preview():
     for w in wts:
         mat = (w["material"] or "").strip() or guess_material(w["name"])
         by[lab_of.get(mat, "ALTELE")].append(w)
+    if request.method == "POST" and request.form.get("action") == "apply":
+        # mută serviciile în categoriile de material; în fiecare grup păstrează ordinea de acum (renumerotată)
+        for _, lab in CAM_GROUPS:
+            for i, w in enumerate(by[lab]):
+                ex("UPDATE work_types SET category=?, pos=? WHERE id=? AND division='cam'", (lab, i, w["id"]))
+        order = [lab for _, lab in CAM_GROUPS if by[lab]]
+        order += [c for c in cat_order("cam") if c not in order and q(
+            "SELECT 1 FROM work_types WHERE division='cam' AND category=? AND COALESCE(deleted,0)=0", (c,), one=True)]
+        ex("DELETE FROM app_meta WHERE k=?", ("cat_order:cam",))
+        ex("INSERT INTO app_meta (k, v) VALUES (?,?)", ("cat_order:cam", json.dumps(order, ensure_ascii=False)))
+        meta_set("cam_grouped", "1")
+        flash(f"Gata: cele {len(wts)} servicii CAM sunt împărțite pe {len(order)} categorii. "
+              "Acum poți trage de mânerul ⠿ ca să schimbi ordinea în fiecare categorie.", "ok")
+        return redirect(url_for("admin_steps") + "#lista")
     return render_template("admin/cam_grouping.html", groups=[(lab, by[lab]) for _, lab in CAM_GROUPS], total=len(wts))
 
 
