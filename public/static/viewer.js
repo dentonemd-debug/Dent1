@@ -16,7 +16,7 @@ const many = models.length > 1;
 const FDI = /^([1-4][1-8])$/;
 function describe(name) {
   let base = name.replace(/\.[^.]+$/, '');
-  base = base.replace(/^\d{4}-\d{2}-\d{2}_\d+-\d+-/, '');          // „2026-12-01_00020-001-”
+  base = base.replace(/^\d{4}-\d{2}-\d{2}[_-]\d+[_-]\d+[_-]/, '');  // „2026-12-01_00020-001-” / „2026-12-12_100_616-”
   const parts = base.split(/[-_ ]+/);
   const teeth = [];
   while (parts.length && FDI.test(parts[0])) teeth.push(parts.shift());
@@ -24,7 +24,7 @@ function describe(name) {
   let short;
   if (teeth.length) short = teeth.join('-') + (rest ? ' · ' + rest : '');
   else short = name.replace(/\.[^.]+$/, '').replace(/^\d{1,2}[.\-_]\d{1,2}[.\-_]\d{2,4}[\s\-_]*/, '');
-  if (short.length > 38) short = short.slice(0, 36) + '…';
+  if (short.length > 60) short = short.slice(0, 58) + '…';
   const low = name.toLowerCase();
   let jaw = '';
   if (teeth.length) jaw = (teeth[0][0] === '1' || teeth[0][0] === '2') ? 'sus' : 'jos';

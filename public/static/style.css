@@ -932,3 +932,7 @@ tr.wt-dragging td{background:#eef2ff}
 .cases-tbl tr.from-lab td:first-child{box-shadow:inset 3px 0 0 #800020}
 .tabs a.tab-lab{border:1.5px solid #800020;color:#800020}
 .tabs a.tab-lab.on{background:#800020;color:#fff}
+/* lista de fișiere din vizualizator: numele întreg, pe două rânduri dacă e nevoie */
+.v3-it .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.viewer.v3-many{grid-template-columns:300px 1fr}
+@media (max-width:760px){.viewer.v3-many{grid-template-columns:1fr}}
