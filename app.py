@@ -3942,7 +3942,7 @@ def cam_report():
 @perm_required("price_list")
 def cam_mapping():
     labs = cat_sorted(q("SELECT * FROM work_types WHERE division='lab' AND deleted=0 ORDER BY category, pos, id"), "lab")
-    cams = q("SELECT id, name, material FROM work_types WHERE division='cam' AND deleted=0 ORDER BY category, pos, id")
+    cams = cat_sorted(q("SELECT id, name, material, category, pos FROM work_types WHERE division='cam' AND deleted=0 ORDER BY category, pos, id"), "cam")
     if request.method == "POST":
         f = request.form
         cam_ids = {w["id"] for w in cams}
@@ -4382,8 +4382,8 @@ def cam_inbox_item(mail_id):
     for dv in divs:
         doctors = q("""SELECT u.id, u.name, COALESCE(NULLIF(u.clinic,''), u.name) AS clinic FROM users u
                        WHERE u.role='doctor' AND u.division=? AND u.active=1 ORDER BY clinic, u.name""", (dv,))
-        wts = q("""SELECT id, name, unit, price, price_cad, currency FROM work_types
-                   WHERE division=? AND deleted=0 AND active=1 ORDER BY category, pos, id""", (dv,))
+        wts = cat_sorted(q("""SELECT id, name, unit, price, price_cad, currency, category, pos FROM work_types
+                   WHERE division=? AND deleted=0 AND active=1 ORDER BY category, pos, id""", (dv,)), dv)
         ids = {w["id"] for w in wts}
         dprices = {}
         for d in doctors:
@@ -5388,8 +5388,8 @@ def extra_work_types(division):
                   WHERE s.active=1 ORDER BY s.work_type_id, s.pos, s.id"""):
         steps.setdefault(s["work_type_id"], []).append(s["name"])
     return [{"id": w["id"], "name": w["name"], "cat": w["category"] or "", "steps": steps[w["id"]]}
-            for w in q("SELECT id, name, category FROM work_types WHERE active=1 AND division=? ORDER BY category, pos, name",
-                       (division or "lab",)) if w["id"] in steps]
+            for w in cat_sorted(q("SELECT id, name, category, pos FROM work_types WHERE active=1 AND division=? ORDER BY category, pos, name",
+                       (division or "lab",)), division or "lab") if w["id"] in steps]
 
 
 def sync_extras(case_id):
@@ -6657,8 +6657,7 @@ def admin_client_prices(user_id):
 def services_export():
     """Toate serviciile 1LAB și 1LAB CAM într-un Excel (pentru contabilitate și corectarea denumirilor)."""
     divs = [d for d in DIVISIONS if d in user_divs()]
-    rows = q(f"""SELECT * FROM work_types WHERE division IN ({','.join('?' * len(divs))})
-                 ORDER BY division, category, pos, id""", tuple(divs))
+    rows = [r for d in divs for r in cat_sorted(q("SELECT * FROM work_types WHERE division=? ORDER BY category, pos, id", (d,)), d)]
     steps = {}
     for st in q("SELECT work_type_id, name FROM work_steps WHERE active=1 ORDER BY work_type_id, pos, id"):
         steps.setdefault(st["work_type_id"], []).append(st["name"])
