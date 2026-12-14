@@ -52,7 +52,7 @@
 <div class="card table-card" id="lista">
   {% set catlist = wts|map(attribute='category')|unique|list %}
   <table class="m-cards">
-    <thead><tr><th style="width:36px">{% if can('price_list') %}<input type="checkbox" class="bsel-all" data-form="delwt" aria-label="Selectează tot">{% endif %}</th><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
+    <thead><tr><th style="width:62px">{% if can('price_list') %}<span style="display:inline-block;width:26px"></span><input type="checkbox" class="bsel-all" data-form="delwt" aria-label="Selectează tot">{% endif %}</th><th>Tip de lucrare</th><th>Etape</th><th></th></tr></thead>
     <tbody>
     {% set ns = namespace(cat=None) %}
     {% for w in wts %}
@@ -62,8 +62,8 @@
           <form method="post" action="{{ url_for('admin_category_rename') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="old" value="{{ w.category }}">
             <input name="new" value="{{ w.category }}" maxlength="60" required aria-label="Denumirea categoriei"><button class="btn sm">Salvează</button></form></details>
         {% else %}{{ w.category or '—' }}{% endif %}</td></tr>{% endif %}
-      <tr style="{{ 'opacity:.45' if not w.active }}">
-        <td>{% if can('price_list') %}<input type="checkbox" class="bsel" form="delwt" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}">{% endif %}</td>
+      <tr style="{{ 'opacity:.45' if not w.active }}" data-id="{{ w.id }}" data-cat="{{ w.category or '' }}">
+        <td class="nowrap">{% if can('price_list') %}<span class="drag-h wt-drag" title="Trage ca să muți lucrarea în categorie" aria-label="Mută {{ w.name }}">⠿</span><input type="checkbox" class="bsel" form="delwt" name="ids" value="{{ w.id }}" data-name="{{ w.name }}" aria-label="Selectează {{ w.name }}">{% endif %}</td>
         <td><b>{{ w.name }}</b><div class="muted small">{{ w.n_steps }} etape</div></td>
         <td class="small">{{ w.flow or '—' }}</td>
         <td class="right nowrap" id="wt{{ w.id }}">{% if can('price_list') %}{% set grp = wts|selectattr('category', 'equalto', w.category)|list %}<span class="wt-mv">{% for d, sym, off in (('up','↑',grp[0].id == w.id),('down','↓',grp[-1].id == w.id)) %}<form method="post" action="{{ url_for('admin_work_type_move') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ w.id }}"><button class="btn sm" name="dir" value="{{ d }}" title="{{ 'Mută mai sus' if d == 'up' else 'Mută mai jos' }}" {{ 'disabled' if off }}>{{ sym }}</button></form>{% endfor %}</span>{% endif %}
@@ -76,4 +76,21 @@
   </table>
 </div>
 {{ bulk_js() }}
+{% if can('price_list') %}<script>
+(function(){
+  var URL={{ url_for('admin_prices')|tojson }}, CSRF={{ csrf_token()|tojson }}, cur=null;
+  var toast=function(t){var d=document.createElement('div');d.className='drag-toast';d.textContent=t;document.body.appendChild(d);setTimeout(function(){d.remove()},1800)};
+  var save=function(){var ids=[].map.call(cur.row.parentNode.querySelectorAll('tr[data-id]'),function(r){return r}).filter(function(r){return r.dataset.cat===cur.cat}).map(function(r){return r.dataset.id}).join(',');
+    var fd=new FormData();fd.append('csrf_token',CSRF);fd.append('action','reorder');fd.append('order',ids);
+    fetch(URL,{method:'POST',body:fd,credentials:'same-origin',headers:{'X-Requested-With':'fetch'}}).then(function(r){toast(r.ok?'Ordinea a fost salvată':'Nu s-a salvat ordinea')}).catch(function(){toast('Nu s-a salvat ordinea')})};
+  document.addEventListener('pointerdown',function(e){var h=e.target.closest('.wt-drag');if(!h)return;e.preventDefault();
+    var row=h.closest('tr');cur={row:row,cat:row.dataset.cat,moved:false};row.classList.add('wt-dragging');h.setPointerCapture&&h.setPointerCapture(e.pointerId)});
+  document.addEventListener('pointermove',function(e){if(!cur)return;
+    var el=document.elementFromPoint(e.clientX,e.clientY),tr=el&&el.closest('tr[data-id]');
+    if(tr&&tr!==cur.row&&tr.dataset.cat===cur.cat){var r=tr.getBoundingClientRect();tr.parentNode.insertBefore(cur.row,e.clientY<r.top+r.height/2?tr:tr.nextSibling);cur.moved=true}
+    if(e.clientY<60)scrollBy(0,-12);else if(e.clientY>innerHeight-60)scrollBy(0,12)});
+  var end=function(){if(!cur)return;cur.row.classList.remove('wt-dragging');if(cur.moved){save();document.querySelectorAll('.wt-mv').forEach(function(x){x.style.visibility='hidden'})}cur=null};
+  document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+})();
+</script>{% endif %}
 {% endblock %}

@@ -897,3 +897,5 @@ body.v3-lock{overflow:hidden}
   table.m-cards td.stk-td::before{display:block;margin-bottom:6px}
   .xl-btns .btn{flex:1 1 100%;justify-content:center}
 }
+.wt-drag{display:inline-block;vertical-align:middle;margin-right:4px}
+tr.wt-dragging td{background:#eef2ff}
