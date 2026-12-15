@@ -3276,8 +3276,13 @@ def lab_case_for_cam(c):
     if any(cs["step"] and cs["step"]["id"] in cams for cs in case_current_steps(c)):
         return True
     ids = ",".join(str(int(i)) for i in cams)
-    return bool(q(f"""SELECT 1 FROM step_done WHERE case_id=? AND step_id IN ({ids})
-                      UNION SELECT 1 FROM step_taken WHERE case_id=? AND step_id IN ({ids})""", (c["id"], c["id"]), one=True))
+    if q(f"""SELECT 1 FROM step_done WHERE case_id=? AND step_id IN ({ids})
+             UNION SELECT 1 FROM step_taken WHERE case_id=? AND step_id IN ({ids})""", (c["id"], c["id"]), one=True):
+        return True
+    # cazul are în flux o etapă CAM (va ajunge sau a trecut pe acolo): echipa CAM îl poate deschide oricând
+    return bool(q(f"""SELECT 1 FROM work_steps s WHERE s.id IN ({ids}) AND (s.work_type_id=?
+                      OR s.work_type_id IN (SELECT work_type_id FROM case_items WHERE case_id=?))""",
+                  (c["work_type_id"] or 0, c["id"]), one=True))
 
 
 def is_design_step(st):
