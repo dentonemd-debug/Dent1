@@ -14,9 +14,21 @@
   <div class="cam" hidden><video playsinline muted></video><div class="cam-frame"></div></div>
   <p class="muted small" data-nocam hidden>Pe acest telefon, deschide camera obișnuită și îndreapt-o spre codul QR: se deschide direct lucrarea. Sau scrie codul mai jos.</p>
   <form method="get" class="row" style="margin-top:14px">
-    <input name="cod" placeholder="Cod lucrare, ex. 1L-2026-0012" autocapitalize="characters" style="flex:1">
+    <input name="cod" value="{{ cod or '' }}" placeholder="Cod lucrare: 1L-18, 1C-18 sau doar 18" autocapitalize="characters" style="flex:1">
     <button class="btn primary shrink">Deschide</button>
   </form>
+  {% if pick %}
+  <div class="card" style="margin-top:14px;padding:12px 14px">
+    <b>Sunt {{ pick|length }} lucrări cu numărul „{{ cod }}”. Alege:</b>
+    {% for p in pick %}
+    <a class="pick-case" href="{{ url_for('scan_case', code=p.code) }}">
+      <span class="{{ 'lab-tag' if p.division == 'lab' else 'cam-tag' }}">{{ '1LAB' if p.division == 'lab' else '1LAB CAM' }}</span>
+      <b>{{ p.code }}</b> <span>{{ p.patient_code }}</span>
+      <span class="muted small">{{ p.doctor_name }}{% if p.clinic %} · {{ p.clinic }}{% endif %} · {{ p.work_name or '' }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 <script>
 (async () => {

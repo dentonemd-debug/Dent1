@@ -1873,7 +1873,10 @@ def cases():
     elif status:
         sql += " AND c.status=?"
         args.append(status)
-    if search:
+    code_ids = case_ids_by_code(search) if search and re.fullmatch(r"(?i)(1[lc][\s-]*)?(20\d\d[\s-]+)?\d{1,6}", search.strip()) else []
+    if code_ids:     # „1L-18”, „1C 18”, „18”: lucrările cu acest număr (la „18” — și 1LAB, și 1LAB CAM)
+        sql += f" AND c.id IN ({','.join(str(int(i)) for i in code_ids)})"
+    elif search:
         cols = ["c.code", "c.patient_code", "d.name", "d.clinic", "w.name", "c.work_summary"]
         if g.user["role"] != "doctor":
             cols.append("t.name")
@@ -1918,10 +1921,24 @@ def cases():
             words = [w.lower() for w in search.split()[:5]]
             hay = lambda r: " ".join(str(r.get(k) or "") for k in ("code", "patient_code", "doctor_name", "clinic", "work_name", "tech_name")).lower()
             seen = {r["id"] for r in rows}
+            if code_ids:
+                words = ["\x00"]   # căutare după cod: doar cazurile cu acel număr
+                pool = {r["id"]: r for r in lab_done + lab_all + lab_rows}
+                for cid in code_ids:
+                    if cid not in seen:
+                        r = pool.get(cid)
+                        if r is None:
+                            c0 = q("SELECT * FROM cases WHERE id=?", (cid,), one=True)
+                            if c0 and c0["division"] == "lab" and lab_case_for_cam(c0):
+                                r = next(iter(q(BOARD_SQL + " WHERE c.id=?", (cid,))), None)
+                                r = dict(r, from_lab=True, n_files=0, n_comments=0) if r else None
+                        if r is not None:
+                            rows = list(rows) + [r]
+                            seen.add(cid)
             extra = [r for r in lab_rows + lab_done if r["id"] not in seen and all(w in hay(r) for w in words)]
             # plus orice caz 1LAB care are în flux o etapă CAM (chiar dacă etapa a fost sărită sau încă n-a ajuns acolo)
             seen |= {r["id"] for r in extra}
-            cams = cam_step_ids()
+            cams = cam_step_ids() if not code_ids else set()
             if cams:
                 ids = ",".join(str(int(x)) for x in cams)
                 lsql = f"""SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
@@ -5598,24 +5615,28 @@ def labels_page(rows):
     return render_template("labels.html", labels=labels, w=w, h=h, o=o, pw=pw, ph=ph, scale=scale, max_rows=5)
 
 
-def case_id_by_code(code):
-    """Găsește cazul și când codul e scris incomplet: „1l-2026-18”, „1L 2026 0018”, „0018” sau „18”."""
+def case_ids_by_code(code):
+    """Cazurile care se potrivesc cu un cod scris și incomplet: „1L-2026-0018”, „1L-18”, „1l 18”, „0018”, „18”.
+    Fără prefix (doar numărul) pot fi două: 1L-…-0018 și 1C-…-0018."""
     code = re.sub(r"\s+", "-", (code or "").strip().upper())
     row = q("SELECT id FROM cases WHERE code=?", (code,), one=True)
     if row:
-        return row["id"]
-    m = re.match(r"^(?:(1[LC])-?)?(?:(\d{4})-?)?0*(\d{1,6})$", code.replace("--", "-"))
+        return [row["id"]]
+    m = re.match(r"^(?:(1[LC])-?)?(?:(20\d{2})-)?0*(\d{1,6})$", re.sub(r"-+", "-", code))
     if not m:
-        return None
+        return []
     pre, year, num = m.group(1), m.group(2), int(m.group(3))
-    cands = [r for r in q("SELECT id, code, division FROM cases WHERE code LIKE ?", (f"%-{num:04d}",))
+    cands = [r for r in q("SELECT id, code FROM cases WHERE code LIKE ?", (f"%-{num:04d}",))
              if (not pre or r["code"].startswith(pre)) and (not year or f"-{year}-" in r["code"])]
-    if len(cands) > 1 and is_lab():
-        mine = [r for r in cands if r["division"] == cur_div()]
-        cands = mine or cands
-    if len(cands) > 1:     # mai mulți ani: cel mai recent
-        cands = sorted(cands, key=lambda r: r["code"], reverse=True)[:1]
-    return cands[0]["id"] if cands else None
+    best = {}
+    for r in sorted(cands, key=lambda r: r["code"], reverse=True):   # din fiecare parte, anul cel mai recent
+        best.setdefault(r["code"][:2], r["id"])
+    return list(best.values())
+
+
+def case_id_by_code(code):
+    ids = case_ids_by_code(code)
+    return ids[0] if len(ids) == 1 else None
 
 
 def find_case_by_code(code):
@@ -5662,11 +5683,17 @@ def scanner():
     if code:
         if "/q/" in code:
             code = code.rsplit("/q/", 1)[1]
-        cid = case_id_by_code(code)
-        if not cid:
-            flash(f"Nu am găsit lucrarea „{code}”. Verifică codul (ex. 1L-2026-0018) sau caut-o în listă.", "error")
+        ids = case_ids_by_code(code)
+        if not ids:
+            flash(f"Nu am găsit lucrarea „{code}”. Verifică codul (ex. 1L-18 sau 1C-18) sau caut-o în listă.", "error")
             return redirect(url_for("cases", q=code))
-        real = q("SELECT code FROM cases WHERE id=?", (cid,), one=True)["code"]
+        if len(ids) > 1:     # același număr la 1LAB și la 1LAB CAM: alegi
+            pick = q(f"""SELECT c.id, c.code, c.patient_code, c.division, d.name AS doctor_name, d.clinic AS clinic,
+                         COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name FROM cases c JOIN users d ON d.id=c.doctor_id
+                         LEFT JOIN work_types w ON w.id=c.work_type_id WHERE c.id IN ({",".join(str(int(i)) for i in ids)})
+                         ORDER BY c.code DESC""")
+            return render_template("scanner.html", pick=pick, cod=code)
+        real = q("SELECT code FROM cases WHERE id=?", (ids[0],), one=True)["code"]
         return redirect(url_for("scan_case", code=real))
     return render_template("scanner.html")
 
