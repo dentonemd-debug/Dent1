@@ -1900,11 +1900,12 @@ def cases():
     progress = {r["id"]: tracks_summary(case_tracks(r)) for r in rows[:200]
                 if r["status"] not in ("livrat", "anulat", "gata")}
     # 1LAB CAM: cazurile 1LAB ajunse acum la o etapă CAM apar în aceeași listă (eticheta „1LAB”), ca să nu se piardă
-    lab_rows, lab_done, sub = [], [], request.args.get("sub", "")
+    lab_rows, lab_done, lab_all, sub = [], [], [], request.args.get("sub", "")
     if g.user["role"] != "doctor" and cur_div() == "cam":
         lab_rows = cam_lab_rows()
         if mine and g.user["role"] == "tech":
             lab_rows = [r for r in lab_rows if g.user["name"] in r["cam_takers"]]
+        lab_all = cam_lab_all_rows(lab_rows)
         if status in ("delalab", "arhiva") or search:
             lab_done = cam_lab_done_rows({r["id"] for r in lab_rows}, days=30 if status == "delalab" else None)
             if mine and g.user["role"] == "tech":
@@ -1945,13 +1946,20 @@ def cases():
                 app.logger.warning("căutare CAM %r: %d la CAM, %d predate, %d găsite în 1LAB", search, len(lab_rows), len(lab_done), len(more))
             rows = bycreated(list(rows) + extra)
         elif status == "delalab":
-            rows = lab_done if sub == "predate" else lab_rows
+            if sub == "predate":
+                rows = lab_done
+            elif sub == "acum":
+                rows = lab_rows
+            else:      # „În lucru”: toate cazurile 1LAB active care trec prin CAM, cu bifă verde unde CAM a terminat
+                rows = lab_all
+                for r in rows:
+                    progress[r["id"]] = r["cam_progress"]
         elif status in ("active", "productie"):
             rows = bycreated(list(rows) + lab_rows)
         elif status == "arhiva":
             rows = sorted(list(rows) + lab_done, key=lambda r: (str((r["cam_done_at"] if "cam_done_at" in r.keys() else r["created_at"]) or ""), r["id"]), reverse=True)
     return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts, todo=todo,
-                           progress=progress, n_from_lab=len(lab_rows), sub=sub,
+                           progress=progress, n_from_lab=len(lab_rows), sub=sub, n_lab_all=len(lab_all),
                            n_lab_done=len(lab_done) if status == "delalab" else None)
 
 
@@ -2032,6 +2040,62 @@ def cam_lab_done_rows(exclude=(), days=None):
         r["tech_name"] = ", ".join(sorted(takers)) or None
         out.append(r)
     return sorted(out, key=lambda r: r["cam_done_at"], reverse=True)
+
+
+def cam_lab_all_rows(at_cam_rows):
+    """Toate cazurile 1LAB active care au în flux o etapă CAM: înainte de CAM, la CAM acum sau cu partea CAM gata."""
+    cams = cam_step_ids()
+    if not cams:
+        return []
+    ids = ",".join(str(int(x)) for x in cams)
+    at = {r["id"]: r for r in at_cam_rows}
+    rows = q(f"""SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
+                    COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name,
+                    (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id) AS n_files,
+                    (SELECT COUNT(*) FROM comments m WHERE m.case_id=c.id) AS n_comments
+                 FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
+                 LEFT JOIN work_types w ON w.id=c.work_type_id
+                 WHERE c.division='lab' AND c.status NOT IN ('livrat','anulat') AND (
+                   EXISTS (SELECT 1 FROM work_steps s WHERE s.id IN ({ids}) AND (s.work_type_id=c.work_type_id
+                           OR s.work_type_id IN (SELECT i.work_type_id FROM case_items i WHERE i.case_id=c.id)))
+                   OR EXISTS (SELECT 1 FROM step_done x WHERE x.case_id=c.id AND x.step_id IN ({ids})))
+                 ORDER BY c.created_at DESC, c.id DESC""")
+    if not rows:
+        return []
+    cids = ",".join(str(int(r["id"])) for r in rows)
+    items = {}
+    for it in q(f"SELECT id, case_id, work_type_id FROM case_items WHERE case_id IN ({cids})"):
+        items.setdefault(it["case_id"], []).append((it["id"], it["work_type_id"]))
+    steps_of = {}
+    for st in q(f"SELECT id, work_type_id FROM work_steps WHERE id IN ({ids}) AND active=1"):
+        steps_of.setdefault(st["work_type_id"], []).append(st["id"])
+    done = {}
+    for d in q(f"""SELECT sd.case_id, sd.item_id, sd.step_id, sd.skipped, sd.done_at, u.name AS who FROM step_done sd
+                   LEFT JOIN users u ON u.id=sd.done_by WHERE sd.case_id IN ({cids}) AND sd.step_id IN ({ids})"""):
+        done.setdefault(d["case_id"], {})[(d["item_id"], d["step_id"])] = d
+    out = []
+    for c in rows:
+        if c["id"] in at:
+            r = dict(at[c["id"]], cam_state="acum")
+            out.append(r)
+            continue
+        its = items.get(c["id"]) or [(0, c["work_type_id"])]
+        need = [(i, s) for i, wt in its for s in steps_of.get(wt, [])]
+        dn = done.get(c["id"], {})
+        real = [dn[k] for k in need if k in dn and not dn[k]["skipped"]]
+        r = dict(c, from_lab=True, cam_takers={d["who"] for d in real if d["who"]})
+        if need and all(k in dn for k in need) and real:
+            last = max(real, key=lambda d: str(d["done_at"] or ""))
+            r["cam_state"] = "gata"
+            r["cam_progress"] = "✓ CAM gata" + (f" · {last['who']}" if last["who"] else "") + (f" · {fmt_dt(str(last['done_at']))}" if last["done_at"] else "")
+        elif need and all(k in dn for k in need):
+            r["cam_state"] = "sarit"
+            r["cam_progress"] = "Etapa CAM sărită"
+        else:
+            r["cam_state"] = "inainte"
+            r["cam_progress"] = "La 1LAB · " + (tracks_summary(case_tracks(c)) or "")
+        out.append(r)
+    return out
 
 
 _lab_at_cam_n = {"t": 0, "n": 0}

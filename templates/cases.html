@@ -38,13 +38,14 @@
   {% endfor %}
   <a href="{{ url_for('cases', status='arhiva', q=search, mine=mine) }}" class="{{ 'on' if status == 'arhiva' }}">Arhivă<span class="n">{{ counts.get('livrat',0) + counts.get('anulat',0) }}</span></a>
   <a href="{{ url_for('cases', status='toate', q=search, mine=mine) }}" class="{{ 'on' if status in ('toate','') }}">Toate<span class="n">{{ total }}</span></a>
-  {% if cur_div() == 'cam' and g.user.role != 'doctor' %}<a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="tab-lab {{ 'on' if status == 'delalab' }}">De la 1LAB<span class="n">{{ n_from_lab }}</span></a>{% endif %}
+  {% if cur_div() == 'cam' and g.user.role != 'doctor' %}<a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="tab-lab {{ 'on' if status == 'delalab' }}">De la 1LAB<span class="n">{{ n_lab_all }}</span></a>{% endif %}
   {% if g.user.role == 'tech' %}
     <a href="{{ url_for('cases', status=status, q=search, mine='' if mine else '1') }}" class="{{ 'on' if mine }}" style="margin-left:auto">Doar ale mele</a>
   {% endif %}
 </div>
 {% if status == 'delalab' %}<div class="tabs sub-tabs" style="margin-top:-4px">
-  <a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="{{ 'on' if sub != 'predate' }}">La CAM acum<span class="n">{{ n_from_lab }}</span></a>
+  <a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="{{ 'on' if sub not in ('predate','acum') }}">În lucru<span class="n">{{ n_lab_all }}</span></a>
+  <a href="{{ url_for('cases', status='delalab', sub='acum', mine=mine) }}" class="{{ 'on' if sub == 'acum' }}">La CAM acum<span class="n">{{ n_from_lab }}</span></a>
   <a href="{{ url_for('cases', status='delalab', sub='predate', mine=mine) }}" class="{{ 'on' if sub == 'predate' }}">Predate · ultimele 30 de zile{% if n_lab_done is not none %}<span class="n">{{ n_lab_done }}</span>{% endif %}</a>
 </div>{% endif %}
 
@@ -52,7 +53,7 @@
   <table class="cases-tbl">
     <thead><tr>
       <th>Cod</th><th>Pacient</th>{% if g.user.role != 'doctor' %}<th>{{ 'Client' if DIV().key == 'cam' else 'Doctor / clinică' }}</th>{% endif %}
-      <th>Lucrare</th><th>Dinți</th><th>Termen</th><th>Status</th>{% if g.user.role != 'doctor' %}<th>Tehnician</th>{% endif %}<th class="right">Fișiere</th>
+      <th>Lucrare</th><th>Dinți</th><th>Termen</th><th>Status</th>{% if g.user.role != 'doctor' %}<th>Tehnician</th>{% endif %}<th class="right">Fișiere</th>{% if status == 'delalab' %}<th class="center" title="Partea CAM">CAM</th>{% endif %}
     </tr></thead>
     <tbody>
     {% for c in rows %}
@@ -67,6 +68,10 @@
         <td class="c-st"><span class="badge st-{{ c.status }}">{{ STATUS_LABEL[c.status] }}</span>{% if progress.get(c.id) %}<div class="muted small" style="margin-top:3px">{{ progress[c.id] }}</div>{% endif %}</td>
         {% if g.user.role != 'doctor' %}<td class="c-tech"{% if not c.tech_name %} data-empty{% endif %}>{{ c.tech_name or '—' }}</td>{% endif %}
         <td class="right muted nowrap c-files">{{ c.n_files }} 📎 · {{ c.n_comments }} 💬</td>
+        {% if status == 'delalab' %}<td class="c-camok">{% set cs = c.cam_state or ('gata' if c.cam_done else 'acum') %}
+          {% if cs == 'gata' %}<span class="cam-ok" title="1LAB CAM și-a terminat etapele">✓</span>
+          {% elif cs == 'acum' %}<span class="cam-now" title="La 1LAB CAM acum">●</span>
+          {% elif cs == 'sarit' %}<span class="cam-skip" title="Etapa CAM a fost sărită">–</span>{% endif %}</td>{% endif %}
       </tr>
     {% else %}
       <tr><td colspan="9" class="muted" style="text-align:center;padding:40px">Niciun caz găsit.
