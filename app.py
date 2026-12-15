@@ -1839,6 +1839,8 @@ def cases():
     mine = request.args.get("mine", "")
     if not status and not search:
         status = "active"  # lucrările livrate / anulate stau în „Arhivă” (căutarea găsește oricum tot)
+    if search:
+        status = "toate"   # căutarea caută în toate lucrările (și în cele livrate / arhivate), din orice filă ai pornit-o
     sql = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
                     COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name,
                     (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id""" + ("" if is_lab() else " AND f.lab_only=0") + """) AS n_files,
@@ -5671,7 +5673,7 @@ def step_side_ok(c, step_id, user=None):
     """Tehnicianul bifează doar etapele părții lui: cei de la 1LAB (CAD, ceramică…) nu bifează etapele CAM,
     cei de la 1LAB CAM nu bifează etapele 1LAB. Cine are acces la ambele părți le poate bifa pe toate."""
     u = user if user is not None else g.get("user")
-    if not u or u["role"] != "tech":
+    if not u or u["role"] != "tech" or "divisions" not in u.keys():
         return True
     side = "cam" if c["division"] == "cam" or step_id in cam_step_ids() else "lab"
     if side not in user_divs(u):
