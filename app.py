@@ -3807,6 +3807,34 @@ def case_construction_info(c, files):
     return out
 
 
+def _ts(v):
+    return str(v or "").replace("T", " ")[:19]
+
+
+def design_step_windows(c):
+    """Intervalele în care un tehnician a avut preluată o etapă de design (preluat → predat) și materialul ei la CAM.
+    Fișierele încărcate în acel interval de același om țin de acea etapă."""
+    cams = cam_step_ids()
+    done = {(r["item_id"], r["step_id"]): r for r in q("SELECT item_id, step_id, done_at, skipped FROM step_done WHERE case_id=?", (c["id"],))}
+    out = []
+    for t in q("""SELECT t.item_id, t.step_id, t.taken_by, t.taken_at, s.name FROM step_taken t
+                  JOIN work_steps s ON s.id=t.step_id WHERE t.case_id=?""", (c["id"],)):
+        if t["step_id"] in cams:
+            continue
+        d = done.get((t["item_id"], t["step_id"]))
+        if d and d["skipped"]:
+            continue
+        suf = step_suffix(t["name"])
+        sp = CAM_STEP_PARTS.get(suf)
+        mat = sp[1] if sp else guess_material(suf or t["name"])
+        if not mat or mat == "Altele":
+            continue
+        end = _ts(d["done_at"]) if d else "9999"
+        out.append(dict(uid=t["taken_by"], start=_ts(t["taken_at"]), end=end, dest=mat,
+                        label=re.split(r"\s[-–—]\s", t["name"], maxsplit=1)[-1]))
+    return out
+
+
 def sort_case_files(c, files=None):
     """Pune fiecare fișier de producție la destinația lui (fără cele mutate cu mâna). Întoarce {file_id: (dest, motiv)}."""
     files = files if files is not None else q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
@@ -3816,6 +3844,7 @@ def sort_case_files(c, files=None):
     ci = case_construction_info(c, prod)
     parts, pteeth, has_print = case_cam_parts(c)
     rules, out = file_rules(), {}
+    wins = design_step_windows(c) if c["division"] == "lab" else []
     for f in prod:
         if f["dest_manual"] and f["dest"]:
             out[f["id"]] = (f["dest"], "mutat manual")
@@ -3825,6 +3854,13 @@ def sort_case_files(c, files=None):
         else:
             d, why = file_dest.classify(f["filename"], f["kind"], rules=rules, ci=ci, parts=parts, part_teeth=pteeth,
                                         has_print=has_print)
+            if why not in ("constructionInfo", "model") and wins:
+                # încărcat de designer cât avea preluată o etapă anume → merge la materialul acelei etape
+                ts = _ts(f["created_at"])
+                hit = [w for w in wins if w["uid"] == f["uploader_id"] and w["start"] <= ts <= w["end"]]
+                if hit:
+                    w = max(hit, key=lambda w: w["start"])
+                    d, why = w["dest"], f"încărcat la „{w['label']}”"
         out[f["id"]] = (d, why)
         if f["dest"] != d or (f["dest_why"] or "") != why:
             ex("UPDATE files SET dest=?, dest_why=? WHERE id=?", (d, why, f["id"]))
