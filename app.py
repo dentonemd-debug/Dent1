@@ -1918,6 +1918,31 @@ def cases():
             hay = lambda r: " ".join(str(r.get(k) or "") for k in ("code", "patient_code", "doctor_name", "clinic", "work_name", "tech_name")).lower()
             seen = {r["id"] for r in rows}
             extra = [r for r in lab_rows + lab_done if r["id"] not in seen and all(w in hay(r) for w in words)]
+            # plus orice caz 1LAB care are în flux o etapă CAM (chiar dacă etapa a fost sărită sau încă n-a ajuns acolo)
+            seen |= {r["id"] for r in extra}
+            cams = cam_step_ids()
+            if cams:
+                ids = ",".join(str(int(x)) for x in cams)
+                lsql = f"""SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS tech_name,
+                            COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name,
+                            (SELECT COUNT(*) FROM files f WHERE f.case_id=c.id) AS n_files,
+                            (SELECT COUNT(*) FROM comments m WHERE m.case_id=c.id) AS n_comments
+                         FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
+                         LEFT JOIN work_types w ON w.id=c.work_type_id
+                         WHERE c.division='lab' AND (
+                           EXISTS (SELECT 1 FROM work_steps s WHERE s.id IN ({ids}) AND (s.work_type_id=c.work_type_id
+                                   OR s.work_type_id IN (SELECT i.work_type_id FROM case_items i WHERE i.case_id=c.id)))
+                           OR EXISTS (SELECT 1 FROM step_done x WHERE x.case_id=c.id AND x.step_id IN ({ids})))"""
+                largs = []
+                for word in words:
+                    lsql += " AND (" + " OR ".join(f"LOWER(COALESCE({k},'')) LIKE ?" for k in
+                                                  ("c.code", "c.patient_code", "d.name", "d.clinic", "w.name", "c.work_summary")) + ")"
+                    largs += [f"%{word}%"] * 6
+                more = [dict(r, from_lab=True) for r in q(lsql + " ORDER BY c.created_at DESC LIMIT 50", largs) if r["id"] not in seen]
+                for r in more:
+                    progress[r["id"]] = tracks_summary(case_tracks(r)) if r["status"] not in ("livrat", "anulat") else ""
+                extra += more
+                app.logger.warning("căutare CAM %r: %d la CAM, %d predate, %d găsite în 1LAB", search, len(lab_rows), len(lab_done), len(more))
             rows = bycreated(list(rows) + extra)
         elif status == "delalab":
             rows = lab_done if sub == "predate" else lab_rows
