@@ -38,11 +38,15 @@
   {% endfor %}
   <a href="{{ url_for('cases', status='arhiva', q=search, mine=mine) }}" class="{{ 'on' if status == 'arhiva' }}">Arhivă<span class="n">{{ counts.get('livrat',0) + counts.get('anulat',0) }}</span></a>
   <a href="{{ url_for('cases', status='toate', q=search, mine=mine) }}" class="{{ 'on' if status in ('toate','') }}">Toate<span class="n">{{ total }}</span></a>
-  {% if n_from_lab or status == 'delalab' %}<a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="tab-lab {{ 'on' if status == 'delalab' }}">De la 1LAB<span class="n">{{ n_from_lab }}</span></a>{% endif %}
+  {% if cur_div() == 'cam' and g.user.role != 'doctor' %}<a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="tab-lab {{ 'on' if status == 'delalab' }}">De la 1LAB<span class="n">{{ n_from_lab }}</span></a>{% endif %}
   {% if g.user.role == 'tech' %}
     <a href="{{ url_for('cases', status=status, q=search, mine='' if mine else '1') }}" class="{{ 'on' if mine }}" style="margin-left:auto">Doar ale mele</a>
   {% endif %}
 </div>
+{% if status == 'delalab' %}<div class="tabs sub-tabs" style="margin-top:-4px">
+  <a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="{{ 'on' if sub != 'predate' }}">La CAM acum<span class="n">{{ n_from_lab }}</span></a>
+  <a href="{{ url_for('cases', status='delalab', sub='predate', mine=mine) }}" class="{{ 'on' if sub == 'predate' }}">Predate · ultimele 30 de zile{% if n_lab_done is not none %}<span class="n">{{ n_lab_done }}</span>{% endif %}</a>
+</div>{% endif %}
 
 <div class="card table-card">
   <table class="cases-tbl">
