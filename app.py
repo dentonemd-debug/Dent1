@@ -1870,6 +1870,13 @@ def cases():
         sql += " AND c.status IN ('livrat','anulat')"
     elif status == "toate":
         pass
+    elif status == "intarziate":     # din Panou: termen depășit și încă nefinalizate
+        sql += " AND c.due_date < date('now') AND c.status NOT IN ('gata','livrat','anulat')"
+    elif status == "luna":           # din Panou: cazuri noi luna aceasta
+        sql += " AND strftime('%Y-%m', c.created_at)=?"
+        args.append(today_local().strftime("%Y-%m"))
+    elif status in ("delalab",):
+        sql += " AND 1=0"
     elif status:
         sql += " AND c.status=?"
         args.append(status)

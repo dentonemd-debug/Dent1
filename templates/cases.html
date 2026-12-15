@@ -29,6 +29,7 @@
 </div>
 {% endif %}
 {% set total = counts.values()|sum %}
+{% if status in ('intarziate','luna') %}<div class="flash-filter">{{ '⏰ Doar cazurile cu termen depășit (încă nefinalizate)' if status == 'intarziate' else '🗓 Doar cazurile noi din luna aceasta' }} · <a href="{{ url_for('cases') }}">arată toate</a></div>{% endif %}
 <div class="tabs">
   <a href="{{ url_for('cases', status='active', q=search, mine=mine) }}" class="{{ 'on' if status == 'active' }}">Active<span class="n">{{ total - counts.get('livrat',0) - counts.get('anulat',0) + (n_from_lab or 0) }}</span></a>
   {% for key, label in STATUSES if key not in ('livrat','anulat') %}
