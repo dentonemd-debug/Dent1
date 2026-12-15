@@ -5534,11 +5534,31 @@ def labels_page(rows):
     return render_template("labels.html", labels=labels, w=w, h=h, o=o, pw=pw, ph=ph, scale=scale, max_rows=5)
 
 
+def case_id_by_code(code):
+    """Găsește cazul și când codul e scris incomplet: „1l-2026-18”, „1L 2026 0018”, „0018” sau „18”."""
+    code = re.sub(r"\s+", "-", (code or "").strip().upper())
+    row = q("SELECT id FROM cases WHERE code=?", (code,), one=True)
+    if row:
+        return row["id"]
+    m = re.match(r"^(?:(1[LC])-?)?(?:(\d{4})-?)?0*(\d{1,6})$", code.replace("--", "-"))
+    if not m:
+        return None
+    pre, year, num = m.group(1), m.group(2), int(m.group(3))
+    cands = [r for r in q("SELECT id, code, division FROM cases WHERE code LIKE ?", (f"%-{num:04d}",))
+             if (not pre or r["code"].startswith(pre)) and (not year or f"-{year}-" in r["code"])]
+    if len(cands) > 1 and is_lab():
+        mine = [r for r in cands if r["division"] == cur_div()]
+        cands = mine or cands
+    if len(cands) > 1:     # mai mulți ani: cel mai recent
+        cands = sorted(cands, key=lambda r: r["code"], reverse=True)[:1]
+    return cands[0]["id"] if cands else None
+
+
 def find_case_by_code(code):
-    row = q("SELECT id FROM cases WHERE code=?", (code.strip().upper(),), one=True)
-    if not row:
+    cid = case_id_by_code(code)
+    if not cid:
         abort(404)
-    return get_case_or_404(row["id"])
+    return get_case_or_404(cid)
 
 
 @app.route("/q/<code>", methods=["GET", "POST"])
@@ -5578,7 +5598,12 @@ def scanner():
     if code:
         if "/q/" in code:
             code = code.rsplit("/q/", 1)[1]
-        return redirect(url_for("scan_case", code=code.strip().upper()))
+        cid = case_id_by_code(code)
+        if not cid:
+            flash(f"Nu am găsit lucrarea „{code}”. Verifică codul (ex. 1L-2026-0018) sau caut-o în listă.", "error")
+            return redirect(url_for("cases", q=code))
+        real = q("SELECT code FROM cases WHERE id=?", (cid,), one=True)["code"]
+        return redirect(url_for("scan_case", code=real))
     return render_template("scanner.html")
 
 
