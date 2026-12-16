@@ -4137,6 +4137,17 @@ def _lab_cases_at_cam():
                     maps = cam_maps().get(it["work_type_id"], [])
                     parts = [dict(name=m["cam_name"], material=m["material"] or guess_material(m["cam_name"]),
                                   qty=cam_qty(m["qty"], c, it), unit=m["unit"]) for m in maps]
+                    n_cam = sum(1 for x in item_steps(it["work_type_id"]) if x["id"] in cams)
+                    want = guess_material(step_suffix(st["name"]) or st["name"])
+                    if n_cam > 1 and want != "Altele":
+                        # lucrarea are mai multe etape CAM (ex. bară CrCo + suprastructură PMMA + machetă printată):
+                        # fiecare etapă merge doar în fila materialului ei, nu în toate
+                        mine = [p for p in parts if p["material"] == want]
+                        if not mine:
+                            label = re.split(r"\s[-–—]\s", st["name"] or "", maxsplit=1)
+                            mine = [dict(name=(label[1] if len(label) > 1 else st["name"]).strip(), material=want,
+                                         qty=arch_count(c, it), unit="buc")]
+                        parts = mine
                 out.append(dict(c=c, item=it, step=st, taken=(it["id"], st["id"]) in taken, taker=taken.get((it["id"], st["id"])),
                                 parts=[p for p in parts if p["qty"]]))
     return out
