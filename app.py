@@ -3356,6 +3356,16 @@ def cam_step_ids():
     return g.cam_steps
 
 
+def design_step_ids():
+    """Etapele de design CAD (departamentul „Design CAD” sau numele „Design CAD…”): se pot face în orice ordine."""
+    if "design_steps" not in g:
+        g.design_steps = {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+                            LEFT JOIN departments d ON d.id=s.dept_id
+                            WHERE w.division='lab' AND (lower(COALESCE(d.name,'')) LIKE 'design%'
+                                  OR lower(s.name) LIKE 'design cad%' OR lower(s.name) LIKE 'modelare cad%')""")} - cam_step_ids()
+    return g.design_steps
+
+
 def lab_case_for_cam(c):
     """Cazul 1LAB e acum la o etapă făcută de 1LAB CAM, sau CAM a lucrat deja la el."""
     cams = cam_step_ids()
@@ -5843,9 +5853,22 @@ def open_cam_ids(steps, cur, c):
     if not cur or c["division"] != "lab":
         return []
     cams = cam_step_ids()
-    if cur["id"] not in cams:
-        return []
-    return [x["id"] for x in steps if not x["done"] and x["id"] in cams]
+    if cur["id"] in cams:
+        return [x["id"] for x in steps if not x["done"] and x["id"] in cams]
+    des = design_step_ids()
+    if cur["id"] in des:
+        # Design CAD: toate etapele de design nefăcute din blocul curent se pot porni în orice ordine (fără „Sar”)
+        out, started = [], False
+        for x in steps:
+            if x["id"] == cur["id"]:
+                started = True
+            if not started or x["done"]:
+                continue
+            if x["id"] not in des:
+                break
+            out.append(x["id"])
+        return out
+    return []
 
 
 def case_tracks(c, items=None):
