@@ -4574,6 +4574,9 @@ def case_cam_parts(c):
     return parts, teeth, has_print
 
 
+CI_VER = 2   # se mărește când se schimbă felul în care citim constructionInfo
+
+
 def case_construction_info(c, files):
     """Materialele pe dinți din toate fișierele .constructionInfo ale cazului (citite o dată, apoi ținute în ci_json)."""
     out = {"teeth": {}, "files": {}}
@@ -4586,6 +4589,8 @@ def case_construction_info(c, files):
                 info = json.loads(f["ci_json"])
             except ValueError:
                 info = None
+            if info is not None and info.get("v") != CI_VER:
+                info = None      # citit cu o versiune mai veche a cititorului: se citește din nou
         if info is None:
             path = os.path.join(upload_dir(c["id"]), f["stored_name"])
             try:
@@ -4595,7 +4600,8 @@ def case_construction_info(c, files):
             except Exception as e:
                 app.logger.warning("constructionInfo %s: %r", f["id"], e)
             info = info or {"teeth": {}, "files": {}}
-            ex("UPDATE files SET ci_json=? WHERE id=?", (json.dumps(info), f["id"]))
+            info["v"] = CI_VER
+            ex("UPDATE files SET ci_json=? WHERE id=?", (json.dumps(info, ensure_ascii=False), f["id"]))
         for k in ("teeth", "files"):
             for a, b in info.get(k, {}).items():
                 out[k].setdefault(a, b)
@@ -4637,24 +4643,6 @@ def sort_case_files(c, files=None):
     if not prod:
         return {}
     ci = case_construction_info(c, prod)
-    if c["id"] == 255 and not g.get("_cidbg"):   # jurnal temporar: ce material scrie exocad în constructionInfo
-        g._cidbg = True
-        try:
-            print("ci-dbg teeth=", ci["teeth"], "files=", list(ci["files"].items())[:8], flush=True)
-            for f in prod:
-                if (f["filename"] or "").lower().endswith(".constructioninfo"):
-                    path = os.path.join(upload_dir(c["id"]), f["stored_name"])
-                    if storage.ensure_local_file(c["id"], f["stored_name"], path):
-                        raw = open(path, "rb").read().decode("utf-8", "ignore")
-                        bits = re.findall(r"<(\w*(?:[Mm]aterial|[Mm]ill|[Bb]lock|[Ss]hade|[Cc]olor|[Mm]anufact|[Pp]roduct)\w*)>([^<]{1,80})<", raw)
-                        uniq = list(dict.fromkeys((a_, b_.strip()) for a_, b_ in bits if b_.strip()))
-                        print("ci-dbg mat", len(uniq), uniq[:60], flush=True)
-                        i = raw.find("<Tooth>")
-                        print("ci-dbg tooth", re.sub(r"\s+", " ", raw[i:i + 1500]), flush=True)
-                        j = raw.find("---")
-                        print("ci-dbg dash", re.sub(r"\s+", " ", raw[max(0, j - 600):j + 300]), flush=True)
-        except Exception as e:  # noqa: BLE001
-            print("ci-dbg err", repr(e), flush=True)
     parts, pteeth, has_print = case_cam_parts(c)
     rules, out = file_rules(), {}
     wins = design_step_windows(c) if c["division"] == "lab" else []

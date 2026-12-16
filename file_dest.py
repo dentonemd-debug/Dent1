@@ -61,22 +61,33 @@ def rule_dest(name, rules):
 
 def material_dest(text):
     """Denumirea materialului din exocad → destinația CAM."""
-    t = (text or "").lower()
-    if not t:
+    t = (text or "").lower().strip()
+    if not t or set(t) <= set("-– ."):
         return None
-    if re.search(r"e\.?max|litiu|lithium|disilic|amber|rosetta|\bls2\b|celtra|suprinity|n!ce", t):
+    codes = set(re.split(r"[\s,;/|]+", t))
+    if codes & {"ls2", "ls", "lsi"}:
         return "Litiu disilicat"
-    if re.search(r"zirc|\bzr\b|zro", t):
+    if codes & {"zi", "zr", "zro2", "zir"}:
         return "Zirconiu"
-    if re.search(r"titan|\bti\b|tibase", t):
+    if codes & {"ti", "tit"}:
         return "Titan"
-    if re.search(r"pmma|temp|acryl|provis|provizor", t):
-        return "PMMA"
-    if re.search(r"crco|cocr|co-?cr|cr-?co|cobalt|chrom|\bnem\b|non-?prec|sinter|laser|slm|metal|alloy|aliaj", t):
+    if codes & {"cc", "cocr", "crco", "nem", "npm"}:
         return "Sinter CrCo"
-    if re.search(r"model|print|resin|rasin", t):
+    if codes & {"pm", "pmma", "tmp"}:
+        return "PMMA"
+    if re.search(r"e\.?max|litiu|lithium|disilic|дисиликат|лития|amber|rosetta|\bls2\b|celtra|suprinity|n!ce", t):
+        return "Litiu disilicat"
+    if re.search(r"zirc|\bzr\b|zro|циркон", t):
+        return "Zirconiu"
+    if re.search(r"titan|\bti\b|tibase|титан", t):
+        return "Titan"
+    if re.search(r"pmma|пмма|temp|acryl|акрил|provis|provizor|времен", t):
+        return "PMMA"
+    if re.search(r"crco|cocr|co-?cr|cr-?co|cobalt|chrom|\bnem\b|non-?prec|sinter|laser|slm|metal|alloy|aliaj|кобальт|хром|металл|сплав", t):
+        return "Sinter CrCo"
+    if re.search(r"model|print|resin|rasin|модел|печат|смол", t):
         return "Printare"
-    if re.search(r"wax|ceara|cast", t):
+    if re.search(r"wax|ceara|cast|воск", t):
         return None
     return "Altele"
 
@@ -97,7 +108,8 @@ def parse_construction_info(data):
         kids = list(el)
         if not kids:
             continue
-        num = mat = None
+        num = None
+        mats = []
         stls = []
         for k in kids:
             tg, tx = low(k.tag), (k.text or "").strip()
@@ -105,10 +117,12 @@ def parse_construction_info(data):
                 continue
             if ("number" in tg or tg in ("tooth", "toothnumber", "fdi", "position")) and tx in TEETH:
                 num = tx
-            elif "material" in tg and not tg.endswith("id"):
-                mat = tx
+            elif tg in ("material", "materialname", "materialtype", "materialdescription", "materialcode") \
+                    and not set(tx) <= set("-– ."):
+                mats.append(tx)
             if tx.lower().endswith(PROD_EXT):
                 stls.append(os.path.basename(tx.replace("\\", "/")).lower())
+        mat = " ".join(mats)
         if mat:
             if num:
                 out["teeth"].setdefault(num, mat)
