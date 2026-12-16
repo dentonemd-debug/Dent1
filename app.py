@@ -3310,6 +3310,25 @@ def case_photo_counts(case_id):
 GZ_EXT = (".stl", ".ply", ".obj", ".dcm", ".constructioninfo", ".xml", ".json", ".txt", ".csv")
 
 
+VIEW_EXT = (".stl", ".ply", ".obj", ".mtl", ".png", ".jpg", ".jpeg", ".webp")
+
+
+def direct_view(case_key, stored_name, filename):
+    """Vizualizatorul ia modelele 3D direct de la CDN-ul Blob (link semnat), fără să treacă prin server.
+    Întoarce un redirect sau None (atunci se servește ca înainte)."""
+    if not (storage.ENABLED and os.path.splitext(filename or "")[1].lower() in VIEW_EXT and blob_direct_flags().get("get")):
+        return None
+    try:
+        import blobsign
+        url = blobsign.presign_get(storage.PREFIX + storage.file_key(case_key, stored_name), stable=True)
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("presign get: %r", e)
+        return None
+    resp = redirect(url, code=302)
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    return resp
+
+
 def send_stored(path, filename, as_attachment, mimetype=None):
     """Trimite un fișier încărcat. Modelele 3D (STL etc.) pleacă comprimate gzip — cam jumătate din mărime, deci se încarcă
     de ~2 ori mai repede; browserul le decomprimă singur. Copia comprimată rămâne pe disc pentru cererile următoare."""
@@ -3344,10 +3363,14 @@ def file_download(file_id):
     get_case_or_404(f["case_id"])
     if f["lab_only"] and not is_lab():
         abort(404)
+    inline = request.args.get("inline") == "1"
+    if inline and f["kind"] != "voce":
+        r = direct_view(f["case_id"], f["stored_name"], f["filename"])
+        if r is not None:
+            return r
     path = os.path.join(upload_dir(f["case_id"]), f["stored_name"])
     if not storage.ensure_local_file(f["case_id"], f["stored_name"], path):
         abort(404)
-    inline = request.args.get("inline") == "1"
     mime = None
     if f["kind"] == "voce":  # browserul trebuie să știe că e audio (nu video/webm)
         mime = {v: k for k, v in VOICE_EXT.items()}.get(os.path.splitext(f["stored_name"])[1].lower())
@@ -5706,6 +5729,10 @@ def inject_del_requests():
 @perm_required("case_create")
 def cam_inbox_file(file_id):
     x = q("SELECT * FROM inbox_files WHERE id=?", (file_id,), one=True) or abort(404)
+    if request.args.get("inline"):
+        r = direct_view("inbox", x["stored_name"], x["filename"])
+        if r is not None:
+            return r
     path = os.path.join(upload_dir("inbox"), x["stored_name"])
     if not storage.ensure_local_file("inbox", x["stored_name"], path):
         abort(404)

@@ -88,10 +88,15 @@ def _query(entries, tok, sig):
     return urllib.parse.urlencode(q)
 
 
-def presign_get(pathname, ttl_s=3600, tok=None):
-    """Link de citire direct de la CDN-ul Blob (pathname complet, ex. „1lab/uploads/12/abc.stl”)."""
+def presign_get(pathname, ttl_s=3600, tok=None, stable=False):
+    """Link de citire direct de la CDN-ul Blob (pathname complet, ex. „1lab/uploads/12/abc.stl”).
+    stable=True: expirarea e rotunjită la blocuri de 6 ore, deci linkul rămâne același o vreme (browserul îl ține minte)."""
     tok = tok or issue()
-    entries = _entries(tok, _now_ms() + ttl_s * 1000)
+    until = _now_ms() + ttl_s * 1000
+    if stable:
+        block = 6 * 3600 * 1000
+        until = (_now_ms() // block + 2) * block
+    entries = _entries(tok, until)
     sig = _sign(tok, "get", pathname, entries)
     sid = str(_decode_payload(tok["delegationToken"]).get("storeId") or store_id())
     sid = sid[len("store_"):] if sid.startswith("store_") else sid
@@ -116,7 +121,7 @@ def selftest(prefix, timeout=10):
     try:
         tok = issue()
         out["token"] = True
-        path = f"{prefix}selftest/{int(time.time())}.txt"
+        path = f"{prefix}selftest/{int(time.time())}-{os.urandom(6).hex()}.txt"
         data = b"1lab presign selftest"
         req = urllib.request.Request(presign_put(path, 300, tok), data=data, method="PUT",
                                      headers=dict(PUT_HEADERS, **{"content-type": "text/plain", "origin": "https://1lab.md"}))
