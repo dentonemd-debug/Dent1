@@ -4646,8 +4646,13 @@ def sort_case_files(c, files=None):
                     path = os.path.join(upload_dir(c["id"]), f["stored_name"])
                     if storage.ensure_local_file(c["id"], f["stored_name"], path):
                         raw = open(path, "rb").read().decode("utf-8", "ignore")
-                        bits = re.findall(r"<(\w*(?:[Mm]aterial|[Nn]umber|[Tt]ooth|[Tt]ype)\w*)>([^<]{0,60})<", raw)
-                        print("ci-dbg raw", f["filename"], len(raw), bits[:80], flush=True)
+                        bits = re.findall(r"<(\w*(?:[Mm]aterial|[Mm]ill|[Bb]lock|[Ss]hade|[Cc]olor|[Mm]anufact|[Pp]roduct)\w*)>([^<]{1,80})<", raw)
+                        uniq = list(dict.fromkeys((a_, b_.strip()) for a_, b_ in bits if b_.strip()))
+                        print("ci-dbg mat", len(uniq), uniq[:60], flush=True)
+                        i = raw.find("<Tooth>")
+                        print("ci-dbg tooth", re.sub(r"\s+", " ", raw[i:i + 1500]), flush=True)
+                        j = raw.find("---")
+                        print("ci-dbg dash", re.sub(r"\s+", " ", raw[max(0, j - 600):j + 300]), flush=True)
         except Exception as e:  # noqa: BLE001
             print("ci-dbg err", repr(e), flush=True)
     parts, pteeth, has_print = case_cam_parts(c)
