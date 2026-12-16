@@ -1,0 +1,167 @@
+{# Textele juridice: Politica de confidențialitate, Termenii de utilizare, Acordul de prelucrare.
+   L = setările din „Date juridice” (firma, IDNO, adresa, email, telefon, data). #}
+{% macro v(x, ph) %}{% if x %}{{ x }}{% else %}<mark class="lg-miss">[{{ ph }}]</mark>{% endif %}{% endmacro %}
+
+{% macro policy(L) %}
+<h1>Politica de confidențialitate</h1>
+<p class="lg-upd">Ultima actualizare: {{ v(L.date, 'data publicării') }}</p>
+
+<h2>1. Cine suntem</h2>
+<p>Platforma 1lab.md („Platforma”) este administrată de {{ v(L.company, 'denumirea juridică') }}, IDNO {{ v(L.idno, 'IDNO') }}, cu sediul în {{ v(L.address, 'adresa') }}, Republica Moldova („1LAB”, „noi”). Platforma este folosită de laboratorul 1LAB și de centrul de frezare și sinterizare 1LAB CAM pentru primirea, executarea și livrarea lucrărilor dentare comandate de clinici, medici stomatologi și laboratoare partenere („Clienți”).</p>
+<p>Pentru orice întrebare despre datele personale ne scrieți la {% if L.email %}<a href="mailto:{{ L.email }}">{{ L.email }}</a>{% else %}{{ v('', 'email pentru date personale') }}{% endif %}.</p>
+
+<h2>2. Cui se aplică</h2>
+<ul>
+<li>vizitatorilor paginii publice 1lab.md;</li>
+<li>persoanelor care trimit cererea de parteneriat;</li>
+<li>utilizatorilor cu cont: medici, personalul clinicilor și al laboratoarelor-client;</li>
+<li>angajaților 1LAB care lucrează în Platformă;</li>
+<li>pacienților ale căror lucrări sunt executate prin Platformă, în măsura descrisă la punctul 4.</li>
+</ul>
+
+<h2>3. Ce date prelucrăm și de ce</h2>
+<div class="lg-tw"><table class="lg-t">
+<tr><th>Categorie</th><th>Ce date</th><th>Scop</th><th>Temei legal</th></tr>
+<tr><td>Cererea de parteneriat</td><td>denumirea clinicii, persoana de contact, telefon, email</td><td>să vă răspundem și să deschidem colaborarea</td><td>demersuri înainte de încheierea contractului</td></tr>
+<tr><td>Contul de utilizator</td><td>nume, email, telefon, clinica, parola (stocată doar criptat), limba, preferințele de notificare</td><td>acces la Platformă, notificări despre lucrări</td><td>executarea contractului</td></tr>
+<tr><td>Comenzi și lucrări</td><td>tipul lucrării, dinții, culoarea, termenul, observații, fișiere (scanări, STL, poze, CBCT), mesaje text și vocale, istoricul etapelor</td><td>executarea și livrarea lucrării, comunicarea cu medicul</td><td>executarea contractului cu Clientul</td></tr>
+<tr><td>Facturare</td><td>servicii, prețuri, plăți, rapoarte lunare</td><td>facturare și evidență contabilă</td><td>obligație legală, executarea contractului</td></tr>
+<tr><td>Personal 1LAB</td><td>nume, rol, departament, etapele lucrate, remunerare</td><td>organizarea muncii și salarizare</td><td>contractul de muncă, obligație legală</td></tr>
+<tr><td>Jurnale tehnice</td><td>adresa IP, data și ora accesului, erori</td><td>securitatea și funcționarea Platformei</td><td>interes legitim</td></tr>
+<tr><td>Comenzi primite pe email</td><td>expeditor, subiect, text, atașamente</td><td>înregistrarea comenzilor trimise pe email</td><td>executarea contractului</td></tr>
+</table></div>
+<p>Nu folosim datele pentru publicitate, nu le vindem și nu facem profilare.</p>
+
+<h2>4. Datele pacienților</h2>
+<p>Pentru datele pacienților, clinica sau laboratorul-client este operatorul de date. 1LAB acționează ca persoană împuternicită: prelucrează aceste date doar pentru a executa lucrarea comandată și doar conform instrucțiunilor Clientului. Raportul dintre noi este stabilit în <a href="{{ url_for('legal_terms') }}#acord">Acordul de prelucrare</a>.</p>
+<p>Fișierele și informațiile despre lucrare pot fi date privind sănătatea, deci o categorie specială de date. De aceea, cerem Clienților să identifice pacientul printr-un cod sau prin inițiale, nu prin numele complet, ori de câte ori este posibil. Pacienții care vor să-și exercite drepturile se adresează clinicii care i-a tratat. Dacă ne contactează direct, transmitem cererea clinicii.</p>
+
+<h2>5. Cine are acces la date</h2>
+<p>În cadrul 1LAB, fiecare angajat vede doar ce îi trebuie pentru munca lui: tehnicienii văd lucrările și etapele lor, nu și prețurile pentru Clienți. Medicii nu văd numele tehnicienilor care au lucrat.</p>
+<p>Folosim următorii furnizori (persoane împuternicite), cu care avem acorduri de prelucrare:</p>
+<div class="lg-tw"><table class="lg-t">
+<tr><th>Furnizor</th><th>Ce face</th><th>Unde sunt datele</th></tr>
+<tr><td>Vercel Inc.</td><td>găzduirea Platformei și stocarea fișierelor</td><td>Frankfurt, Germania (UE)</td></tr>
+<tr><td>Neon Inc.</td><td>baza de date</td><td>Frankfurt, Germania (UE)</td></tr>
+<tr><td>Google LLC (Gmail)</td><td>primirea comenzilor pe email, trimiterea notificărilor pe email</td><td>UE și SUA</td></tr>
+<tr><td>Telegram</td><td>notificări, doar pentru utilizatorii care le activează</td><td>în afara Republicii Moldova</td></tr>
+</table></div>
+<p>Datele pot fi transmise autorităților doar când legea o cere.</p>
+
+<h2>6. Transferuri în afara Republicii Moldova</h2>
+<p>Platforma și fișierele sunt găzduite în Uniunea Europeană. Unii furnizori (Google, Telegram) pot prelucra date și în afara UE. Transferăm date doar în condițiile Legii nr. 195/2024 privind protecția datelor cu caracter personal: către state cu nivel adecvat de protecție sau pe baza garanțiilor contractuale oferite de furnizor.</p>
+
+<h2>7. Cât timp păstrăm datele</h2>
+<div class="lg-tw"><table class="lg-t">
+<tr><th>Date</th><th>Perioadă</th></tr>
+<tr><td>Cererea de parteneriat fără colaborare</td><td>{{ L.ret_partner or '12 luni' }}</td></tr>
+<tr><td>Contul de utilizator</td><td>{{ L.ret_account or 'cât durează colaborarea și 3 ani după încheierea ei' }}</td></tr>
+<tr><td>Lucrările, fișierele și documentația lor</td><td>{{ L.ret_cases or '10 ani de la livrare; 15 ani pentru lucrările pe implanturi' }}</td></tr>
+<tr><td>Documente contabile</td><td>termenul prevăzut de legislația contabilă</td></tr>
+<tr><td>Jurnale tehnice</td><td>{{ L.ret_logs or '90 de zile' }}</td></tr>
+</table></div>
+<p>La sfârșitul perioadei, datele sunt șterse sau anonimizate.</p>
+
+<h2>8. Cum protejăm datele</h2>
+<ul>
+<li>conexiune criptată (HTTPS) pe toată Platforma;</li>
+<li>parolele sunt stocate doar criptat;</li>
+<li>acces pe roluri: fiecare utilizator vede doar ce îi este permis;</li>
+<li>fișierele sunt stocate privat; linkurile de acces sunt semnate și expiră;</li>
+<li>ștergerea definitivă a unui caz o poate face doar administratorul principal;</li>
+<li>copii de rezervă periodice ale bazei de date și ale fișierelor.</li>
+</ul>
+<p>Dacă are loc o încălcare a securității datelor, anunțăm Centrul Național pentru Protecția Datelor cu Caracter Personal și persoanele afectate în termenele prevăzute de lege.</p>
+
+<h2>9. Drepturile dumneavoastră</h2>
+<p>Aveți dreptul la informare, acces, rectificare, ștergere, restricționarea prelucrării, portabilitate și opoziție, precum și dreptul de a nu fi supus unei decizii exclusiv automate. Ne scrieți la {% if L.email %}<a href="mailto:{{ L.email }}">{{ L.email }}</a>{% else %}{{ v('', 'email') }}{% endif %}; răspundem în cel mult 30 de zile. Puteți depune plângere la Centrul Național pentru Protecția Datelor cu Caracter Personal (<a href="https://datepersonale.md" rel="noopener">datepersonale.md</a>).</p>
+
+<h2 id="cookie">10. Cookie-uri</h2>
+<p>Platforma folosește doar un cookie strict necesar, pentru menținerea sesiunii după autentificare, și câteva setări salvate în browser (de exemplu, ce notificări ați văzut deja). Fără ele Platforma nu poate funcționa, deci nu cer consimțământ. Nu folosim cookie-uri de analiză, de publicitate sau ale rețelelor sociale. Dacă vom introduce astfel de cookie-uri, vă vom cere acordul înainte.</p>
+
+<h2>11. Minori</h2>
+<p>Platforma nu este destinată persoanelor sub 18 ani. Conturile sunt create doar pentru profesioniști.</p>
+
+<h2>12. Modificări</h2>
+<p>Putem actualiza această politică. Versiunea în vigoare este publicată pe 1lab.md, cu data ultimei actualizări. Despre schimbările importante vă anunțăm în Platformă sau pe email.</p>
+{% endmacro %}
+
+{% macro terms(L) %}
+<h1>Termeni de utilizare</h1>
+<p class="lg-upd">Ultima actualizare: {{ v(L.date, 'data publicării') }}</p>
+
+<h2>1. Părțile și obiectul</h2>
+<p>Termenii se aplică între {{ v(L.company, 'denumirea juridică') }} („1LAB”) și clinicile, medicii și laboratoarele care folosesc 1lab.md („Clientul”). Platforma servește la transmiterea comenzilor de lucrări dentare, a fișierelor și a mesajelor, la urmărirea etapelor și la consultarea rapoartelor și a prețurilor. Lucrările în sine se execută conform contractului de colaborare sau comenzii acceptate; dacă acel contract spune altceva, prevalează contractul.</p>
+
+<h2>2. Contul</h2>
+<ul>
+<li>Conturile sunt create de 1LAB; nu există înregistrare liberă.</li>
+<li>Fiecare cont este personal. Clientul păstrează parola confidențială și ne anunță imediat dacă bănuiește un acces neautorizat.</li>
+<li>Clientul răspunde de ce fac utilizatorii din clinica sau laboratorul său (de exemplu, medicii aceleiași clinici).</li>
+<li>Putem suspenda un cont folosit abuziv sau care pune în pericol securitatea Platformei.</li>
+</ul>
+
+<h2>3. Comenzile și fișierele</h2>
+<ul>
+<li>Clientul trimite informații complete și corecte: tipul lucrării, dinții, culoarea, termenul, fișierele necesare.</li>
+<li>Prescripția medicală și decizia clinică aparțin medicului. 1LAB execută lucrarea conform comenzii și semnalează când informațiile sunt incomplete sau contradictorii.</li>
+<li>Termenele afișate în Platformă sunt cele convenite; întârzierile se comunică prin Platformă.</li>
+<li>Modificarea unei comenzi deja înregistrate se face prin cerere, aprobată de administratorii 1LAB, și rămâne în istoricul cazului.</li>
+<li>Fișierele încărcate trebuie să fie ale Clientului sau Clientul trebuie să aibă dreptul de a le folosi. Nu încărcați fișiere care nu au legătură cu lucrarea.</li>
+</ul>
+
+<h2>4. Datele pacienților</h2>
+<p>Clientul este operatorul datelor pacienților și se asigură că are temei legal să le transmită laboratorului. 1LAB le prelucrează ca persoană împuternicită, conform <a href="#acord">Acordului de prelucrare</a> de mai jos, care face parte din acești Termeni. Recomandăm identificarea pacientului printr-un cod sau prin inițiale.</p>
+
+<h2>5. Prețuri și facturare</h2>
+<p>Prețurile sunt cele din lista de prețuri a Clientului vizibilă în Platformă sau din contract. Rapoartele lunare din Platformă au caracter informativ; documentul de plată este factura emisă de 1LAB.</p>
+
+<h2>6. Confidențialitate</h2>
+<p>Ambele părți păstrează confidențiale informațiile primite prin Platformă: datele pacienților, fișierele, prețurile și condițiile comerciale. Obligația continuă și după încetarea colaborării.</p>
+
+<h2>7. Disponibilitate</h2>
+<p>Ne străduim ca Platforma să fie disponibilă permanent, dar pot exista întreruperi pentru întreținere sau din cauza furnizorilor.{% if L.phone %} Pentru comenzile urgente, Clientul ne poate contacta și telefonic la {{ L.phone }}.{% endif %}</p>
+
+<h2>8. Răspundere</h2>
+<p>1LAB nu răspunde pentru pierderi cauzate de date incorecte transmise de Client, de accesul altor persoane la contul Clientului sau de întreruperi care nu țin de noi. Răspunderea pentru calitatea lucrărilor este cea stabilită în contractul de colaborare și în condițiile de garanție ale lucrărilor.</p>
+
+<h2>9. Încetarea</h2>
+<p>Clientul poate cere închiderea contului oricând. După închidere, păstrăm lucrările și documentele lor pe perioadele din <a href="{{ url_for('legal_privacy') }}">Politica de confidențialitate</a>, apoi le ștergem sau le anonimizăm. La cerere, înainte de închidere, Clientul primește copiile fișierelor sale.</p>
+
+<h2>10. Modificări</h2>
+<p>Putem actualiza Termenii. Despre schimbările importante anunțăm Clientul în Platformă sau pe email cu cel puțin {{ L.notice_days or '15' }} zile înainte.</p>
+
+<h2>11. Legea aplicabilă</h2>
+<p>Termenii sunt guvernați de legislația Republicii Moldova. Neînțelegerile se rezolvă amiabil, iar dacă nu se poate, de instanța competentă din {{ L.court or 'mun. Chișinău' }}.</p>
+
+<h2 id="acord">Anexă: Acord de prelucrare a datelor pacienților</h2>
+<p>Acordul se aplică între Client (operator) și 1LAB (persoană împuternicită) pentru datele pacienților transmise prin 1lab.md.</p>
+<ol>
+<li><b>Obiect.</b> 1LAB prelucrează datele pacienților doar pentru a proiecta, fabrica și livra lucrările comandate de Client și pentru documentația lor obligatorie.</li>
+<li><b>Date.</b> Identificatorul pacientului (cod, inițiale sau nume, după cum îl transmite Clientul), informații clinice despre lucrare, scanări, modele 3D, poze și imagini radiologice.</li>
+<li><b>Instrucțiuni.</b> 1LAB acționează doar pe baza instrucțiunilor Clientului, date prin comenzile din Platformă, și nu folosește datele în alte scopuri.</li>
+<li><b>Confidențialitate.</b> Personalul 1LAB are acces doar la ce îi trebuie pentru lucrare și este obligat să păstreze confidențialitatea.</li>
+<li><b>Securitate.</b> 1LAB aplică măsurile descrise la punctul 8 din Politica de confidențialitate.</li>
+<li><b>Subîmputerniciți.</b> Clientul acceptă furnizorii din punctul 5 al Politicii de confidențialitate. 1LAB anunță Clientul înainte de a adăuga un furnizor nou, iar Clientul poate obiecta.</li>
+<li><b>Asistență.</b> 1LAB ajută Clientul să răspundă cererilor pacienților (acces, rectificare, ștergere) și îi transmite orice cerere primită direct.</li>
+<li><b>Incidente.</b> 1LAB anunță Clientul fără întârziere nejustificată, în cel mult {{ L.breach_hours or '48' }} de ore după ce află de o încălcare a securității care privește datele pacienților Clientului.</li>
+<li><b>Sfârșitul colaborării.</b> La alegerea Clientului, 1LAB șterge sau returnează datele, cu excepția celor pe care legea îl obligă să le păstreze (de exemplu, documentația lucrărilor la comandă).</li>
+<li><b>Verificare.</b> La cerere, 1LAB pune la dispoziția Clientului informațiile necesare pentru a demonstra respectarea acestui acord.</li>
+</ol>
+{% endmacro %}
+
+{% set LEGAL_CSS %}
+.lg{max-width:820px;margin:34px auto 0;font-size:15.5px;line-height:1.65;color:#1d2228}
+.lg h1{font-size:34px;letter-spacing:-.02em;margin:0 0 6px;line-height:1.15}
+.lg h2{font-size:19px;margin:34px 0 8px;letter-spacing:-.01em}
+.lg p,.lg li{margin:0 0 10px}.lg ul,.lg ol{padding-left:22px;margin:0 0 12px}
+.lg a{color:#800020;text-decoration:underline;text-underline-offset:2px}
+.lg-upd{color:#6b7380;font-size:14px;margin-bottom:22px!important}
+.lg-tw{overflow-x:auto;margin:8px 0 12px}
+.lg-t{border-collapse:collapse;width:100%;font-size:14px;line-height:1.45}
+.lg-t th,.lg-t td{border:1px solid #dde1e6;padding:8px 10px;text-align:left;vertical-align:top}
+.lg-t th{background:#eceae5;font-weight:650}
+.lg-t td{background:#fff}
+mark.lg-miss{background:#fff1c2;color:#7a5600;padding:0 3px;border-radius:3px}
+.lg-sep{border:0;border-top:1px solid #dde1e6;margin:50px 0 10px}
+{% endset %}

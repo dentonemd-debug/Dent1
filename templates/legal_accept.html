@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Termeni de utilizare · 1lab.md{% endblock %}
+{% block content %}
+<div class="card" style="max-width:680px;margin:28px auto">
+  <h1 style="margin-top:0">Înainte să continuați</h1>
+  <p>Pe 1lab.md ne trimiteți comenzi, fișiere și date ale pacienților. Ca să le putem prelucra legal, avem nevoie de acordul dumneavoastră cu:</p>
+  <ul style="line-height:1.9;margin:0 0 14px">
+    <li><a href="{{ url_for('legal_terms') }}" target="_blank" rel="noopener"><b>Termenii de utilizare</b></a>: cum folosim platforma împreună</li>
+    <li><a href="{{ url_for('legal_terms') }}#acord" target="_blank" rel="noopener"><b>Acordul de prelucrare a datelor pacienților</b></a>: clinica rămâne operatorul datelor, laboratorul le prelucrează doar pentru lucrare</li>
+    <li><a href="{{ url_for('legal_privacy') }}" target="_blank" rel="noopener"><b>Politica de confidențialitate</b></a>: ce date avem, cât le păstrăm și ce drepturi aveți</li>
+  </ul>
+  <p class="muted small">Recomandare: identificați pacientul printr-un cod sau prin inițiale, nu prin numele complet.</p>
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ nxt }}">
+    <label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:6px 0 16px;cursor:pointer">
+      <input type="checkbox" name="ok" value="1" style="margin-top:3px;width:18px;height:18px;flex:none">
+      <span>Am citit și accept Termenii de utilizare și Acordul de prelucrare a datelor pacienților, în numele meu și al clinicii {{ g.user.clinic or '' }}. Am luat cunoștință de Politica de confidențialitate.</span>
+    </label>
+    <button class="btn primary">Accept și continui</button>
+  </form>
+</div>
+{% endblock %}

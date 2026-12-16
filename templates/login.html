@@ -36,7 +36,7 @@
         <p class="small" style="text-align:right;margin:-6px 0 14px"><a href="{{ url_for('forgot_password') }}">Am uitat parola</a></p>
         <button class="btn primary" style="width:100%">Intră</button>
       </form>
-      <p class="muted small" style="margin-bottom:0">Nu aveți cont? <a href="{{ url_for('partner_apply') }}">Devino partener</a> · <a href="{{ url_for('index') }}">← 1lab.md</a></p>
+      <p class="muted small" style="margin-bottom:0">Nu aveți cont? <a href="{{ url_for('partner_apply') }}">Devino partener</a> · <a href="{{ url_for('index') }}">← 1lab.md</a>{% if legal_published() %} · <a href="{{ url_for('legal_privacy') }}">Confidențialitate</a> · <a href="{{ url_for('legal_terms') }}">Termeni</a>{% endif %}</p>
     </div>
   </div>
 </div>

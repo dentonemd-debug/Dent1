@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Date juridice · 1lab.md{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Politica de confidențialitate și Termeni</h1>
+  <p class="muted" style="max-width:760px">Datele de mai jos apar în textele publice. Cât timp paginile nu sunt publicate, le vedeți doar dumneavoastră:
+  <a href="{{ url_for('legal_privacy') }}" target="_blank">Politica de confidențialitate</a> · <a href="{{ url_for('legal_terms') }}" target="_blank">Termeni de utilizare</a>.</p></div></div>
+{% if missing %}<div class="flash error" style="max-width:780px">Lipsesc: {{ missing|join(', ') }}. Completați-le înainte de publicare.</div>{% endif %}
+<form method="post" class="card" style="max-width:780px">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <h3 style="margin-top:0">Firma</h3>
+  <div class="grid2">
+    <div class="field"><label>Denumirea juridică</label><input name="company" value="{{ L.company or '' }}" placeholder="ex. „Untila Dent Lab” SRL"></div>
+    <div class="field"><label>IDNO</label><input name="idno" value="{{ L.idno or '' }}"></div>
+  </div>
+  <div class="field"><label>Adresa sediului</label><input name="address" value="{{ L.address or '' }}"></div>
+  <div class="grid2">
+    <div class="field"><label>Email pentru date personale</label><input type="email" name="email" value="{{ L.email or '' }}"></div>
+    <div class="field"><label>Telefon pentru urgențe <span class="muted">· opțional</span></label><input name="phone" value="{{ L.phone or '' }}"></div>
+  </div>
+  <div class="grid2">
+    <div class="field"><label>Data ultimei actualizări (apare în text)</label><input name="date" value="{{ L.date or '' }}" placeholder="ex. 20 decembrie 2026"></div>
+    <div class="field"><label>Instanța competentă</label><input name="court" value="{{ L.court or '' }}" placeholder="mun. Chișinău"></div>
+  </div>
+  <h3>Termene <span class="muted small" style="font-weight:400">· gol = valoarea propusă</span></h3>
+  <div class="grid2">
+    <div class="field"><label>Cereri de parteneriat fără colaborare</label><input name="ret_partner" value="{{ L.ret_partner or '' }}" placeholder="12 luni"></div>
+    <div class="field"><label>Contul de utilizator</label><input name="ret_account" value="{{ L.ret_account or '' }}" placeholder="cât durează colaborarea și 3 ani după încheierea ei"></div>
+    <div class="field"><label>Lucrări, fișiere și documentație</label><input name="ret_cases" value="{{ L.ret_cases or '' }}" placeholder="10 ani de la livrare; 15 ani pentru lucrările pe implanturi"></div>
+    <div class="field"><label>Jurnale tehnice</label><input name="ret_logs" value="{{ L.ret_logs or '' }}" placeholder="90 de zile"></div>
+    <div class="field"><label>Anunțarea incidentelor către client (ore)</label><input name="breach_hours" value="{{ L.breach_hours or '' }}" placeholder="48"></div>
+    <div class="field"><label>Preaviz la modificarea Termenilor (zile)</label><input name="notice_days" value="{{ L.notice_days or '' }}" placeholder="15"></div>
+  </div>
+  <h3>Publicare</h3>
+  <label class="check"><input type="checkbox" name="published" value="1" {{ 'checked' if L.published }}> Publicat pe 1lab.md (link în subsolul site-ului, la autentificare și în platformă)</label>
+  {% if L.published %}<label class="check"><input type="checkbox" name="reaccept" value="1"> Am schimbat Termenii: clienții acceptă din nou la următoarea intrare</label>{% endif %}
+  <p class="muted small">La prima publicare, fiecare client (medic, clinică, laborator) vede o dată ecranul de acceptare. Echipa laboratorului nu.</p>
+  <div style="margin-top:10px"><button class="btn primary">Salvează</button></div>
+</form>
+
+<div class="card table-card" style="max-width:780px;margin-top:18px">
+  <div class="sh-h"><b>Acceptarea Termenilor de către clienți</b><span class="muted small">{{ clients|selectattr('terms_ver')|list|length }} din {{ clients|length }} au acceptat{% if L.version %} · versiunea {{ L.version }}{% endif %}</span></div>
+  <table>
+    <thead><tr><th>Client</th><th>Clinica</th><th>Acceptat</th></tr></thead>
+    <tbody>{% for c in clients %}<tr><td>{{ c.name }}</td><td class="muted">{{ c.clinic or '—' }}</td>
+      <td>{% if c.terms_ver and c.terms_ver >= L.version %}✓ {{ c.terms_at|dt }}{% elif c.terms_ver %}<span class="muted">versiunea {{ c.terms_ver }} · {{ c.terms_at|dt }}</span>{% else %}<span class="muted">nu încă</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

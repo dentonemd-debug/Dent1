@@ -74,7 +74,7 @@ body.home .pfoot{margin-top:0}
       <div><b{{ t('>Servicii<','>Услуги<') }}/b><a href="{{ home_url }}#servicii"{{ t('>Zirconiu și e.max<','>Цирконий и e.max<') }}/a><a href="{{ home_url }}#servicii"{{ t('>Lucrări pe implanturi<','>Работы на имплантах<') }}/a><a href="{{ home_url }}#all-on-x">All-on-X</a><a href="{{ home_url }}#servicii"{{ t('>Proteze și gutiere<','>Протезы и капы<') }}/a></div>
       <div><b{{ t('>Clinici<','>Клиникам<') }}/b><a href="{{ url_for('login') }}"{{ t('>Intră în cont<','>Войти<') }}/a><a href="{{ partner_url }}"{{ t('>Devino partener<','>Стать партнёром<') }}/a><a href="{{ home_url }}#cum-lucram"{{ t('>Cum lucrăm<','>Как мы работаем<') }}/a></div>
     </div>
-    <div class="bot"><span>© {{ today[:4] }} 1LAB · 1lab.md</span><span>{{ t('Pentru laboratoare și tehnicieni:','Для лабораторий и техников:') }} <b style="color:#fff;display:inline;margin:0;font-size:inherit">1LAB CAM</b>{{ t(', centrul nostru de frezare și sinterizare',', наш центр фрезерования и спекания') }}</span></div>
+    <div class="bot"><span>© {{ today[:4] }} 1LAB · 1lab.md{% if legal_published() %} · <a href="{{ url_for('legal_privacy') }}">{{ t('Politica de confidențialitate','Политика конфиденциальности') }}</a> · <a href="{{ url_for('legal_terms') }}">{{ t('Termeni de utilizare','Условия использования') }}</a>{% endif %}</span><span>{{ t('Pentru laboratoare și tehnicieni:','Для лабораторий и техников:') }} <b style="color:#fff;display:inline;margin:0;font-size:inherit">1LAB CAM</b>{{ t(', centrul nostru de frezare și sinterizare',', наш центр фрезерования и спекания') }}</span></div>
   </div>
 </footer>
 </body>

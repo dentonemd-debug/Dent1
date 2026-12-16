@@ -1,0 +1,10 @@
+{% extends 'pub/_base.html' %}
+{% import 'legal_text.html' as LT %}
+{% block title %}{{ 'Politica de confidențialitate' if kind == 'policy' else 'Termeni de utilizare' }} · 1LAB{% endblock %}
+{% block css %}{{ LT.LEGAL_CSS }}{% endblock %}
+{% block body %}
+<article class="lg">
+  {% if not L.published %}<p style="background:#fff1c2;color:#7a5600;padding:10px 14px;border-radius:10px;font-size:14px">Previzualizare: pagina nu este încă publică. Doar dumneavoastră o vedeți.</p>{% endif %}
+  {% if kind == 'policy' %}{{ LT.policy(L) }}{% else %}{{ LT.terms(L) }}{% endif %}
+</article>
+{% endblock %}

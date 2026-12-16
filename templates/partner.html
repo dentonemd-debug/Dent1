@@ -44,6 +44,7 @@ textarea{min-height:96px;resize:vertical}
         <label>{{ t('Ce lucrări faceți de obicei? ','Какие работы вы обычно заказываете? ') }}<span style="color:#8a929e;font-weight:400">{{ t('(opțional)','(необязательно)') }}</span></label>
         <textarea name="message" placeholder="{{ t('ex. coroane zirconiu, All-on-4, lucrăm cu scanner Medit…','напр. циркониевые коронки, All-on-4, работаем со сканером Medit…') }}">{{ form.get('message','') }}</textarea>
         <button class="btn org" style="width:100%;padding:14px"{{ t('>Trimite cererea<','>Отправить заявку<') }}/button>
+        {% if legal_published() %}<p style="font-size:12.5px;color:#6b7380;margin:10px 0 0;text-align:center">{{ t('Datele trimise sunt prelucrate conform','Данные обрабатываются в соответствии с') }} <a href="{{ url_for('legal_privacy') }}" style="text-decoration:underline">{{ t('Politicii de confidențialitate','Политикой конфиденциальности') }}</a>.</p>{% endif %}
         <p style="font-size:12.5px;color:#8a929e;margin:12px 0 0">{{ t('Telefonul sau emailul e suficient. Folosim datele doar ca să vă contactăm.','Достаточно телефона или email. Используем данные только для связи с вами.') }}</p>
       </form>
     {% endif %}

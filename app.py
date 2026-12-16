@@ -243,7 +243,8 @@ MIGRATIONS = {
                        ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT"),
                        ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER"),
                        ("dropped_keys", "TEXT NOT NULL DEFAULT '[]'")],  # piesele scoase din tură la refacere (pentru arhivă)  # cine/când la fiecare pas  # cronometrele sinter / cuptor (UTC)  # tură urgentă în afara programului
-    "users": [("lang", "TEXT NOT NULL DEFAULT 'ro'"),  # interfața în rusă (doar tehnicienii o pot alege)
+    "users": [("terms_ver", "INTEGER NOT NULL DEFAULT 0"), ("terms_at", "TEXT"), ("terms_ip", "TEXT"),   # acceptarea Termenilor
+              ("lang", "TEXT NOT NULL DEFAULT 'ro'"),  # interfața în rusă (doar tehnicienii o pot alege)
               ("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
               ("clinic_id", "INTEGER"),   # clinica din CRM de care ține doctorul (mai mulți doctori → aceeași clinică)
@@ -1852,6 +1853,110 @@ def set_lang():
     flash("Язык интерфейса: русский." if lang == "ru" else "Limba interfeței: română.", "ok")
     nxt = request.form.get("next") or ""
     return redirect(nxt if nxt.startswith("/") else url_for("account"))
+
+
+# ---------------------------------------------------------------- Politica de confidențialitate, Termeni, acceptare
+LEGAL_FIELDS = ("company", "idno", "address", "email", "phone", "date", "court", "ret_partner", "ret_account",
+                "ret_cases", "ret_logs", "breach_hours", "notice_days")
+
+
+def legal_settings():
+    if "_legal" not in g:
+        row = q("SELECT v FROM app_meta WHERE k='legal'", one=True)
+        try:
+            d = json.loads(row["v"]) if row else {}
+        except ValueError:
+            d = {}
+        d.setdefault("published", False)
+        d.setdefault("version", 0)
+        g._legal = d
+    return g._legal
+
+
+@app.context_processor
+def inject_legal():
+    return dict(legal_published=lambda: bool(legal_settings().get("published")))
+
+
+def _legal_page(kind):
+    L = legal_settings()
+    if not L.get("published") and not is_owner():
+        abort(404)
+    return render_template("legal_page.html", kind=kind, L=L)
+
+
+@app.route("/confidentialitate")
+def legal_privacy():
+    return _legal_page("policy")
+
+
+@app.route("/termeni")
+def legal_terms():
+    return _legal_page("terms")
+
+
+TERMS_FREE = {"legal_accept", "legal_privacy", "legal_terms", "logout", "static", "manifest", "web_manifest", "healthz",
+              "upload_chunk", "favicon"}
+
+
+@app.before_request
+def require_terms():
+    """Clienții (medici, clinici, laboratoare-client) acceptă Termenii și Acordul de prelucrare o dată pe versiune."""
+    u = g.get("user")
+    if not u or u["role"] != "doctor" or request.endpoint in TERMS_FREE or request.method != "GET" \
+            or u["email"] == INTERNAL_CLIENT_EMAIL:
+        return
+    if request.endpoint and request.endpoint.startswith("static"):
+        return
+    L = legal_settings()
+    if L.get("published") and int(u["terms_ver"] or 0) < int(L.get("version") or 0):
+        return redirect(url_for("legal_accept", next=request.full_path.rstrip("?")))
+
+
+@app.route("/acceptare", methods=["GET", "POST"])
+@login_required
+def legal_accept():
+    L = legal_settings()
+    nxt = request.values.get("next") or url_for("index")
+    if not nxt.startswith("/") or nxt.startswith("//"):
+        nxt = url_for("index")
+    if not L.get("published"):
+        return redirect(nxt)
+    if request.method == "POST":
+        if not request.form.get("ok"):
+            flash("Bifați căsuța de acord ca să continuați.", "error")
+            return redirect(url_for("legal_accept", next=nxt))
+        ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()[:60]
+        ex("UPDATE users SET terms_ver=?, terms_at=datetime('now'), terms_ip=? WHERE id=?", (int(L["version"]), ip, g.user["id"]))
+        return redirect(nxt)
+    return render_template("legal_accept.html", L=L, nxt=nxt)
+
+
+@app.route("/admin/date-juridice", methods=["GET", "POST"])
+@login_required
+def admin_legal():
+    """Datele firmei din Politica de confidențialitate și Termeni; publicarea și cererea de acceptare."""
+    if not is_owner():
+        abort(403)
+    L = dict(legal_settings())
+    if request.method == "POST":
+        f = request.form
+        for k in LEGAL_FIELDS:
+            L[k] = f.get(k, "").strip()[:300]
+        was = bool(L.get("published"))
+        L["published"] = bool(f.get("published"))
+        if L["published"] and (not was or f.get("reaccept") or not L.get("version")):
+            L["version"] = int(L.get("version") or 0) + 1   # clienții acceptă (din nou) la următoarea intrare
+        ex("DELETE FROM app_meta WHERE k='legal'")
+        ex("INSERT INTO app_meta (k, v) VALUES ('legal', ?)", (json.dumps(L, ensure_ascii=False),))
+        g.pop("_legal", None)
+        flash("Am salvat." + (" Paginile sunt publice; clienții vor accepta Termenii la următoarea intrare." if L["published"] and not was else ""), "ok")
+        return redirect(url_for("admin_legal"))
+    missing = [lab for k, lab in (("company", "denumirea juridică"), ("idno", "IDNO"), ("address", "adresa"),
+                                  ("email", "emailul pentru date personale"), ("date", "data publicării")) if not L.get(k)]
+    clients = q("""SELECT id, name, clinic, email, terms_ver, terms_at FROM users WHERE role='doctor' AND active=1 AND email!=?
+                   ORDER BY terms_at IS NULL, terms_at DESC, name""", (INTERNAL_CLIENT_EMAIL,))
+    return render_template("admin/legal.html", L=L, missing=missing, clients=clients)
 
 
 @app.route("/cont", methods=["GET", "POST"])
