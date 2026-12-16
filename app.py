@@ -1157,6 +1157,20 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        try:   # statistici de stocare în jurnal (o dată pe versiune)
+            st = db.execute("""SELECT pg_database_size(current_database()) AS dbsize,
+                                      (SELECT COUNT(*) FROM files) AS nf, (SELECT COALESCE(SUM(size),0) FROM files) AS sf,
+                                      (SELECT COUNT(*) FROM inbox_files) AS ni, (SELECT COALESCE(SUM(size),0) FROM inbox_files) AS si,
+                                      (SELECT COUNT(*) FROM cases) AS nc""").fetchone()
+            tops = db.execute("""SELECT relname, pg_total_relation_size(relid) AS b FROM pg_catalog.pg_statio_user_tables
+                                 ORDER BY 2 DESC LIMIT 6""").fetchall()
+            print("storage-stats db=%.1fMB files=%d (%.2fGB) inbox=%d (%.2fGB) cases=%d top=%s" % (
+                st["dbsize"] / 1048576, st["nf"], st["sf"] / 1073741824, st["ni"], st["si"] / 1073741824, st["nc"],
+                ", ".join(f'{t["relname"]}:{t["b"] / 1048576:.1f}MB' for t in tops)), flush=True)
+            db.commit()
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            print("storage-stats error", e, flush=True)
         if sha and not DEMO_MODE:
             db.execute("DELETE FROM app_meta WHERE k='boot_sha'")
             db.execute("INSERT INTO app_meta (k, v) VALUES ('boot_sha', ?)", (sha,))
