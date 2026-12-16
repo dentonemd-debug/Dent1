@@ -104,6 +104,7 @@
   </main>
 </div>
 {% if lang_ru() %}<script>window.RU={{ ru_dict()|safe }};</script>{% endif %}
+{% if BLOB_DIRECT_PUT %}<script>window.BLOB_DIRECT = 1;</script>{% endif %}
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 {% if g.user %}<script type="speculationrules">{"prefetch":[{"where":{"and":[
   {"or":[{"selector_matches":".side nav a"},{"href_matches":"/cazuri/:id(\\d+)"},{"href_matches":"/cazuri/:id(\\d+)?*"},{"href_matches":"/cazuri?*"},{"href_matches":"/cam/comenzi-1lab?*"}]},

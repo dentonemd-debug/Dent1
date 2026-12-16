@@ -1157,6 +1157,22 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        if storage.ENABLED:   # încărcarea directă din browser: o pornim doar dacă tot drumul merge
+            try:
+                import blobsign
+                res = blobsign.selftest(storage.PREFIX)
+                if res.get("path"):
+                    storage.delete(res["path"][len(storage.PREFIX):])
+                pre_ok = str(res.get("preflight")) in ("200", "204") and res.get("preflight_allow") in ("*", "https://1lab.md")
+                flags = {"put": bool(res.get("ok") and pre_ok), "get": bool(res.get("get") == 200 and res.get("get_cors")),
+                         "test": {k: v for k, v in res.items() if k != "path"}}
+                print("blob-direct", json.dumps(flags), flush=True)
+                db.execute("DELETE FROM app_meta WHERE k='blob_direct'")
+                db.execute("INSERT INTO app_meta (k, v) VALUES ('blob_direct', ?)", (json.dumps(flags),))
+                db.commit()
+            except Exception as e:  # noqa: BLE001
+                db.rollback()
+                print("blob-direct error", repr(e), flush=True)
         try:   # statistici de stocare în jurnal (o dată pe versiune)
             st = db.execute("""SELECT pg_database_size(current_database()) AS dbsize,
                                       (SELECT COUNT(*) FROM files) AS nf, (SELECT COALESCE(SUM(size),0) FROM files) AS sf,
@@ -1514,7 +1530,7 @@ def inject_globals():
                 FILE_KIND_LABEL=FILE_KIND_LABEL, is_lab=is_lab, can=can, sees_own_pay=sees_own_pay, link_items=filelinks.load, strip_links=filelinks.strip_links, links_from=filelinks.items_from, OWNER_ONLY_PERMS=OWNER_ONLY_PERMS, is_owner=is_owner, can_edit_case=can_edit_case, lang_ru=lang_ru, ru_dict=i18n_ru.client_dict, today=today_local().isoformat(),
                 CURRENCIES=CURRENCIES, VARIANTS=VARIANTS, STAGES=STAGES, STAGE_LABEL=STAGE_LABEL,
                 DIVISIONS=DIVISIONS, user_divs=user_divs, cur_div=cur_div, DIV=DIV,
-                DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
+                DEMO_MODE=DEMO_MODE, PERSISTENT=storage.ENABLED, BLOB_DIRECT_PUT=bool(g.get("user") and storage.ENABLED and blob_direct_flags().get("put")), DEMO_PW_PUBLIC=not os.environ.get("DEMO_PASSWORD"), MAX_MB=app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024))
 
 
 @app.template_filter("size")
@@ -3002,6 +3018,56 @@ def upload_chunk():
     return jsonify(ok=True)
 
 
+def blob_direct_flags():
+    """Ce a confirmat testul de la pornire: încărcare (put) / citire (get) directă în / din Blob din browser."""
+    now = time.time()
+    if now - _bd["t"] > 300:
+        try:
+            row = q("SELECT v FROM app_meta WHERE k='blob_direct'", one=True)
+            _bd["v"] = json.loads(row["v"]) if row else {}
+        except Exception:  # noqa: BLE001
+            _bd["v"] = {}
+        _bd["t"] = now
+    return _bd["v"]
+
+
+_bd = {"t": 0.0, "v": {}}
+
+
+@app.route("/incarcare/semnat", methods=["POST"])
+@login_required
+def upload_presign():
+    """Linkuri semnate: browserul pune fișierele direct în Blob (fără bucăți prin server)."""
+    import blobsign
+    if not (storage.ENABLED and blobsign.ENABLED and blob_direct_flags().get("put")):
+        return jsonify(ok=False)
+    try:
+        files = json.loads(request.form.get("f") or "[]")[:200]
+    except ValueError:
+        return jsonify(ok=False), 400
+    out = []
+    try:
+        tok = blobsign.issue()
+        for f in files:
+            ext = os.path.splitext(secure_filename(str(f.get("name", ""))))[1].lower()[:13]
+            ext = ext if re.fullmatch(r"\.[a-z0-9]{1,12}", ext) else ""
+            fid = uuid.uuid4().hex + ext
+            key = storage.PREFIX + storage.file_key(None, f"@{g.user['id']}/{fid}")
+            out.append(dict(id=fid, url=blobsign.presign_put(key, 6 * 3600, tok)))
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("presign: %r", e)
+        return jsonify(ok=False)
+    return jsonify(ok=True, files=out, headers=blobsign.PUT_HEADERS)
+
+
+@app.route("/incarcare/jurnal", methods=["POST"])
+@login_required
+def upload_client_log():
+    """Browserul raportează o încărcare directă eșuată (apoi trece pe drumul vechi)."""
+    app.logger.warning("încărcare directă eșuată în browser: %s", (request.form.get("m") or "")[:500])
+    return jsonify(ok=True)
+
+
 class BigUpload:
     """Un fișier mare reasamblat din bucăți — se comportă ca un fișier încărcat obișnuit."""
     def __init__(self, filename, path):
@@ -3046,9 +3112,43 @@ def _assemble(meta):
     return BigUpload(name, tmp)
 
 
+class DirectUpload:
+    """Fișier pus de browser direct în Blob (link semnat): avem doar cheia, octeții nu trec prin server."""
+    def __init__(self, filename, stored, size):
+        self.filename, self.direct, self.size = filename, stored, size
+        self.mimetype = "application/octet-stream"
+
+    def save(self, dst):
+        data = storage.get(storage.file_key(None, self.direct))
+        if data is None:
+            raise OSError("fișierul nu e în stocare")
+        with open(dst, "wb") as fh:
+            fh.write(data)
+
+    def __bool__(self):
+        return True
+
+
+DIRECT_ID_RE = re.compile(r"[a-f0-9]{32}(\.[a-z0-9]{1,12})?")
+
+
 def request_files(name):
-    """Fișierele unui câmp de formular: cele trimise direct + cele mari, trimise în bucăți."""
+    """Fișierele unui câmp de formular: cele trimise direct + cele mari, trimise în bucăți + cele puse direct în Blob."""
     out = [f for f in request.files.getlist(name) if f and f.filename]
+    try:
+        direct = json.loads(request.form.get(name + "__direct") or "[]")
+    except ValueError:
+        direct = []
+    for meta in direct if isinstance(direct, list) else []:
+        fid = str(meta.get("id", "")) if isinstance(meta, dict) else ""
+        fname = str(meta.get("name", "fisier"))[:200] if isinstance(meta, dict) else ""
+        stored = f"@{g.user['id']}/{fid}"
+        size = storage.head_size(storage.file_key(None, stored)) if DIRECT_ID_RE.fullmatch(fid) else None
+        if size:
+            out.append(DirectUpload(fname, stored, size))
+        else:
+            app.logger.warning("încărcare directă negăsită: %s %s", fid, fname)
+            flash(f"Fișierul {fname[:80]} nu s-a putut încărca complet — încearcă din nou.", "error")
     try:
         metas = json.loads(request.form.get(name + "__big") or "[]")
     except ValueError:
@@ -3080,6 +3180,11 @@ def save_uploads(case_id, uploads, kind):
         if not up or not up.filename:
             continue
         original = os.path.basename(up.filename.replace("\\", "/"))[:200]
+        if getattr(up, "direct", None):
+            ex("INSERT INTO files (case_id, uploader_id, kind, filename, stored_name, size) VALUES (?,?,?,?,?,?)",
+               (case_id, g.user["id"], kind, original, up.direct, up.size))
+            n += 1
+            continue
         ext = os.path.splitext(secure_filename(original))[1].lower()
         stored = uuid.uuid4().hex + ext
         path = os.path.join(folder, stored)

@@ -432,10 +432,59 @@ document.querySelectorAll('[data-ph-filt]').forEach(bar => {
     const setBtn = t => { if (btn) btn.textContent = t; };
     if (btn) btn.disabled = true;
     let sent = 0;
+    const show = () => setBtn(`Se încarcă ${Math.round(sent / total * 100)}% · ${(sent / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`);
+    // Drumul rapid: browserul pune fișierele direct în stocare (link semnat), câte 3 deodată, fără bucăți prin server.
+    // Orice eroare → fișierul respectiv merge pe drumul vechi (bucăți), deci încărcarea nu se pierde.
+    async function direct(files) {
+      const done = new Map();
+      if (!window.BLOB_DIRECT || !files.length) return done;
+      const fd = new FormData();
+      fd.append('csrf_token', tok);
+      fd.append('f', JSON.stringify(files.map(f => ({ name: f.name, size: f.size }))));
+      const r = await fetch('/incarcare/semnat', { method: 'POST', body: fd, credentials: 'same-origin' }).catch(() => null);
+      const js = r && r.ok ? await r.json().catch(() => null) : null;
+      if (!js || !js.ok || !js.files || js.files.length !== files.length) return done;
+      const prog = new Map();
+      const put = (f, s) => new Promise(res => {
+        const x = new XMLHttpRequest();
+        x.open('PUT', s.url);
+        Object.entries(js.headers || {}).forEach(([k, v]) => x.setRequestHeader(k, v));
+        x.upload.onprogress = ev => { prog.set(f, ev.loaded); sent = base + [...prog.values()].reduce((a, b) => a + b, 0); show(); };
+        x.onload = () => res(x.status >= 200 && x.status < 300 ? '' : 'HTTP ' + x.status + ' ' + (x.responseText || '').slice(0, 200));
+        x.onerror = () => res('rețea / CORS');
+        x.ontimeout = () => res('timeout');
+        x.send(f);
+      });
+      const base = sent;
+      let next = 0;
+      const errs = [];
+      await Promise.all(Array.from({ length: Math.min(3, files.length) }, async () => {
+        while (next < files.length) {
+          const k = next++, f = files[k], s = js.files[k];
+          let err = await put(f, s);
+          if (err && !/^HTTP 4/.test(err)) err = await put(f, s);   // o a doua încercare la erori de rețea
+          if (err) { errs.push(f.name + ': ' + err); prog.set(f, 0); } else { prog.set(f, f.size); done.set(f, s.id); }
+        }
+      }));
+      sent = base + [...prog.values()].reduce((a, b) => a + b, 0);
+      if (errs.length) {
+        const lf = new FormData(); lf.append('csrf_token', tok); lf.append('m', errs.join(' | '));
+        fetch('/incarcare/jurnal', { method: 'POST', body: lf, credentials: 'same-origin' }).catch(() => {});
+      }
+      return done;
+    }
     try {
       for (const input of inputs) {
-        const metas = [];
+        const metas = [], direct_ = [];
+        const ok = input.name === 'files' ? await direct([...input.files]) : new Map();
+        for (const [f, id] of ok) direct_.push({ id, name: f.name, size: f.size });
+        if (direct_.length) {
+          const hd = document.createElement('input');
+          hd.type = 'hidden'; hd.name = input.name + '__direct'; hd.value = JSON.stringify(direct_);
+          form.append(hd);
+        }
         for (const f of input.files) {
+          if (ok.has(f)) continue;
           const t = hex(), n = Math.max(1, Math.ceil(f.size / PART));
           for (let i = 0; i < n; i++) {
             const fd = new FormData();
@@ -449,7 +498,7 @@ document.querySelectorAll('[data-ph-filt]').forEach(bar => {
             }
             if (!ok) throw new Error(f.name + ' (' + why + ')');
             sent += Math.min(PART, f.size - i * PART);
-            setBtn(`Se încarcă ${Math.round(sent / total * 100)}% · ${(sent / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB`);
+            show();
           }
           metas.push({ t, n, name: f.name, size: f.size });
         }

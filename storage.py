@@ -146,7 +146,23 @@ def db_exists_remote():
 
 # ------------------------------------------------------------------ fișiere
 def file_key(case_id, stored_name):
+    # „@<uid>/<hex>.ext” = fișier încărcat de browser direct în Blob (link semnat), la „direct/<uid>/<hex>.ext”
+    if stored_name.startswith("@"):
+        return f"direct/{stored_name[1:]}"
     return f"uploads/{case_id}/{stored_name}"
+
+
+def head_size(key):
+    """Mărimea unui fișier din Blob (None dacă nu există)."""
+    if not ENABLED:
+        return None
+    try:
+        r = api().head_blob(PREFIX + key)
+        return int(getattr(r, "size", 0) or 0)
+    except Exception as e:  # noqa: BLE001
+        if not _not_found(e):
+            _note(e)
+        return None
 
 
 def push_file(case_id, stored_name, path):
