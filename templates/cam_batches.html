@@ -29,7 +29,12 @@
             <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="defect"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="key" value="{{ r.key }}">
               <input name="reason" placeholder="Ce s-a întâmplat? ex. fisură la 46" maxlength="300" required>
               <button class="btn sm">Trimite la refacere</button></form>
-          </details>{% endif %}{% endif %}</td>
+          </details>{% endif %}{% elif mode == 'in' %}
+          <details class="bt-redo"><summary>↻ Refacere</summary>
+            <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="defect"><input type="hidden" name="m" value="{{ mat }}"><input type="hidden" name="key" value="{{ r.key }}">
+              <input name="reason" placeholder="Ce s-a întâmplat? ex. nu s-a printat" maxlength="300" required>
+              <button class="btn sm">Trimite la refacere · tura următoare</button></form>
+          </details>{% endif %}</td>
     </tr>
 {% endmacro %}
 {% if board %}{% set b = board %}

@@ -4439,8 +4439,11 @@ def cam_batches():
                    (int(parts[0]), int(parts[1]), int(parts[2]), reason, g.user["id"]))
                 st = q("SELECT name FROM work_steps WHERE id=?", (int(parts[2]),), one=True)
                 log_event(int(parts[0]), f"Refacere la verificare (șarjă): {st['name'] if st else ''} — „{reason}”")
+                ex("INSERT INTO comments (case_id, user_id, body) VALUES (?,?,?)",
+                   (int(parts[0]), g.user["id"], f"↻ Refacere la 1LAB CAM ({st['name'] if st else 'șarjă'}): {reason} · intră din nou la tura următoare"))
                 drop_from_shifts(key)
-                flash("Piesa a fost trimisă la refacere. Rămâne la etapă până se predă din nou.", "ok")
+                cc = q("SELECT code FROM cases WHERE id=?", (int(parts[0]),), one=True)
+                flash(f"{cc['code'] if cc else 'Piesa'} trimisă la refacere: a ieșit din tura ei și apare la „Tura următoare”, marcată ↻ refacere.", "ok")
         elif action == "done":
             me, ok, fail = dict(g.user), 0, []
             for key in request.form.getlist("sel"):
