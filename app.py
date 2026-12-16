@@ -3064,7 +3064,7 @@ def case_detail(case_id):
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
                            ITEM_COLORS=ITEM_COLORS, work=case_work(case_id) if is_lab() else [],
                            ops=ops_for_case(c, g.user["id"]) if can("work_log", "salaries") else [],
-                           tracks=case_tracks(c, items), photo_counts=case_photo_counts(case_id) if is_lab() else {},
+                           tracks=group_tracks(c, case_tracks(c, items)), photo_counts=case_photo_counts(case_id) if is_lab() else {},
                            extra_types=extra_work_types(c["division"]) if is_lab() and c["status"] != "anulat" else [])
 
 
@@ -6350,7 +6350,7 @@ def scan_case(code):
     mine = [w for w in case_work(c["id"]) if w["tech_id"] == g.user["id"]]
     ops = ops_for_case(c, g.user["id"]) if can("work_log") else []
     return render_template("scan.html", c=c, nxt=next_stage(c) if can("production") else None, moved=moved, ops=ops, mine=mine,
-                           tracks=case_tracks(c), photo_counts=case_photo_counts(c["id"]), extra_types=extra_work_types(c["division"]) if c["status"] != "anulat" else [])
+                           tracks=group_tracks(c, case_tracks(c)), photo_counts=case_photo_counts(c["id"]), extra_types=extra_work_types(c["division"]) if c["status"] != "anulat" else [])
 
 
 @app.route("/scaneaza")
@@ -6660,6 +6660,65 @@ def case_tracks(c, items=None):
     return tracks
 
 
+def group_tracks(c, tracks):
+    """Lucrările identice din caz (același tip, aceleași etape, ex. coroane pe 26 și pe 46) apar ca o singură pistă:
+    Preiau / Predau se aplică pe toate odată (în baza de date rămân pe fiecare lucrare, deci plata pe bucată nu se schimbă)."""
+    out, by = [], {}
+    for t in tracks:
+        key = (t["work_type_id"], t["extra"], tuple(x["id"] for x in t["steps"]), t.get("gate"), t.get("blocked_by"))
+        if t["n"] and key in by:
+            by[key]["_members"].append(t)
+        else:
+            t = dict(t, _members=[t])
+            by[key] = t
+            out.append(t)
+    lab = is_lab()
+    dnames = dept_names() if lab else {}
+    my_depts = user_dept_ids(g.user) if lab and g.get("user") else set()
+    for t in out:
+        mem = t.pop("_members")
+        t["item_ids"] = [m["item_id"] for m in mem]
+        if len(mem) == 1:
+            continue
+        t["teeth"] = ", ".join(m["teeth"] for m in mem if m["teeth"])
+        t["qty"] = sum((m["qty"] or 1) for m in mem)
+        t["removable"] = False
+        steps = []
+        for i, s0 in enumerate(mem[0]["steps"]):
+            ss = [m["steps"][i] for m in mem]
+            first = next((x for x in ss if x["done"]), None) or next((x for x in ss if x["taken"]), None) or s0
+            st = dict(first)
+            st["done"] = all(x["done"] for x in ss)
+            st["skipped"] = all(x["skipped"] for x in ss)
+            st["taken"] = any(x["taken"] for x in ss)
+            st["taken_mine"] = any(x["taken_mine"] for x in ss)
+            st["mine"] = all(x["mine"] for x in ss if x["done"]) if st["done"] else False
+            st["redos"] = [r for x in ss for r in x["redos"]]
+            st["need_files"] = any(x.get("need_files") for x in ss)
+            if not st["done"]:
+                st["at"] = None
+            steps.append(st)
+        t["steps"] = steps
+        t["n_done"] = sum(1 for x in steps if x["done"])
+        cur = next((x for x in steps if not x["done"]), None)
+        t["current"], t["current_id"] = (cur["name"], cur["id"]) if cur else (None, None)
+        t["current_taken"] = bool(cur and cur["taken"])
+        t["finished"] = bool(steps) and cur is None
+        t["open_ids"] = open_cam_ids(steps, cur, c)
+        groups = []
+        for x in steps:
+            if not groups or groups[-1]["dept_id"] != x["dept_id"]:
+                groups.append({"dept_id": x["dept_id"], "dept": (dnames.get(x["dept_id"]) if x["dept_id"] else None) or "Alte etape", "steps": []})
+            groups[-1]["steps"].append(x)
+        for gr in groups:
+            gr["n"], gr["n_done"] = len(gr["steps"]), sum(1 for x in gr["steps"] if x["done"])
+            gr["has_cur"] = any(cur and x["id"] == cur["id"] for x in gr["steps"])
+            gr["mine"] = gr["dept_id"] in my_depts
+            gr["open"] = gr["has_cur"]
+        t["groups"] = groups
+    return out
+
+
 def tracks_summary(tracks):
     """Un rând scurt pentru liste: „Ceramică (5/8)” sau, la mai multe lucrări, etapa primei neterminate."""
     tr = [t for t in tracks if t["n"]]
@@ -6858,15 +6917,37 @@ def case_extra_delete(case_id, item_id):
 @app.route("/cazuri/<int:case_id>/etape", methods=["POST"])
 @roles_required(*STAFF_ROLES)
 def case_step(case_id):
+    items = [int(x) for x in (request.form.get("items") or "").split(",") if x.strip().lstrip("-").isdigit()]
+    if len(items) > 1:
+        # pistă grupată (lucrări identice): aceeași acțiune pe fiecare lucrare care nu e deja în starea cerută
+        action = request.form.get("action")
+        step_id = request.form.get("step", 0, type=int)
+        resp = None
+        for iid in items:
+            if action in ("take", "done", "skip") and q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=? AND skipped=0",
+                                                         (case_id, iid, step_id), one=True):
+                continue
+            if action == "take" and q("SELECT 1 FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, iid, step_id), one=True):
+                continue
+            if action == "untake" and not q("SELECT 1 FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, iid, step_id), one=True):
+                continue
+            if action in ("undo", "redo") and not q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, iid, step_id), one=True):
+                continue
+            resp = _case_step(case_id, iid)
+        fl = session.get("_flashes") or []
+        if fl:
+            session["_flashes"] = list(dict.fromkeys(tuple(x) for x in fl))   # același mesaj o singură dată
+        sync_extras(case_id)
+        return resp or redirect(request.form.get("next") or url_for("case_detail", case_id=case_id) + "#etape")
     resp = _case_step(case_id)
     sync_extras(case_id)
     return resp
 
 
-def _case_step(case_id):
+def _case_step(case_id, item_override=None):
     c = get_case_or_404(case_id)
     try:
-        item_id = int(request.form.get("item", "0"))
+        item_id = int(request.form.get("item", "0")) if item_override is None else int(item_override)
         step_id = int(request.form.get("step", "0"))
     except ValueError:
         abort(400)
