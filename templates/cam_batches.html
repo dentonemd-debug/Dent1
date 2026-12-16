@@ -17,7 +17,7 @@
       <td class="m-chk">{% if mode == 'in' %}{% elif mode == 'load' %}<input type="checkbox" class="ldsel" form="ldform" name="sel" value="{{ r.key }}" checked>{% elif not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
       <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}{{ taker(r) }}</div></div>
         {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td>
-      <td class="m-work">{{ r.work }}<div class="muted small">{{ r.sub if r.lab else r.client }}{% if r.lab and r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>
+      <td class="m-work">{{ r.work }}<div class="muted small">{% if r.c.patient_code %}<b class="bt-pat">{{ r.c.patient_code }}</b> · {% endif %}{{ r.sub if r.lab else r.client }}{% if r.lab and r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>
         {% if mode in ('load', 'in') and r.defect %}<div class="sh-tag sh-redo">↻ refacere: „{{ r.defect.reason }}”</div>{% elif mode == 'load' and r.postponed %}<div class="sh-tag sh-late">amânat din tura {{ r.postponed }}</div>{% endif %}
         {% if mode == 'out' and r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
       <td class="right nowrap m-qty">{{ r.qty }}</td>
@@ -166,7 +166,7 @@
     <tr class="{{ 'bt-def' if r.defect }}">
       <td class="m-chk">{% if not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
       <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}{{ taker(r) }}</div></div></td>
-      <td class="m-work">{{ r.work }}{% if r.lab %}<div class="muted small">{{ r.sub }}{% if r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>{% endif %}
+      <td class="m-work">{{ r.work }}{% if r.lab or r.c.patient_code %}<div class="muted small">{% if r.c.patient_code %}<b class="bt-pat">{{ r.c.patient_code }}</b>{% if r.lab %} · {% endif %}{% endif %}{% if r.lab %}{{ r.sub }}{% if r.parts %} · la CAM: {{ r.parts }}{% endif %}{% endif %}</div>{% endif %}
         {% if r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
       <td class="right nowrap m-qty">{{ r.qty }}</td>
       <td class="nowrap m-in" title="{{ r.arrived }}"><b>{{ (r.arrived_label or '—')|replace('intrat ', '') }}</b></td>
