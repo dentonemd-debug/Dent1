@@ -281,12 +281,20 @@ class PgConnection:
         return {r[0] for r in cur.fetchall()}
 
     def lock(self):
-        """Un singur server face inițializarea bazei de date odată (celelalte așteaptă)."""
-        self._conn.execute("SELECT pg_advisory_lock(424242)")
+        """Un singur server face inițializarea bazei de date odată (celelalte așteaptă cel mult 15 s).
+        Lacăt de tranzacție (nu de sesiune): se eliberează singur la commit/rollback, deci nu poate rămâne agățat
+        pe o conexiune din pool-ul Neon (lacătul vechi de sesiune bloca serverele noi 5 minute)."""
+        try:
+            self._conn.execute("SET LOCAL lock_timeout = '15s'")
+            self._conn.execute("SELECT pg_advisory_xact_lock(424243)")
+        except psycopg.errors.LockNotAvailable:
+            self._conn.rollback()      # alt server inițializează chiar acum: continuăm (migrările sunt idempotente)
 
     def unlock(self):
-        self._conn.execute("SELECT pg_advisory_unlock(424242)")
-        self._conn.commit()
+        try:
+            self._conn.commit()
+        except Exception:  # noqa: BLE001
+            self._conn.rollback()
 
 
 # ------------------------------------------------------------------ SQLite (local)

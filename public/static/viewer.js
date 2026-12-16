@@ -300,11 +300,11 @@ function objMaterials(m) {
     const mats = new MTLLoader(mgr).parse(txt, ''); mats.preload(); return mats;
   }).catch(() => null);
 }
-function load(m) {
+function load(m, prog) {
   const ext = m.name.split('.').pop().toLowerCase();
   return new Promise((resolve, reject) => {
-    if (ext === 'stl') new STLLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, !!g.hasColors))); }, undefined, reject);
-    else if (ext === 'ply') new PLYLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, !!g.getAttribute('color')))); }, undefined, reject);
+    if (ext === 'stl') new STLLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, !!g.hasColors))); }, prog, reject);
+    else if (ext === 'ply') new PLYLoader().load(m.url, g => { g.computeVertexNormals(); resolve(new THREE.Mesh(g, material(m, !!g.getAttribute('color')))); }, prog, reject);
     else if (ext === 'obj') objMaterials(m).then(mats => {
       const L = new OBJLoader(); if (mats) L.setMaterials(mats);
       L.load(m.url, o => {
@@ -322,18 +322,29 @@ function load(m) {
   });
 }
 (async () => {
-  let n = 0, fitted = false;
-  for (const m of ordered) {
-    status.textContent = `Se încarcă ${++n} / ${ordered.length}…`;
-    try {
-      const o = await load(m);
-      if (tagReal(o)) { m.hasColor = true; realBtn.hidden = false; }
-      group.add(o); meshes[m.id] = o; paint();
-      if (!fitted) { view(); fitted = true; }
-    } catch (e) {
-      const r = rows[m.id]?.r; if (r) { r.classList.add('err'); r.querySelector('small').textContent = '⚠ nu se poate deschide'; }
+  // mai multe fișiere se descarcă în paralel (câte 4), fiecare apare pe ecran imediat ce a sosit
+  let done = 0, fitted = false, next = 0;
+  const got = {};
+  const show = () => {
+    const mb = Object.values(got).reduce((a, b) => a + b, 0) / 1048576;
+    status.textContent = `Se încarcă ${Math.min(done + 1, ordered.length)} / ${ordered.length}…` + (mb >= 0.5 ? ` ${mb.toFixed(1)} MB` : '');
+  };
+  show();
+  async function worker() {
+    while (next < ordered.length) {
+      const m = ordered[next++];
+      try {
+        const o = await load(m, e => { got[m.id] = e.loaded || 0; show(); });
+        if (tagReal(o)) { m.hasColor = true; realBtn.hidden = false; }
+        group.add(o); meshes[m.id] = o; paint();
+        if (!fitted) { view(); fitted = true; }
+      } catch (e) {
+        const r = rows[m.id]?.r; if (r) { r.classList.add('err'); r.querySelector('small').textContent = '⚠ nu se poate deschide'; }
+      }
+      done++; show();
     }
   }
+  await Promise.all(Array.from({ length: Math.min(4, ordered.length) }, worker));
   status.textContent = '';
   paint(); view();
 })();

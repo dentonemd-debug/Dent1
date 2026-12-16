@@ -181,7 +181,7 @@ document.querySelectorAll('.ib-item select').forEach(sel => {
 });
 </script>
 {% if models %}
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"/static/three160/three.module.js","three/addons/":"/static/three160/addons/"}}</script>
 <script type="module" src="{{ url_for('static', filename='viewer.js') }}">
 </script>
 {% endif %}

@@ -12,7 +12,9 @@ import hashlib
 import json
 import os
 import re
+import mimetypes
 import secrets
+import shutil
 import time
 import uuid
 import zipfile
@@ -1127,6 +1129,18 @@ def wipe_demo_once(db):
 def boot_pg():
     """PostgreSQL (Neon): creează tabelele, la nevoie datele demo, apoi migrările. Datele stau în Neon, fișierele în Blob."""
     db = get_db()
+    sha = os.environ.get("VERCEL_GIT_COMMIT_SHA", "")
+    if sha and not DEMO_MODE:
+        # aceeași versiune a fost deja pregătită de alt server: fără tabele / migrări la fiecare pornire
+        try:
+            row = db.execute("SELECT v FROM app_meta WHERE k='boot_sha'").fetchone()
+            if row and row["v"] == sha:
+                db.commit()
+                if storage.state["db"] == "local":
+                    storage.state["db"] = "postgres"
+                return
+        except Exception:  # noqa: BLE001 - baza nouă (fără app_meta): inițializare completă
+            db.rollback()
     db.lock()
     try:
         init_db()
@@ -1143,6 +1157,10 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        if sha and not DEMO_MODE:
+            db.execute("DELETE FROM app_meta WHERE k='boot_sha'")
+            db.execute("INSERT INTO app_meta (k, v) VALUES ('boot_sha', ?)", (sha,))
+            db.commit()
         if storage.state["db"] == "local":
             storage.state["db"] = "postgres"
     except Exception:
@@ -3170,6 +3188,34 @@ def case_photo_counts(case_id):
     return out
 
 
+GZ_EXT = (".stl", ".ply", ".obj", ".dcm", ".constructioninfo", ".xml", ".json", ".txt", ".csv")
+
+
+def send_stored(path, filename, as_attachment, mimetype=None):
+    """Trimite un fișier încărcat. Modelele 3D (STL etc.) pleacă comprimate gzip — cam jumătate din mărime, deci se încarcă
+    de ~2 ori mai repede; browserul le decomprimă singur. Copia comprimată rămâne pe disc pentru cererile următoare."""
+    ext = os.path.splitext(filename or path)[1].lower()
+    size = os.path.getsize(path)
+    if ext in GZ_EXT and size > 128 * 1024 and "gzip" in (request.headers.get("Accept-Encoding") or "").lower():
+        gz = path + ".gz"
+        try:
+            if not os.path.exists(gz) or os.path.getmtime(gz) < os.path.getmtime(path):
+                import gzip
+                tmp = f"{gz}.{uuid.uuid4().hex}"
+                with open(path, "rb") as src, gzip.open(tmp, "wb", compresslevel=5) as dst:
+                    shutil.copyfileobj(src, dst, 1024 * 1024)
+                os.replace(tmp, gz)
+            resp = send_file(gz, as_attachment=as_attachment, download_name=filename, conditional=False,
+                             mimetype=mimetype or mimetypes.guess_type(filename or "")[0] or "application/octet-stream")
+            resp.headers["Content-Encoding"] = "gzip"
+            resp.headers["Vary"] = "Accept-Encoding"
+            resp.headers["X-Original-Size"] = str(size)
+            return resp
+        except OSError as e:
+            app.logger.warning("gzip %s: %s", filename, e)
+    return send_file(path, as_attachment=as_attachment, download_name=filename, conditional=True, mimetype=mimetype)
+
+
 @app.route("/fisiere/<int:file_id>")
 @login_required
 def file_download(file_id):
@@ -3186,7 +3232,7 @@ def file_download(file_id):
     mime = None
     if f["kind"] == "voce":  # browserul trebuie să știe că e audio (nu video/webm)
         mime = {v: k for k, v in VOICE_EXT.items()}.get(os.path.splitext(f["stored_name"])[1].lower())
-    resp = send_file(path, as_attachment=not inline, download_name=f["filename"], conditional=True, mimetype=mime)
+    resp = send_stored(path, f["filename"], not inline, mime)
     # un fișier încărcat nu se mai schimbă (alt conținut = alt id): browserul îl ține minte o săptămână,
     # deci vizualizatorul nu mai descarcă din nou aceleași STL-uri la fiecare deschidere a cazului
     resp.headers["Cache-Control"] = "private, max-age=604800, immutable"
@@ -5544,7 +5590,9 @@ def cam_inbox_file(file_id):
     path = os.path.join(upload_dir("inbox"), x["stored_name"])
     if not storage.ensure_local_file("inbox", x["stored_name"], path):
         abort(404)
-    return send_file(path, as_attachment=not request.args.get("inline"), download_name=x["filename"])
+    resp = send_stored(path, x["filename"], not request.args.get("inline"))
+    resp.headers["Cache-Control"] = "private, max-age=604800, immutable"   # un fișier primit nu se mai schimbă
+    return resp
 
 
 @app.route("/comenzi-primite/<int:mail_id>/link/<int:i>", methods=["POST"])

@@ -204,7 +204,7 @@
   <div id="thm-v"></div>
   <div class="thm-f"><button type="button" class="btn sm" id="thm-p">◀ Anterior</button><button type="button" class="btn sm" id="thm-n">Următor ▶</button><a class="btn sm primary" id="thm-o" href="#">Deschide fișa →</a></div>
 </div></div>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"/static/three160/three.module.js","three/addons/":"/static/three160/addons/"}}</script>
 <script>(function(){const M=document.getElementById('thm');if(!M)return;let ids=[],cur=-1,n=0;
   const V=document.getElementById('thm-v'), VJS={{ url_for('static', filename='viewer.js')|tojson }};
   async function open(cid){ids=[...new Set([...document.querySelectorAll('.th-btn')].map(b=>b.dataset.c))];cur=ids.indexOf(String(cid));
