@@ -3023,7 +3023,7 @@ def case_detail(case_id):
         dm = sort_case_files(c, q("SELECT * FROM files WHERE case_id=? ORDER BY id", (case_id,)))
         if dm:
             parts, _, has_print = case_cam_parts(c)
-            want = [d for d in FILE_GROUPS if d in parts or (d == "Printare" and has_print)]
+            want = [d for d in FILE_GROUPS if d not in ("Altele", file_dest.REF)]   # toate compartimentele CAM, ca să poți trage fișierele
             fgroups = []
             for d in FILE_GROUPS:
                 fs = [dict(f, why=dm[f["id"]][1]) for f in files if dm.get(f["id"], (None,))[0] == d]
@@ -3785,13 +3785,15 @@ def production():
 
 
 # ---------------------------------------------------------------- Legătura 1LAB ↔ 1LAB CAM
-CAM_MATERIALS = ["Sinter CrCo", "Zirconiu", "Titan", "PMMA", "Printare", "Altele"]
+CAM_MATERIALS = ["Sinter CrCo", "Zirconiu", "Litiu disilicat", "Titan", "PMMA", "Printare", "Altele"]
 CAM_QTY = {"elem": "pe elemente (dinți)", "buc": "1 bucată pe caz", "platf": "pe platforme (implanturi)",
            "sup": "1 dacă e arcada superioară", "inf": "1 dacă e arcada inferioară"}
 
 
 def guess_material(name):
     n = (name or "").lower()
+    if any(k in n for k in ("litiu", "lithium", "disilic", "emax", "e.max", "amber", "rosetta")):
+        return "Litiu disilicat"
     if "zircon" in n:
         return "Zirconiu"
     if "titan" in n or "abutment" in n:
@@ -4515,7 +4517,7 @@ PLAT_SKIP = re.compile(r"model|antag|gingiv|gum|scan|upperjaw|lowerjaw|maxilla|m
 # ---------- Fișierele de producție împărțite pe destinații CAM (Sinter CrCo, Zirconiu, Titan, PMMA, Printare…) ----------
 import file_dest
 FILE_GROUPS = file_dest.DESTS + [file_dest.UNSORTED, file_dest.REF]
-FILE_GROUP_LABEL = {"Sinter CrCo": "SINTER CrCo", "Zirconiu": "ZIRCONIU", "Titan": "TITAN", "PMMA": "PMMA",
+FILE_GROUP_LABEL = {"Sinter CrCo": "SINTER CrCo", "Zirconiu": "ZIRCONIU", "Litiu disilicat": "LITIU DISILICAT · e.max, Amber, Rosetta", "Titan": "TITAN", "PMMA": "PMMA",
                     "Printare": "PRINTARE", "Altele": "ALTELE", file_dest.UNSORTED: "Nesortat · trage-l unde trebuie",
                     file_dest.REF: "Nu se produc (proiect, referință)"}
 
@@ -4552,10 +4554,17 @@ def case_cam_parts(c):
                 mats.append(w["material"] or guess_material(w["name"]))
         else:
             mats += [m["material"] or guess_material(m["cam_name"]) for m in cam_maps().get(it["work_type_id"], [])]
+            des = design_step_ids()
+            cams = cam_step_ids()
             for st in item_steps(it["work_type_id"]):
                 sp = CAM_STEP_PARTS.get(step_suffix(st["name"]))
                 if sp:
                     mats.append(sp[1])
+                elif st["id"] in cams or st["id"] in des:
+                    # „Design CAD - Carcas oxid de zirconiu”, „Producție CAM - Amber/Rosetta” → materialul etapei
+                    gm = guess_material(step_suffix(st["name"]) or st["name"])
+                    if gm != "Altele":
+                        mats.append(gm)
         for m in mats:
             if m == "Printare":
                 has_print = True

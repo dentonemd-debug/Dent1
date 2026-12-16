@@ -10,12 +10,14 @@ import os
 import re
 import xml.etree.ElementTree as ET
 
-DESTS = ["Sinter CrCo", "Zirconiu", "Titan", "PMMA", "Printare", "Altele"]
+DESTS = ["Sinter CrCo", "Zirconiu", "Litiu disilicat", "Titan", "PMMA", "Printare", "Altele"]
 UNSORTED = "Nesortat"
 REF = "Referință"          # modele / antagoniști când cazul nu are printare: nu se produc
 
 # cuvinte implicite din numele fișierelor (cuvânt → destinație). „waxup” și „slm” nu sunt aici: pot fi și zirconiu, și metal.
 DEFAULT_RULES = [
+    ("emax", "Litiu disilicat"), ("amber", "Litiu disilicat"), ("rosetta", "Litiu disilicat"), ("disilicat", "Litiu disilicat"),
+    ("lithium", "Litiu disilicat"), ("litiu", "Litiu disilicat"),
     ("zr", "Zirconiu"), ("zirc", "Zirconiu"), ("zirconia", "Zirconiu"), ("zirconiu", "Zirconiu"),
     ("ti", "Titan"), ("titan", "Titan"), ("titanium", "Titan"), ("tibase", "Titan"), ("abutment", "Titan"),
     ("pmma", "PMMA"), ("temp", "PMMA"), ("provizoriu", "PMMA"),
@@ -62,6 +64,8 @@ def material_dest(text):
     t = (text or "").lower()
     if not t:
         return None
+    if re.search(r"e\.?max|litiu|lithium|disilic|amber|rosetta|\bls2\b|celtra|suprinity|n!ce", t):
+        return "Litiu disilicat"
     if re.search(r"zirc|\bzr\b|zro", t):
         return "Zirconiu"
     if re.search(r"titan|\bti\b|tibase", t):
