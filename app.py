@@ -4176,16 +4176,6 @@ def batch_rows():
                              taken=cs["taken"], taker=cs["taker"],
                              work=(it["name"] or "Lucrare") + (f" · {st['name']}" if n_steps > 1 else ""),
                              qty=f"{it['quantity'] or 1}", materials=[it["material"] or guess_material(it["name"])]))
-    try:   # jurnal temporar: ce lucrări 1LAB vede Șarje și unde le pune
-        dbg = []
-        for c in q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='lab'"):
-            for cs in case_current_steps(c):
-                if cs["step"] and cs["step"]["id"] in cam_step_ids():
-                    dbg.append(f"{c['code']}:{cs['item']['name']}:cur={cs['step']['name']}:blk={cs['blocked']}")
-        print("sarje-dbg lab_at_cam=", [(r['c']['code'], r['step']['name'], [p['material'] for p in r['parts']]) for r in lab_cases_at_cam()],
-              "cur_cam=", dbg, flush=True)
-    except Exception as e:  # noqa: BLE001
-        print("sarje-dbg err", repr(e), flush=True)
     for r in lab_cases_at_cam():
         mats = []
         for p in r["parts"]:
