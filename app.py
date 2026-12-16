@@ -5992,7 +5992,35 @@ def open_cam_ids(steps, cur, c):
                 break
             out.append(x["id"])
         return out
+    gh = ghips_step_ids()
+    if cur["id"] in gh:
+        # Ghipsarea (Creare model) nu ține designul în loc: designerii lucrează pe scanare, deci etapele
+        # Design CAD de după ea se deschid în paralel; lucrarea merge mai departe când sunt gata amândouă
+        out, started = [cur["id"]], False
+        for x in steps:
+            if x["id"] == cur["id"]:
+                started = True
+                continue
+            if not started or x["done"]:
+                continue
+            if x["id"] in gh:
+                out.append(x["id"])
+                continue
+            if x["id"] not in des:
+                break
+            out.append(x["id"])
+        return out if len(out) > 1 else []
     return []
+
+
+def ghips_step_ids():
+    """Etapele de ghipsare / creare model (departamentul „Ghipsare” sau numele „Creare model…”)."""
+    if "ghips_steps" not in g:
+        g.ghips_steps = {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+                            LEFT JOIN departments d ON d.id=s.dept_id
+                            WHERE w.division='lab' AND (lower(COALESCE(d.name,'')) LIKE '%ghips%'
+                                  OR lower(s.name) LIKE 'creare model%')""")} - cam_step_ids() - design_step_ids()
+    return g.ghips_steps
 
 
 def case_tracks(c, items=None):
