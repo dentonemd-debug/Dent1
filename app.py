@@ -5958,8 +5958,16 @@ def step_side_ok(c, step_id, user=None):
     if side not in user_divs(u):
         return False
     if "dept_only" in u.keys() and u["dept_only"] and user_dept_ids(u):
-        st = q("SELECT dept_id FROM work_steps WHERE id=?", (step_id,), one=True)
-        return bool(st and st["dept_id"] in user_dept_ids(u))
+        mine = user_dept_ids(u)
+        st = q("SELECT dept_id, name FROM work_steps WHERE id=?", (step_id,), one=True)
+        if st and st["dept_id"] in mine:
+            return True
+        # etapele de design (după nume sau departament) țin de designerii CAD, chiar dacă etapa e în alt departament / fără
+        if step_id in design_step_ids() and any("design" in (d["name"] or "").lower() or "cad" in (d["name"] or "").lower()
+                                                 for d in q(f"SELECT name FROM departments WHERE id IN ({','.join(str(i) for i in mine)})")):
+            return True
+        app.logger.warning("etapă refuzată pentru %s: %s (dept %s, ale lui %s)", u["name"], st and st["name"], st and st["dept_id"], mine)
+        return False
     return True
 
 
