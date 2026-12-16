@@ -973,3 +973,4 @@ a.card.stat:hover{border-color:#c9ced6;box-shadow:0 2px 10px rgba(0,0,0,.05)}
 #l1-toast b{display:block;font-size:15px}#l1-toast span{font-size:13px;color:#cbd5e1}#l1-toast i{font-style:normal;font-size:24px}
 #l1-toast .x{margin-left:auto;color:#9aa1ab;font-size:18px;padding:0 4px}
 .due-soon,.due-late{display:table}
+.c-in{margin-top:3px;line-height:1.35;white-space:nowrap}

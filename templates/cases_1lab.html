@@ -5,14 +5,15 @@
   {% set late = c.due_date and c.due_date|string < today and c.status not in ('gata','livrat','anulat') %}
   {% set soon = not late and due_soon(c) %}
   <tr class="click {{ 'l1-new' if newrow }} {{ 'prio' if c.urgent }} {{ 'row-soon' if soon }}" data-href="{{ url_for('case_detail', case_id=c.id) }}">
-    <td class="nowrap c-code"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a> <span class="lab-tag">1LAB</span>{% if newrow %} <span class="l1-tag">NOU</span>{% endif %}{% if c.urgent %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}</td>
+    <td class="nowrap c-code"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a> <span class="lab-tag">1LAB</span>{% if newrow %} <span class="l1-tag">NOU</span>{% endif %}{% if c.urgent %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}
+      <div class="c-in muted small">înregistrat {{ c.created_at|dt }}{% if tab == 'acum' and c.arrived %}<br><b style="color:#111">la CAM {{ c.arrived|dt }}</b>{% if c.sent_by %} · de la {{ c.sent_by }}{% endif %}{% endif %}</div></td>
     <td class="c-pat">{{ c.patient_code }}</td>
     <td class="c-doc">{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>
     <td class="c-work">{{ c.work_name or '—' }}</td>
     <td class="c-teeth"{% if not c.teeth %} data-empty{% endif %}><span class="c-lbl">Dinți </span>{{ c.teeth or '—' }}</td>
-    <td class="nowrap c-due {{ 'overdue' if late }} {{ 'soon' if soon }}">{{ c.due_date|d }}{% if c.due_date and c.due_time %}<div class="small muted">{{ c.due_time }}</div>{% endif %}{% if soon %}<div class="due-soon">⏰ &lt; 24 h</div>{% elif late %}<div class="due-late">depășit</div>{% endif %}</td>
+    <td class="nowrap c-due {{ 'overdue' if late }} {{ 'soon' if soon }}">{{ c.due_date|d }}{% if c.due_date and c.due_time %}<div class="small muted">{{ c.due_time }}</div>{% endif %}{% if soon and newrow %}<div class="due-late">⏰ &lt; 24 h · neluată</div>{% elif soon %}<div class="due-soon">⏰ &lt; 24 h</div>{% elif late %}<div class="due-late">depășit</div>{% endif %}</td>
     <td class="c-st">{% if tab == 'acum' %}<span class="badge {{ 'st-nou' if newrow else 'st-productie' }}">{{ 'Nepreluat' if newrow else 'Preluat' }}</span>{% elif tab == 'predate' %}<span class="cam-ok sm">✓</span>{% else %}<span class="badge st-{{ c.status }}">{{ STATUS_LABEL[c.status] }}</span>{% endif %}
-      <div class="muted small" style="margin-top:3px">{{ progress.get(c.id, '') }}{% if tab == 'acum' and c.arrived %} · a ajuns {{ c.arrived|dt }}{% if c.sent_by %} · de la {{ c.sent_by }}{% endif %}{% endif %}</div></td>
+      <div class="muted small" style="margin-top:3px">{{ progress.get(c.id, '') }}</div></td>
     <td class="c-tech"{% if not c.tech_name %} data-empty{% endif %}>{{ c.tech_name or '—' }}</td>
     <td class="right muted nowrap c-files">{{ c.n_files or 0 }} 📎 · {{ c.n_comments or 0 }} 💬</td>
   </tr>

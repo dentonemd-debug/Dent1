@@ -2175,15 +2175,16 @@ def cases_1lab():
     session["div"] = "cam"
     tab = request.args.get("tab", "acum")
     at = cam_lab_rows()
-    at.sort(key=lambda r: (not r["cam_new"], not r["urgent"], r["arrived"]), reverse=False)
+    at.sort(key=lambda r: r["arrived"], reverse=True)          # cele ajunse cel mai recent la CAM, sus
     at_new = [r for r in at if r["cam_new"]]
-    at_new.sort(key=lambda r: (not r["urgent"], r["arrived"]), reverse=False)
-    at_taken = sorted([r for r in at if not r["cam_new"]], key=lambda r: r["arrived"], reverse=True)
+    at_taken = [r for r in at if not r["cam_new"]]
     rows, progress = [], {}
     if tab == "vin":
         rows = [r for r in cam_lab_all_rows(at) if r.get("cam_state") == "inainte"]
     elif tab == "predate":
         rows = cam_lab_done_rows({r["id"] for r in at}, days=30)
+    if tab == "vin":
+        rows.sort(key=lambda r: (str(r["created_at"] or ""), r["id"]), reverse=True)
     for r in at + rows:
         progress[r["id"]] = r.get("cam_progress", "")
     counts = dict(acum=len(at), vin=cam_lab_all_count() - len(at), predate=None)
