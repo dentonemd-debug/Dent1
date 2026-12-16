@@ -543,6 +543,11 @@ def migrate():
         changed = True
     if fix_cad_only_techs(db):
         changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='steps_eur'").fetchone():
+        # etapele fără tarif trec pe EUR (moneda implicită a tarifelor pe etape); cele cu tarif în MDL rămân cum sunt
+        db.execute("UPDATE work_steps SET currency='EUR' WHERE price IS NULL AND currency<>'EUR'")
+        db.execute("INSERT OR IGNORE INTO app_meta (k, v) VALUES ('steps_eur', '1')")
+        changed = True
     if seed_cam_link(db):
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='model_unit_steps'").fetchone():
@@ -6746,7 +6751,7 @@ def admin_steps():
         if first:
             ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency) VALUES (?,?,0,?,?,?)",
                (wt_id, first, parse_price(f.get("price")), f.get("sunit") if f.get("sunit") in OP_UNITS else "dinte",
-                f.get("scur") if f.get("scur") in CURRENCIES else "MDL"))
+                f.get("scur") if f.get("scur") in CURRENCIES else "EUR"))
         elif cur_div() == "lab":
             insert_flow(get_db(), wt_id, suggest_flow(name))
             get_db().commit()
@@ -6949,14 +6954,14 @@ def admin_steps_edit(wt_id):
                 ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency, dept_id) VALUES (?,?,?,?,?,?,?)",
                    (wt_id, added, (steps[-1]["pos"] + 1) if steps else 0, parse_price(f.get("new_price")),
                     f.get("new_unit") if f.get("new_unit") in OP_UNITS else "dinte",
-                    f.get("new_cur") if f.get("new_cur") in CURRENCIES else "MDL",
+                    f.get("new_cur") if f.get("new_cur") in CURRENCIES else "EUR",
                     int(f.get("new_dept")) if (f.get("new_dept") or "").isdigit() else None))
             msg = [f"{changed} etape modificate" if changed else "", f"etapa „{added}” adăugată" if added else ""]
             flash("Salvat: " + ", ".join(m for m in msg if m) + "." if any(msg) else "Nimic de schimbat.", "ok")
             return redirect(url_for("admin_steps_edit", wt_id=wt_id))
         if action == "add" and f.get("name", "").strip():
             pos = (steps[-1]["pos"] + 1) if steps else 0
-            ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,?,?)",
+            ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency) VALUES (?,?,?,?,?,'EUR')",
                (wt_id, f["name"].strip()[:80], pos, price, unit))
             flash("Etapa a fost adăugată.", "ok")
         elif action == "edit":
@@ -6989,8 +6994,8 @@ def admin_steps_edit(wt_id):
                 if src:
                     ex("UPDATE work_steps SET active=0 WHERE work_type_id=?", (wt_id,))
                     for k, x in enumerate(src):
-                        ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit) VALUES (?,?,?,?,?)",
-                           (wt_id, x["name"], k, x["price"], x["unit"]))
+                        ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency, dept_id) VALUES (?,?,?,?,?,?,?)",
+                           (wt_id, x["name"], k, x["price"], x["unit"], x["currency"] or "EUR", x["dept_id"]))
             else:
                 ex("UPDATE work_steps SET active=0 WHERE work_type_id=?", (wt_id,))
                 insert_flow(get_db(), wt_id, suggest_flow(wt["name"]))

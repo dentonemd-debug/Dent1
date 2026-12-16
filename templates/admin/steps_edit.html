@@ -50,7 +50,7 @@
       <input form="saveall" name="new_name" placeholder="Etapă nouă, ex. Stratificare ceramică" maxlength="80">
       {% if depts %}<select form="saveall" name="new_dept" class="step-dept" aria-label="Departament"><option value="">— fără —</option>{% for d in depts %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select>{% endif %}
       <input form="saveall" name="new_price" placeholder="fără cost" inputmode="decimal" class="step-price">
-      <select form="saveall" name="new_cur" class="step-cur" aria-label="Moneda">{% for cu in currencies %}<option>{{ cu }}</option>{% endfor %}</select>
+      <select form="saveall" name="new_cur" class="step-cur" aria-label="Moneda">{% for cu in currencies %}<option {{ 'selected' if cu == 'EUR' }}>{{ cu }}</option>{% endfor %}</select>
       <select form="saveall" name="new_unit">{% for k, l in units.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
     </div>
     <button form="saveall" class="btn sm primary" style="flex:none">+ Adaugă</button>
