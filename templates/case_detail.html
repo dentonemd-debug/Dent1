@@ -282,8 +282,10 @@
     {% if tracks|selectattr('n')|list %}
     <div class="card" id="etape">
       <h2>Etape de lucru</h2>
+      <div id="etape-live">
       {{ prod_files(c) }}
       {{ steps_block(tracks, c, request.path ~ '#etape', interactive=is_lab()) }}
+      </div>
       {% if is_lab() %}{{ extra_add(c, extra_types, request.path ~ '#etape') }}{% endif %}
       {% set tr = tracks|selectattr('n')|list %}
       {% if can('production') and tr and (tr|rejectattr('finished')|list|length == 0) and c.status not in ('gata','livrat','anulat') %}
@@ -505,10 +507,46 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script>
+/* Preiau / Predau / Sar / Refacere fără reîncărcarea paginii: rămâi unde erai, grupurile deschise rămân deschise */
+(function(){
+  var live = document.getElementById('etape-live'); if(!live) return;
+  var busy = false;
+  function key(d,i){ var n=d.querySelector('summary .wgrp-name')||d.querySelector('summary'); return (n?n.textContent:'').replace(/^✓\s*/,'').trim()+'#'+i; }
+  function openState(){ var o={}; live.querySelectorAll('details').forEach(function(d,i){ o[key(d,i)]=d.open; }); return o; }
+  function restore(o){ live.querySelectorAll('details').forEach(function(d,i){ var k=key(d,i); if(k in o) d.open=o[k]; }); }
+  live.querySelectorAll('form[data-confirm]').forEach(function(f){ f.dataset.cbound='1'; });
+  function flash(msgs){ var box=document.getElementById('step-flash'); if(!box){ box=document.createElement('div'); box.id='step-flash'; document.body.appendChild(box); }
+    box.innerHTML=''; msgs.forEach(function(m){ var d=document.createElement('div'); d.className='flash '+m.c; d.textContent=m.t; box.appendChild(d); });
+    clearTimeout(box._t); box._t=setTimeout(function(){ box.innerHTML=''; }, 6000); }
+  live.addEventListener('submit', function(e){
+    var f=e.target, act=f.getAttribute && f.getAttribute('action');   // f.action ar fi butonul name="action"
+    if(!act || !/\/etape$/.test(new URL(act, location.href).pathname)) return;
+    if(e.defaultPrevented) return;
+    if(f.dataset.confirm && !f.dataset.cbound && !confirm(f.dataset.confirm)) { e.preventDefault(); return; }
+    e.preventDefault(); if(busy) return; busy=true;
+    var fd=new FormData(f); if(e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value);
+    var st=openState(); live.style.opacity='.55';
+    fetch(act,{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){
+      var u=new URL(r.url); if(u.pathname!==location.pathname){ location.href=r.url; return null; } return r.text();
+    }).then(function(html){ if(html===null) return;
+      var doc=new DOMParser().parseFromString(html,'text/html'), nw=doc.getElementById('etape-live');
+      if(!nw){ location.reload(); return; }
+      live.innerHTML=nw.innerHTML; restore(st);
+      live.querySelectorAll('script').forEach(function(sc){ var n=document.createElement('script'); n.textContent=sc.textContent; sc.replaceWith(n); });
+      var old=[].map.call(document.querySelectorAll('main > .flash'),function(x){ return x.textContent.trim(); });
+      var ms=[].map.call(doc.querySelectorAll('main > .flash'),function(x){ return {c:x.className.replace('flash','').trim(), t:x.textContent.trim()}; })
+               .filter(function(m){ return old.indexOf(m.t) < 0; });
+      if(ms.length) flash(ms);
+    }).catch(function(){ f.submit(); }).finally(function(){ busy=false; live.style.opacity=''; });
+  });
+})();
+</script>
 {% if dicoms %}<script src="{{ url_for('static', filename='dicom.js') }}"></script>{% endif %}
 {% if models %}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="{{ url_for('static', filename='viewer.js') }}"></script>
+
 {% endif %}
 
 <script>

@@ -951,3 +951,6 @@ a.card.stat:hover{border-color:#c9ced6;box-shadow:0 2px 10px rgba(0,0,0,.05)}
 .arch-card{margin-bottom:14px}
 .arch-fix{color:#b54708;font-weight:600}
 .arch-drop td{background:#fffaf0}
+#step-flash{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:90;display:grid;gap:6px;max-width:min(560px,92vw)}
+#step-flash .flash{margin:0;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#etape-live{transition:opacity .12s}
