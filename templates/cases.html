@@ -31,7 +31,7 @@
 {% set total = counts.values()|sum %}
 {% if status in ('intarziate','luna') %}<div class="flash-filter">{{ '⏰ Doar cazurile cu termen depășit (încă nefinalizate)' if status == 'intarziate' else '🗓 Doar cazurile noi din luna aceasta' }} · <a href="{{ url_for('cases') }}">arată toate</a></div>{% endif %}
 <div class="tabs">
-  <a href="{{ url_for('cases', status='active', q=search, mine=mine) }}" class="{{ 'on' if status == 'active' }}">Active<span class="n">{{ total - counts.get('livrat',0) - counts.get('anulat',0) + (n_from_lab or 0) }}</span></a>
+  <a href="{{ url_for('cases', status='active', q=search, mine=mine) }}" class="{{ 'on' if status == 'active' }}">Active<span class="n">{{ total - counts.get('livrat',0) - counts.get('anulat',0) }}</span></a>
   {% for key, label in STATUSES if key not in ('livrat','anulat') %}
     {% if counts.get(key) %}
     <a href="{{ url_for('cases', status=key, q=search, mine=mine) }}" class="{{ 'on' if status == key }}">{{ label }}<span class="n">{{ counts[key] }}</span></a>
@@ -39,16 +39,11 @@
   {% endfor %}
   <a href="{{ url_for('cases', status='arhiva', q=search, mine=mine) }}" class="{{ 'on' if status == 'arhiva' }}">Arhivă<span class="n">{{ counts.get('livrat',0) + counts.get('anulat',0) }}</span></a>
   <a href="{{ url_for('cases', status='toate', q=search, mine=mine) }}" class="{{ 'on' if status in ('toate','') }}">Toate<span class="n">{{ total }}</span></a>
-  {% if cur_div() == 'cam' and g.user.role != 'doctor' %}<a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="tab-lab {{ 'on' if status == 'delalab' }}">De la 1LAB<span class="n">{{ n_lab_all }}</span></a>{% endif %}
   {% if g.user.role == 'tech' %}
     <a href="{{ url_for('cases', status=status, q=search, mine='' if mine else '1') }}" class="{{ 'on' if mine }}" style="margin-left:auto">Doar ale mele</a>
   {% endif %}
 </div>
-{% if status == 'delalab' %}<div class="tabs sub-tabs" style="margin-top:-4px">
-  <a href="{{ url_for('cases', status='delalab', mine=mine) }}" class="{{ 'on' if sub not in ('predate','acum') }}">În lucru<span class="n">{{ n_lab_all }}</span></a>
-  <a href="{{ url_for('cases', status='delalab', sub='acum', mine=mine) }}" class="{{ 'on' if sub == 'acum' }}">La CAM acum<span class="n">{{ n_from_lab }}</span></a>
-  <a href="{{ url_for('cases', status='delalab', sub='predate', mine=mine) }}" class="{{ 'on' if sub == 'predate' }}">Predate · ultimele 30 de zile{% if n_lab_done is not none %}<span class="n">{{ n_lab_done }}</span>{% endif %}</a>
-</div>{% endif %}
+
 
 <div class="card table-card">
   <table class="cases-tbl">
@@ -59,13 +54,14 @@
     <tbody>
     {% for c in rows %}
       {% set late = c.due_date and c.due_date < today and c.status not in ('gata','livrat','anulat') %}
-      <tr class="click{{ ' prio' if c.urgent and c.status not in ('gata','livrat','anulat') }}{{ ' from-lab' if c.from_lab }}" data-href="{{ url_for('case_detail', case_id=c.id) }}">
+      <tr class="click{{ ' prio' if c.urgent and c.status not in ('gata','livrat','anulat') }}{{ ' from-lab' if c.from_lab }}{{ ' row-soon' if c.due_date and not (c.due_date < today) and due_soon(c) }}" data-href="{{ url_for('case_detail', case_id=c.id) }}">
         <td class="nowrap c-code"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a>{% if c.from_lab %} <span class="lab-tag" title="Caz 1LAB aflat acum la 1LAB CAM">1LAB</span>{% endif %}{% if c.urgent and c.status not in ('gata','livrat','anulat') %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}{% if c.redo_open %} <span class="badge redo-b">↻ Refacere{% if c.redo_count > 1 %} #{{ c.redo_count }}{% endif %}</span>{% endif %}{% if c.del_req_by and g.user.role == 'admin' %} <span class="badge delreq-b">ștergere solicitată</span>{% endif %}</td>
         <td class="c-pat">{{ c.patient_code }}</td>
         {% if g.user.role != 'doctor' %}<td class="c-doc">{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>{% endif %}
         <td class="c-work">{{ c.work_name or '—' }}{% if c.quantity > 1 and not c.work_summary %} <span class="muted">×{{ c.quantity }}</span>{% endif %}</td>
         <td class="c-teeth"{% if not c.teeth %} data-empty{% endif %}><span class="c-lbl">Dinți </span>{{ c.teeth or '—' }}</td>
-        <td class="nowrap c-due {{ 'overdue' if late }}">{{ c.due_date|d }}{% if c.due_date and c.due_time %}<div class="small muted">{{ c.due_time }}</div>{% endif %}</td>
+        {% set soon = not late and due_soon(c) %}
+        <td class="nowrap c-due {{ 'overdue' if late }} {{ 'soon' if soon }}">{{ c.due_date|d }}{% if c.due_date and c.due_time %}<div class="small muted">{{ c.due_time }}</div>{% endif %}{% if soon %}<div class="due-soon">⏰ &lt; 24 h</div>{% elif late %}<div class="due-late">depășit</div>{% endif %}</td>
         <td class="c-st"><span class="badge st-{{ c.status }}">{{ STATUS_LABEL[c.status] }}</span>{% if progress.get(c.id) %}<div class="muted small" style="margin-top:3px">{{ progress[c.id] }}</div>{% endif %}</td>
         {% if g.user.role != 'doctor' %}<td class="c-tech"{% if not c.tech_name %} data-empty{% endif %}>{{ c.tech_name or '—' }}</td>{% endif %}
         <td class="right muted nowrap c-files">{{ c.n_files }} 📎 · {{ c.n_comments }} 💬</td>

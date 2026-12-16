@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Comenzi 1LAB · 1LAB CAM{% endblock %}
+{% block content %}
+{% macro crow(c, newrow=false) %}
+  {% set late = c.due_date and c.due_date|string < today and c.status not in ('gata','livrat','anulat') %}
+  {% set soon = not late and due_soon(c) %}
+  <tr class="click {{ 'l1-new' if newrow }} {{ 'prio' if c.urgent }} {{ 'row-soon' if soon }}" data-href="{{ url_for('case_detail', case_id=c.id) }}">
+    <td class="nowrap c-code"><a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a> <span class="lab-tag">1LAB</span>{% if newrow %} <span class="l1-tag">NOU</span>{% endif %}{% if c.urgent %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}</td>
+    <td class="c-pat">{{ c.patient_code }}</td>
+    <td class="c-doc">{{ c.doctor_name }}<div class="muted small">{{ c.clinic }}</div></td>
+    <td class="c-work">{{ c.work_name or '—' }}</td>
+    <td class="c-teeth"{% if not c.teeth %} data-empty{% endif %}><span class="c-lbl">Dinți </span>{{ c.teeth or '—' }}</td>
+    <td class="nowrap c-due {{ 'overdue' if late }} {{ 'soon' if soon }}">{{ c.due_date|d }}{% if c.due_date and c.due_time %}<div class="small muted">{{ c.due_time }}</div>{% endif %}{% if soon %}<div class="due-soon">⏰ &lt; 24 h</div>{% elif late %}<div class="due-late">depășit</div>{% endif %}</td>
+    <td class="c-st">{% if tab == 'acum' %}<span class="badge {{ 'st-nou' if newrow else 'st-productie' }}">{{ 'Nepreluat' if newrow else 'Preluat' }}</span>{% elif tab == 'predate' %}<span class="cam-ok sm">✓</span>{% else %}<span class="badge st-{{ c.status }}">{{ STATUS_LABEL[c.status] }}</span>{% endif %}
+      <div class="muted small" style="margin-top:3px">{{ progress.get(c.id, '') }}{% if tab == 'acum' and c.arrived %} · a ajuns {{ c.arrived|dt }}{% if c.sent_by %} · de la {{ c.sent_by }}{% endif %}{% endif %}</div></td>
+    <td class="c-tech"{% if not c.tech_name %} data-empty{% endif %}>{{ c.tech_name or '—' }}</td>
+    <td class="right muted nowrap c-files">{{ c.n_files or 0 }} 📎 · {{ c.n_comments or 0 }} 💬</td>
+  </tr>
+{% endmacro %}
+<div class="head"><div>
+  <h1>Comenzi 1LAB · la 1LAB CAM</h1>
+  <p class="muted" style="margin:0">Cazurile clinicii 1LAB care trec prin CAM{% if at_new %} · <b style="color:#d92d20">{{ at_new|length }} nepreluate</b>{% endif %}</p>
+</div></div>
+<div class="tabs">
+  <a href="{{ url_for('cases_1lab', tab='acum') }}" class="{{ 'on' if tab == 'acum' }}">La CAM acum<span class="n">{{ counts.acum }}</span></a>
+  <a href="{{ url_for('cases_1lab', tab='vin') }}" class="{{ 'on' if tab == 'vin' }}">Vin spre CAM<span class="n">{{ counts.vin }}</span></a>
+  <a href="{{ url_for('cases_1lab', tab='predate') }}" class="{{ 'on' if tab == 'predate' }}">Predate · 30 de zile</a>
+</div>
+<div class="card table-card">
+  <table class="cases-tbl">
+    <thead><tr><th>Cod</th><th>Pacient</th><th>Doctor / clinică</th><th>Lucrare</th><th>Dinți</th><th>Termen</th><th>Status</th><th>Tehnician CAM</th><th class="right">Fișiere</th></tr></thead>
+    <tbody>
+    {% if tab == 'acum' %}
+      {% if at_new %}<tr class="l1-sep"><td colspan="9">NEPRELUATE · {{ at_new|length }}</td></tr>{% for c in at_new %}{{ crow(c, true) }}{% endfor %}{% endif %}
+      {% if at_taken %}<tr class="l1-sep"><td colspan="9">PRELUATE LA CAM · {{ at_taken|length }}</td></tr>{% for c in at_taken %}{{ crow(c) }}{% endfor %}{% endif %}
+      {% if not at_new and not at_taken %}<tr><td colspan="9" class="muted" style="text-align:center;padding:40px">Niciun caz 1LAB la CAM acum.</td></tr>{% endif %}
+    {% else %}
+      {% for c in rows %}{{ crow(c) }}{% else %}<tr><td colspan="9" class="muted" style="text-align:center;padding:40px">Niciun caz.</td></tr>{% endfor %}
+    {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1933,6 +1933,8 @@ def cases():
     progress = {r["id"]: tracks_summary(case_tracks(r)) for r in rows[:200]
                 if r["status"] not in ("livrat", "anulat", "gata")}
     # 1LAB CAM: cazurile 1LAB ajunse acum la o etapă CAM apar în aceeași listă (eticheta „1LAB”), ca să nu se piardă
+    if status == "delalab" and cur_div() == "cam" and not search:
+        return redirect(url_for("cases_1lab", tab={"predate": "predate", "acum": "acum"}.get(request.args.get("sub", ""), "acum")))
     lab_rows, lab_done, lab_all, n_all, sub = [], [], [], 0, request.args.get("sub", "")
     if g.user["role"] != "doctor" and cur_div() == "cam":
         lab_rows = cam_lab_rows()
@@ -2003,7 +2005,7 @@ def cases():
                 for r in rows:
                     progress[r["id"]] = r["cam_progress"]
         elif status in ("active", "productie"):
-            rows = bycreated(list(rows) + lab_rows)
+            pass        # cazurile 1LAB au meniul lor: „Comenzi 1LAB”
         elif status == "arhiva":
             rows = sorted(list(rows) + lab_done, key=lambda r: (str((r["cam_done_at"] if "cam_done_at" in r.keys() else r["created_at"]) or ""), r["id"]), reverse=True)
     return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts, todo=todo,
@@ -2035,8 +2037,16 @@ def cam_lab_rows():
             row["cam_takers"].add(r["taker"])
             row["tech_name"] = row["tech_name"] or r["taker"]
     out = list(by.values())
+    cams = cam_step_ids()
+    ids = ",".join(str(int(x)) for x in cams) or "0"
     for row in out:
         row["cam_progress"] = "; ".join(dict.fromkeys(row["cam_parts"]))
+        row["cam_new"] = not row["cam_takers"]
+        # a ajuns la CAM când s-a predat ultima etapă de dinainte (design, ghipsare…)
+        a = q(f"""SELECT d.done_at, u.name AS who FROM step_done d LEFT JOIN users u ON u.id=d.done_by
+                  WHERE d.case_id=? AND d.step_id NOT IN ({ids}) ORDER BY d.done_at DESC LIMIT 1""", (row["id"],), one=True)
+        row["arrived"] = str(a["done_at"]) if a and a["done_at"] else str(row["created_at"] or "")
+        row["sent_by"] = a["who"] if a else ""
     return out
 
 
@@ -2158,6 +2168,59 @@ def cam_lab_all_rows(at_cam_rows):
     return out
 
 
+@app.route("/cam/comenzi-1lab")
+@roles_required(*STAFF_ROLES)
+def cases_1lab():
+    """Comenzile clinicii 1LAB care trec prin 1LAB CAM: la CAM acum (nepreluate sus), vin spre CAM, predate."""
+    session["div"] = "cam"
+    tab = request.args.get("tab", "acum")
+    at = cam_lab_rows()
+    at.sort(key=lambda r: (not r["cam_new"], not r["urgent"], r["arrived"]), reverse=False)
+    at_new = [r for r in at if r["cam_new"]]
+    at_new.sort(key=lambda r: (not r["urgent"], r["arrived"]), reverse=False)
+    at_taken = sorted([r for r in at if not r["cam_new"]], key=lambda r: r["arrived"], reverse=True)
+    rows, progress = [], {}
+    if tab == "vin":
+        rows = [r for r in cam_lab_all_rows(at) if r.get("cam_state") == "inainte"]
+    elif tab == "predate":
+        rows = cam_lab_done_rows({r["id"] for r in at}, days=30)
+    for r in at + rows:
+        progress[r["id"]] = r.get("cam_progress", "")
+    counts = dict(acum=len(at), vin=cam_lab_all_count() - len(at), predate=None)
+    return render_template("cases_1lab.html", tab=tab, at_new=at_new, at_taken=at_taken, rows=rows, progress=progress,
+                           counts=counts, today=today_local().isoformat(),
+                           tomorrow=(today_local() + timedelta(days=1)).isoformat(), now_hm=now_local().strftime("%H:%M"))
+
+
+@app.route("/cam/comenzi-1lab/noi.json")
+@roles_required(*STAFF_ROLES)
+def cases_1lab_new_json():
+    """Pentru mesajul din colț: cazurile 1LAB ajunse la CAM și nepreluate."""
+    out = []
+    for r in cam_lab_rows():
+        if r["cam_new"]:
+            out.append(dict(id=r["id"], code=r["code"], patient=r["patient_code"] or "", work=r["work_name"] or "",
+                            by=r["sent_by"] or "", urgent=bool(r["urgent"]), arrived=r["arrived"],
+                            url=url_for("case_detail", case_id=r["id"])))
+    return jsonify(items=out)
+
+
+def due_soon(c):
+    """Termen în mai puțin de 24 de ore (și încă nedepășit): se colorează în listă."""
+    try:
+        if not c["due_date"] or c["status"] in ("gata", "livrat", "anulat"):
+            return False
+        t = (c["due_time"] if "due_time" in c.keys() and c["due_time"] else "18:00")[:5]
+        due = datetime.strptime(f"{str(c['due_date'])[:10]} {t}", "%Y-%m-%d %H:%M")
+        left = (due - now_local().replace(tzinfo=None)).total_seconds() / 3600
+        return 0 <= left < 24
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
+app.jinja_env.globals["due_soon"] = due_soon
+
+
 _lab_at_cam_n = {"t": 0, "n": 0}
 
 
@@ -2168,11 +2231,14 @@ def inject_lab_at_cam():
         return {}
     if time.time() - _lab_at_cam_n["t"] > 60:
         try:
-            _lab_at_cam_n["n"] = len({r["c"]["id"] for r in lab_cases_at_cam()})
+            rows = lab_cases_at_cam()
+            taken = {r["c"]["id"] for r in rows if r["taken"]}
+            _lab_at_cam_n["n"] = len({r["c"]["id"] for r in rows} - taken)        # nepreluate încă de CAM
+            _lab_at_cam_n["cam_new"] = (q("SELECT COUNT(*) AS n FROM cases WHERE division='cam' AND status='nou'", one=True) or {"n": 0})["n"]
         except Exception:
             get_db().rollback()
         _lab_at_cam_n["t"] = time.time()
-    return dict(lab_at_cam=_lab_at_cam_n["n"])
+    return dict(lab_at_cam=_lab_at_cam_n["n"], cam_new=_lab_at_cam_n.get("cam_new", 0))
 
 
 FDI_TEETH = [str(q_ * 10 + n) for q_ in (1, 2, 3, 4) for n in range(1, 9)]
@@ -5540,7 +5606,8 @@ def screen_arrivals(div, after_case, after_reopen, after_done):
             if not cs or not cs["step"] or cs["step"]["id"] not in cam_step_ids() or cs["blocked"]:
                 continue
             steps = [s_["id"] for s_ in item_steps(cs["item"]["work_type_id"])]
-            if d["step_id"] in steps and steps.index(cs["step"]["id"]) == steps.index(d["step_id"]) + 1:
+            # predată o etapă de dinainte (design, ghipsare — în orice ordine) și lucrarea a ajuns acum la CAM
+            if d["step_id"] in steps and d["step_id"] not in cam_step_ids() and steps.index(d["step_id"]) < steps.index(cs["step"]["id"]):
                 seen_l.add((d["case_id"], d["item_id"]))
                 n_el = len(teeth_set(normalize_teeth(cs["item"]["teeth"] or c["teeth"]))) or cs["item"]["quantity"] or 1
                 a = pack(c, "dela1lab", f"{cs['item']['name']} · {n_el} {'element' if n_el == 1 else 'elemente'}")

@@ -46,7 +46,12 @@
       {% if edit_req_n %}<a href="{{ url_for('case_edit_requests') }}" class="{{ 'on' if ep == 'case_edit_requests' }}">Cereri de modificare <span class="nav-badge">{{ edit_req_n }}</span></a>{% endif %}
       {% if del_req_n %}<a href="{{ url_for('case_delete_requests') }}" class="{{ 'on' if ep == 'case_delete_requests' }}">Cereri de ștergere <span class="nav-badge">{{ del_req_n }}</span></a>{% endif %}
       {% if can('dashboard') %}<a href="{{ url_for('admin_dashboard') }}" class="{{ 'on' if ep == 'admin_dashboard' }}">Panou</a>{% endif %}
-      <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ D.my_cases if g.user.role == 'doctor' else D.cases }}{% if lab_at_cam %} <span class="nav-badge" title="Cazuri 1LAB care așteaptă acum la CAM">{{ lab_at_cam }}</span>{% endif %}</a>
+      {% if D.key == 'cam' and g.user.role != 'doctor' %}
+      <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">Comenzi CAM{% if cam_new %} <span class="nav-badge" title="Comenzi CAM noi">{{ cam_new }}</span>{% endif %}</a>
+      <a href="{{ url_for('cases_1lab') }}" class="{{ 'on' if ep == 'cases_1lab' }}">Comenzi 1LAB{% if lab_at_cam %} <span class="nav-badge" title="Cazuri 1LAB ajunse la CAM și nepreluate">{{ lab_at_cam }}</span>{% endif %}</a>
+      {% else %}
+      <a href="{{ url_for('cases') }}" class="{{ 'on' if ep in ('cases','case_detail') }}">{{ D.my_cases if g.user.role == 'doctor' else D.cases }}</a>
+      {% endif %}
       {% if g.user.role == 'doctor' %}
         <a href="{{ url_for('my_statement') }}" class="{{ 'on' if ep == 'my_statement' }}">Situația mea</a>
         <a href="{{ url_for('my_prices') }}" class="{{ 'on' if ep == 'my_prices' }}">Prețurile mele</a>
@@ -102,5 +107,32 @@
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 {% if lang_ru() %}<script src="{{ url_for('static', filename='ru.js') }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
+{% if g.user and g.user.role != 'doctor' and cur_div() == 'cam' and is_lab() %}
+<script>
+/* Mesaj în colț când un caz 1LAB ajunge la CAM (CAD a predat designul): verificat o dată pe minut */
+(function(){
+  var KEY='l1seen', box=null;
+  function seen(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){ return {}; } }
+  function save(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
+  function esc(t){ var d=document.createElement('div'); d.textContent=t||''; return d.innerHTML; }
+  function show(it){
+    if(!box){ box=document.createElement('div'); box.id='l1-toast'; document.body.appendChild(box); }
+    var a=document.createElement('a'); a.href=it.url; a.className=it.urgent?'urg':'';
+    a.innerHTML='<i>🔔</i><div><b>'+(it.urgent?'⚡ URGENT · ':'')+esc(it.code)+' a ajuns la CAM</b><span>'+esc(it.patient)+' · '+esc(it.work)+(it.by?' · de la '+esc(it.by):'')+'</span></div><span class="x" title="Închide">×</span>';
+    a.querySelector('.x').addEventListener('click',function(e){ e.preventDefault(); a.remove(); });
+    box.appendChild(a); setTimeout(function(){ a.remove(); }, 60000);
+  }
+  function poll(first){
+    fetch('{{ url_for("cases_1lab_new_json") }}',{credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if(!d) return; var s=seen(), now=Date.now(), keep={};
+      d.items.forEach(function(it){ keep[it.id]=s[it.id]||now;
+        if(!s[it.id]){ var age=(now-Date.parse((it.arrived||'').replace(' ','T')+'Z'))/60000; if(!first || isNaN(age) || age<30) show(it); } });
+      save(keep);
+    }).catch(function(){});
+  }
+  poll(true); setInterval(poll, 60000);
+})();
+</script>
+{% endif %}
 </body>
 </html>
