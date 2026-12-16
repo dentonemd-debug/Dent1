@@ -188,19 +188,48 @@ class PgConnection:
     """Interfața folosită de aplicație din sqlite3.Connection: execute, executemany, commit, rollback, close."""
 
     def __init__(self, url):
-        self._conn = psycopg.connect(url, cursor_factory=psycopg.ClientCursor, connect_timeout=15,
+        self._url = url
+        self._fresh = False
+        self._open()
+
+    def _open(self):
+        self._conn = psycopg.connect(self._url, cursor_factory=psycopg.ClientCursor, connect_timeout=15,
                                      prepare_threshold=None)
         ad = self._conn.adapters
-        ad.register_loader("numeric", FloatLoader)  # SUM()/AVG() întorc float, nu Decimal
+        ad.register_loader("numeric", FloatLoader)
         ad.register_dumper(bool, _BoolDumper)
         for t in (__import__("datetime").date, __import__("datetime").datetime):
             ad.register_dumper(t, _TextDumper)
 
+    @property
+    def usable(self):
+        return not (self._conn.closed or self._conn.broken)
+
+    def reuse(self):
+        """Conexiunea rămâne deschisă între cereri (fără un nou handshake TLS la Neon la fiecare pagină)."""
+        self._fresh = True
+
+    def release(self):
+        try:
+            self._conn.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+
     def execute(self, sql, args=()):
         args = tuple(args) if args else ()
         pg_sql, _table, returning = translate(sql, bool(args))
-        cur = self._conn.cursor()
-        cur.execute(pg_sql, args or None)
+        try:
+            cur = self._conn.cursor()
+            cur.execute(pg_sql, args or None)
+        except psycopg.OperationalError:
+            if not self._fresh:
+                raise
+            # conexiunea păstrată a fost închisă de server între timp: una nouă și încă o dată
+            self.close()
+            self._open()
+            cur = self._conn.cursor()
+            cur.execute(pg_sql, args or None)
+        self._fresh = False
         lastrowid = None
         if returning:
             r = cur.fetchone()

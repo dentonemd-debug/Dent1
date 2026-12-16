@@ -180,17 +180,34 @@ def upload_dir(case_id=None):
     return os.path.join(base, str(case_id)) if case_id is not None else base
 
 
+import threading
+_db_local = threading.local()   # la Postgres: o conexiune păstrată pe fir de execuție, refolosită de la o cerere la alta
+
+
 def get_db():
     if "db" not in g:
-        os.makedirs(app.config["DATA_DIR"], exist_ok=True)
-        g.db = dbmod.connect(db_path())
+        if dbmod.IS_PG:
+            conn = getattr(_db_local, "conn", None)
+            if conn is not None and conn.usable:
+                conn.reuse()
+            else:
+                conn = dbmod.connect(db_path())
+                _db_local.conn = conn
+            g.db = conn
+        else:
+            os.makedirs(app.config["DATA_DIR"], exist_ok=True)
+            g.db = dbmod.connect(db_path())
     return g.db
 
 
 @app.teardown_appcontext
 def close_db(_exc):
     db = g.pop("db", None)
-    if db is not None:
+    if db is None:
+        return
+    if dbmod.IS_PG and getattr(_db_local, "conn", None) is db:
+        db.release()        # închide tranzacția deschisă; conexiunea rămâne pentru cererea următoare
+    else:
         db.close()
 
 
@@ -1911,12 +1928,13 @@ def cases():
     progress = {r["id"]: tracks_summary(case_tracks(r)) for r in rows[:200]
                 if r["status"] not in ("livrat", "anulat", "gata")}
     # 1LAB CAM: cazurile 1LAB ajunse acum la o etapă CAM apar în aceeași listă (eticheta „1LAB”), ca să nu se piardă
-    lab_rows, lab_done, lab_all, sub = [], [], [], request.args.get("sub", "")
+    lab_rows, lab_done, lab_all, n_all, sub = [], [], [], 0, request.args.get("sub", "")
     if g.user["role"] != "doctor" and cur_div() == "cam":
         lab_rows = cam_lab_rows()
         if mine and g.user["role"] == "tech":
             lab_rows = [r for r in lab_rows if g.user["name"] in r["cam_takers"]]
-        lab_all = cam_lab_all_rows(lab_rows)
+        lab_all = cam_lab_all_rows(lab_rows) if status == "delalab" and sub not in ("predate", "acum") else []
+        n_all = len(lab_all) if lab_all else cam_lab_all_count()
         if status in ("delalab", "arhiva") or search:
             lab_done = cam_lab_done_rows({r["id"] for r in lab_rows}, days=30 if status == "delalab" else None)
             if mine and g.user["role"] == "tech":
@@ -1984,7 +2002,7 @@ def cases():
         elif status == "arhiva":
             rows = sorted(list(rows) + lab_done, key=lambda r: (str((r["cam_done_at"] if "cam_done_at" in r.keys() else r["created_at"]) or ""), r["id"]), reverse=True)
     return render_template("cases.html", rows=rows, status=status, search=search, mine=mine, counts=counts, todo=todo,
-                           progress=progress, n_from_lab=len(lab_rows), sub=sub, n_lab_all=len(lab_all),
+                           progress=progress, n_from_lab=len(lab_rows), sub=sub, n_lab_all=n_all,
                            n_lab_done=len(lab_done) if status == "delalab" else None)
 
 
@@ -2065,6 +2083,18 @@ def cam_lab_done_rows(exclude=(), days=None):
         r["tech_name"] = ", ".join(sorted(takers)) or None
         out.append(r)
     return sorted(out, key=lambda r: r["cam_done_at"], reverse=True)
+
+
+def cam_lab_all_count():
+    """Doar numărul pentru fila „De la 1LAB” (fără să calculez etapele fiecărui caz)."""
+    cams = cam_step_ids()
+    if not cams:
+        return 0
+    ids = ",".join(str(int(x)) for x in cams)
+    return q(f"""SELECT COUNT(*) AS n FROM cases c WHERE c.division='lab' AND c.status NOT IN ('livrat','anulat') AND (
+                   EXISTS (SELECT 1 FROM work_steps s WHERE s.id IN ({ids}) AND (s.work_type_id=c.work_type_id
+                           OR s.work_type_id IN (SELECT i.work_type_id FROM case_items i WHERE i.case_id=c.id)))
+                   OR EXISTS (SELECT 1 FROM step_done x WHERE x.case_id=c.id AND x.step_id IN ({ids})))""", one=True)["n"]
 
 
 def cam_lab_all_rows(at_cam_rows):
@@ -2945,7 +2975,11 @@ def file_download(file_id):
     mime = None
     if f["kind"] == "voce":  # browserul trebuie să știe că e audio (nu video/webm)
         mime = {v: k for k, v in VOICE_EXT.items()}.get(os.path.splitext(f["stored_name"])[1].lower())
-    return send_file(path, as_attachment=not inline, download_name=f["filename"], conditional=True, mimetype=mime)
+    resp = send_file(path, as_attachment=not inline, download_name=f["filename"], conditional=True, mimetype=mime)
+    # un fișier încărcat nu se mai schimbă (alt conținut = alt id): browserul îl ține minte o săptămână,
+    # deci vizualizatorul nu mai descarcă din nou aceleași STL-uri la fiecare deschidere a cazului
+    resp.headers["Cache-Control"] = "private, max-age=604800, immutable"
+    return resp
 
 
 @app.route("/fisiere/<int:file_id>/sterge", methods=["POST"])
@@ -3543,7 +3577,13 @@ CAM_STEP_PARTS = {"transfer check": ("Transfer check", "Sinter CrCo"), "model di
 
 
 def lab_cases_at_cam():
-    """Cazurile 1LAB ajunse acum la etapa făcută de 1LAB CAM (același caz, fără dublură)."""
+    """Cazurile 1LAB ajunse acum la etapa făcută de 1LAB CAM (același caz, fără dublură). Calculat o dată pe cerere."""
+    if "lab_at_cam" not in g:
+        g.lab_at_cam = _lab_cases_at_cam()
+    return g.lab_at_cam
+
+
+def _lab_cases_at_cam():
     cams = cam_step_ids()
     out = []
     if not cams:
