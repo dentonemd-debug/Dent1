@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
 import click
-from flask import (Flask, Response, abort, flash, g, redirect, render_template,
+from flask import (Flask, Response, abort, flash, g, has_request_context, redirect, render_template,
                    jsonify, request, send_file, send_from_directory, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -1027,6 +1027,26 @@ CANONICAL_HOST = os.environ.get("CANONICAL_HOST", "1lab.md")
 
 
 @app.before_request
+def perf_start():
+    g._t0 = time.perf_counter()
+    dbmod.STATS["n"] = 0
+    dbmod.STATS["t"] = 0.0
+
+
+@app.after_request
+def perf_log(resp):
+    """Jurnal de viteză: durata cererii și câte interogări a făcut (vizibil în logurile Vercel și în DevTools)."""
+    t0 = g.get("_t0")
+    if t0 is not None and request.endpoint != "static":
+        ms = (time.perf_counter() - t0) * 1000
+        dbms = dbmod.STATS["t"] * 1000
+        resp.headers["Server-Timing"] = f'app;dur={ms:.0f}, db;dur={dbms:.0f};desc="{dbmod.STATS["n"]} q"'
+        if ON_VERCEL:
+            print(f"perf {request.method} {request.path} {ms:.0f}ms db={dbms:.0f}ms q={dbmod.STATS['n']}", flush=True)
+    return resp
+
+
+@app.before_request
 def canonical_host():
     """Pe producție, adresele tehnice *.vercel.app trimit la 1lab.md (aceeași pagină), ca toată lumea să lucreze pe un singur
     domeniu — altfel sesiunea și linkurile se împart între două adrese."""
@@ -1820,7 +1840,8 @@ def web_manifest():
     return jsonify(name="1LAB", short_name="1LAB", start_url="/", display="standalone",
                    background_color="#0b0b0c", theme_color="#0b0b0c",
                    icons=[icon("icon-192.png", "192x192"), icon("icon-512.png", "512x512"),
-                          dict(icon("icon-512.png", "512x512"), purpose="maskable")]), 200, {"Content-Type": "application/manifest+json"}
+                          dict(icon("icon-512.png", "512x512"), purpose="maskable")]), 200, {"Content-Type": "application/manifest+json",
+                                                                         "Cache-Control": "public, max-age=86400"}
 
 
 @app.route("/")
@@ -1930,6 +1951,7 @@ def cases():
         todo = q("""SELECT c.*, COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name FROM cases c
                     LEFT JOIN work_types w ON w.id=c.work_type_id
                     WHERE c.doctor_id=? AND c.status IN ('aprobare','gata') ORDER BY c.status, c.due_date""", (g.user["id"],))
+    prefetch_case_steps([r["id"] for r in rows[:200] if r["status"] not in ("livrat", "anulat", "gata")])
     progress = {r["id"]: tracks_summary(case_tracks(r)) for r in rows[:200]
                 if r["status"] not in ("livrat", "anulat", "gata")}
     # 1LAB CAM: cazurile 1LAB ajunse acum la o etapă CAM apar în aceeași listă (eticheta „1LAB”), ca să nu se piardă
@@ -1990,6 +2012,7 @@ def cases():
                                                   ("c.code", "c.patient_code", "d.name", "d.clinic", "w.name", "c.work_summary")) + ")"
                     largs += [f"%{word}%"] * 6
                 more = [dict(r, from_lab=True) for r in q(lsql + " ORDER BY c.created_at DESC LIMIT 50", largs) if r["id"] not in seen]
+                prefetch_case_steps([r["id"] for r in more])
                 for r in more:
                     progress[r["id"]] = tracks_summary(case_tracks(r)) if r["status"] not in ("livrat", "anulat") else ""
                 extra += more
@@ -2235,7 +2258,7 @@ def inject_lab_at_cam():
             rows = lab_cases_at_cam()
             taken = {r["c"]["id"] for r in rows if r["taken"]}
             _lab_at_cam_n["n"] = len({r["c"]["id"] for r in rows} - taken)        # nepreluate încă de CAM
-            _lab_at_cam_n["cam_new"] = (q("SELECT COUNT(*) AS n FROM cases WHERE division='cam' AND status='nou'", one=True) or {"n": 0})["n"]
+            _lab_at_cam_n["cam_new"] = header_counts()["new_cam"]
         except Exception:
             get_db().rollback()
         _lab_at_cam_n["t"] = time.time()
@@ -2366,9 +2389,97 @@ def items_summary(items):
     return " + ".join(f"{it['wt']['name']}" + (f" ×{it['qty']}" if it["qty"] > 1 else "") for it in items)[:300]
 
 
+CASE_ITEMS_SQL = """SELECT i.*, w.name AS work_name, w.unit, w.price_cad AS wt_cad FROM case_items i
+                LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id{} ORDER BY i.case_id, i.pos, i.id"""
+
+
 def case_items(case_id):
-    return q("""SELECT i.*, w.name AS work_name, w.unit, w.price_cad AS wt_cad FROM case_items i
-                LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos, i.id""", (case_id,))
+    if _rc_ok():
+        return list(_case_pf(case_id)["items"])
+    return q(CASE_ITEMS_SQL.format("=?"), (case_id,))
+
+
+# ------------------------------------------------ cache pe cerere (doar la citire, GET): fără N+1 interogări în liste
+def _rc_ok():
+    return has_request_context() and request.method in ("GET", "HEAD")
+
+
+def _steps_all():
+    """Toate etapele (o singură interogare pe cerere): pe tip de lucrare (doar active, în ordine) și după id."""
+    if "_steps_all" not in g:
+        by_wt, by_id = {}, {}
+        for r in q("SELECT * FROM work_steps ORDER BY work_type_id, pos, id"):
+            by_id[r["id"]] = r
+            if r["active"]:
+                by_wt.setdefault(r["work_type_id"], []).append(r)
+        g._steps_all = (by_wt, by_id)
+    return g._steps_all
+
+
+def step_row(step_id):
+    if _rc_ok():
+        return _steps_all()[1].get(step_id)
+    return q("SELECT * FROM work_steps WHERE id=?", (step_id,), one=True)
+
+
+def wt_row(wt_id):
+    if _rc_ok():
+        if "_wt_all" not in g:
+            g._wt_all = {r["id"]: r for r in q("SELECT * FROM work_types")}
+        return g._wt_all.get(wt_id)
+    return q("SELECT * FROM work_types WHERE id=?", (wt_id,), one=True)
+
+
+def dept_names():
+    if "_dept_names" not in g or not _rc_ok():
+        g._dept_names = {d["id"]: d["name"] for d in q("SELECT id, name FROM departments")}
+    return g._dept_names
+
+
+_PF_SQL = {
+    "items": CASE_ITEMS_SQL.format(" IN ({})"),
+    "done": "SELECT d.*, u.name AS tech FROM step_done d LEFT JOIN users u ON u.id=d.done_by WHERE d.case_id IN ({})",
+    "taken": "SELECT d.*, u.name AS tech FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id IN ({})",
+    "redo": """SELECT r.*, u.name AS prev_name, a.name AS req_name FROM step_redo r LEFT JOIN users u ON u.id=r.prev_by
+               LEFT JOIN users a ON a.id=r.requested_by WHERE r.case_id IN ({}) ORDER BY r.id""",
+    "design": "SELECT DISTINCT case_id FROM files WHERE kind='design' AND case_id IN ({})",
+}
+
+
+def _pf_load(kind, ids):
+    pf = g.__dict__.setdefault("_case_pf", {}).setdefault(kind, {})
+    ids = [i for i in dict.fromkeys(ids) if i is not None and i not in pf]
+    for k in range(0, len(ids), 400):
+        chunk = ids[k:k + 400]
+        for i in chunk:
+            pf[i] = False if kind == "design" else []
+        for r in q(_PF_SQL[kind].format(",".join("?" * len(chunk))), chunk):
+            if kind == "design":
+                pf[r["case_id"]] = True
+            else:
+                pf[r["case_id"]].append(r)
+    return pf
+
+
+def prefetch_case_steps(ids, kinds=("items", "done", "taken", "redo", "design")):
+    """Încarcă dintr-o dată lucrările, etapele bifate / preluate și refacerile pentru mai multe cazuri (liste, TV, Șarje)."""
+    if not _rc_ok():
+        return
+    ids = list(ids)
+    for kind in kinds:
+        _pf_load(kind, ids)
+
+
+class _CasePF:
+    def __init__(self, case_id):
+        self.case_id = case_id
+
+    def __getitem__(self, kind):
+        return _pf_load(kind, [self.case_id])[self.case_id]
+
+
+def _case_pf(case_id):
+    return _CasePF(case_id)
 
 
 def next_case_code(division="lab"):
@@ -2702,13 +2813,41 @@ def case_edit(case_id):
     return redirect(url_for("case_detail", case_id=case_id))
 
 
+_hdr = {"t": 0.0, "v": None}
+
+
+def header_counts():
+    """Toate cifrele din meniu (comenzi noi, cereri, emailuri) dintr-o singură interogare, păstrată 15 s."""
+    if _hdr["v"] is None or time.time() - _hdr["t"] > 15:
+        try:
+            r = q("""SELECT (SELECT COUNT(*) FROM cases WHERE status='nou' AND division='lab') AS new_lab,
+                            (SELECT COUNT(*) FROM cases WHERE status='nou' AND division='cam') AS new_cam,
+                            (SELECT COUNT(*) FROM cases WHERE edit_req_by IS NOT NULL) AS edit_req,
+                            (SELECT COUNT(*) FROM cases WHERE del_req_by IS NOT NULL) AS del_req,
+                            (SELECT COUNT(*) FROM inbox_mail WHERE status='nou') AS inbox_new""", one=True)
+            _hdr["v"] = {k: r[k] or 0 for k in ("new_lab", "new_cam", "edit_req", "del_req", "inbox_new")}
+        except Exception:
+            get_db().rollback()
+            _hdr["v"] = _hdr["v"] or dict(new_lab=0, new_cam=0, edit_req=0, del_req=0, inbox_new=0)
+        _hdr["t"] = time.time()
+    return _hdr["v"]
+
+
+@app.after_request
+def header_counts_refresh(resp):
+    if request.method == "POST":
+        _hdr["v"] = None          # după o modificare, cifrele se recalculează la următoarea pagină
+        _lab_at_cam_n["t"] = 0
+    return resp
+
+
 @app.context_processor
 def inject_div_counts():
     """Câte comenzi noi (neprimite) are cealaltă parte — apare pe butonul ei din meniu."""
     if g.get("user") is None or not is_lab() or len(user_divs()) < 2:
         return dict(div_new={})
-    return dict(div_new={r["division"]: r["n"] for r in q(
-        "SELECT division, COUNT(*) n FROM cases WHERE status='nou' GROUP BY division")})
+    h = header_counts()
+    return dict(div_new={"lab": h["new_lab"], "cam": h["new_cam"]})
 
 
 @app.context_processor
@@ -3494,11 +3633,13 @@ def is_design_step(st):
     n = (st["name"] or "").lower()
     if n.startswith("design cad") or n.startswith("modelare cad"):
         return True
-    d = q("SELECT name FROM departments WHERE id=?", (st["dept_id"],), one=True) if st["dept_id"] else None
-    return bool(d and d["name"].lower().startswith("design"))
+    d = dept_names().get(st["dept_id"]) if st["dept_id"] else None
+    return bool(d and d.lower().startswith("design"))
 
 
 def case_has_design_files(case_id):
+    if _rc_ok():
+        return _case_pf(case_id)["design"]
     return bool(q("SELECT 1 FROM files WHERE case_id=? AND kind='design' LIMIT 1", (case_id,), one=True))
 
 
@@ -3573,20 +3714,36 @@ def has_scan_models(case_id):
 
 
 def item_steps(wt_id):
+    if _rc_ok():
+        return list(_steps_all()[0].get(wt_id, []))
     return q("SELECT id, name, dept_id FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
 
 
 def case_current_steps(c):
     """Pentru fiecare lucrare din caz: etapa la care se află acum (prima nebifată), ținând cont de lucrările „care se fac primele”."""
-    lines = q("""SELECT i.id, i.pos, i.work_type_id, i.quantity, i.teeth, COALESCE(w.gate,0) AS gate, w.name, w.material
-                 FROM case_items i LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos, i.id""", (c["id"],))
-    if not lines:
-        w = q("SELECT name, material, COALESCE(gate,0) AS gate FROM work_types WHERE id=?", (c["work_type_id"],), one=True)
-        lines = [dict(id=0, pos=0, work_type_id=c["work_type_id"], quantity=c["quantity"], teeth=c["teeth"],
-                      gate=w["gate"] if w else 0, name=w["name"] if w else "", material=w["material"] if w else "")]
-    done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
-    taken = {(r["item_id"], r["step_id"]): r["name"] for r in q(
-        "SELECT t.item_id, t.step_id, u.name FROM step_taken t LEFT JOIN users u ON u.id=t.taken_by WHERE t.case_id=?", (c["id"],))}
+    if _rc_ok():
+        pf = _case_pf(c["id"])
+        lines = []
+        for i in pf["items"]:
+            w = wt_row(i["work_type_id"])
+            lines.append(dict(id=i["id"], pos=i["pos"], work_type_id=i["work_type_id"], quantity=i["quantity"], teeth=i["teeth"],
+                              gate=(w["gate"] or 0) if w else 0, name=w["name"] if w else None, material=w["material"] if w else None))
+        if not lines:
+            w = wt_row(c["work_type_id"])
+            lines = [dict(id=0, pos=0, work_type_id=c["work_type_id"], quantity=c["quantity"], teeth=c["teeth"],
+                          gate=(w["gate"] or 0) if w else 0, name=w["name"] if w else "", material=w["material"] if w else "")]
+        done = {(r["item_id"], r["step_id"]) for r in pf["done"]}
+        taken = {(r["item_id"], r["step_id"]): r["tech"] for r in pf["taken"]}
+    else:
+        lines = q("""SELECT i.id, i.pos, i.work_type_id, i.quantity, i.teeth, COALESCE(w.gate,0) AS gate, w.name, w.material
+                     FROM case_items i LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos, i.id""", (c["id"],))
+        if not lines:
+            w = q("SELECT name, material, COALESCE(gate,0) AS gate FROM work_types WHERE id=?", (c["work_type_id"],), one=True)
+            lines = [dict(id=0, pos=0, work_type_id=c["work_type_id"], quantity=c["quantity"], teeth=c["teeth"],
+                          gate=w["gate"] if w else 0, name=w["name"] if w else "", material=w["material"] if w else "")]
+        done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
+        taken = {(r["item_id"], r["step_id"]): r["name"] for r in q(
+            "SELECT t.item_id, t.step_id, u.name FROM step_taken t LEFT JOIN users u ON u.id=t.taken_by WHERE t.case_id=?", (c["id"],))}
     out, waiting = [], False
     for ln in lines:
         steps = item_steps(ln["work_type_id"])
@@ -3660,13 +3817,19 @@ def _lab_cases_at_cam():
     out = []
     if not cams:
         return out
-    for c in q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='lab' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"):
+    cases_ = q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='lab' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id")
+    prefetch_case_steps([c["id"] for c in cases_])
+    for c in cases_:
         done = None
         for cs in case_current_steps(c):
             if not (cs["step"] and cs["step"]["id"] in cams and not cs["blocked"]):
                 continue
             # toate etapele CAM nefăcute ale lucrării intră odată (fiecare în fila materialului ei)
-            if done is None:
+            if done is None and _rc_ok():
+                pf = _case_pf(c["id"])
+                done = {(r["item_id"], r["step_id"]) for r in pf["done"]}
+                taken = {(r["item_id"], r["step_id"]): r["tech"] for r in pf["taken"]}
+            elif done is None:
                 done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
                 taken = {(r["item_id"], r["step_id"]): r["name"] for r in q(
                     "SELECT t.item_id, t.step_id, u.name FROM step_taken t LEFT JOIN users u ON u.id=t.taken_by WHERE t.case_id=?", (c["id"],))}
@@ -3697,13 +3860,16 @@ def cam_client_label(c):
 def batch_rows():
     """Lucrările din „Șarje”: tot ce e acum la o etapă CAM — cazurile clienților CAM și cazurile 1LAB ajunse la Producție CAM."""
     rows = []
-    for c in q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='cam' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"):
+    cases_ = q(BOARD_SQL + " WHERE c.status NOT IN ('livrat','anulat') AND c.division='cam' ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id")
+    prefetch_case_steps([c["id"] for c in cases_])
+    for c in cases_:
         for cs in case_current_steps(c):
             it, st = cs["item"], cs["step"]
             if not st or cs["blocked"] or it["gate"]:
                 continue
             n_steps = len(item_steps(it["work_type_id"]))
             rows.append(dict(key=f"{c['id']}:{it['id']}:{st['id']}", c=c, lab=False, client=cam_client_label(c),
+                             taken=cs["taken"], taker=cs["taker"],
                              work=(it["name"] or "Lucrare") + (f" · {st['name']}" if n_steps > 1 else ""),
                              qty=f"{it['quantity'] or 1}", materials=[it["material"] or guess_material(it["name"])]))
     for r in lab_cases_at_cam():
@@ -3712,6 +3878,7 @@ def batch_rows():
             if p["material"] not in mats:
                 mats.append(p["material"])
         rows.append(dict(key=f"{r['c']['id']}:{r['item']['id']}:{r['step']['id']}", c=r["c"], lab=True, client="1LAB",
+                         taken=r["taken"], taker=r["taker"],
                          sub=r["c"]["clinic"] or r["c"]["doctor_name"] or "", work=r["item"]["name"] or "Lucrare",
                          qty=" + ".join(f"{fmt_qty(p['qty'])} {p['unit'] or ''}".strip() for p in r["parts"]) or "—",
                          parts=" + ".join(p["name"] for p in r["parts"]), materials=mats or ["Altele"]))
@@ -5346,12 +5513,7 @@ def case_edit_requests():
 def inject_edit_requests():
     if g.get("user") is None or not can_edit_case():
         return {}
-    try:
-        n = q("SELECT COUNT(*) AS n FROM cases WHERE edit_req_by IS NOT NULL", one=True)["n"]
-    except Exception:
-        get_db().rollback()
-        n = 0
-    return dict(edit_req_n=n)
+    return dict(edit_req_n=header_counts()["edit_req"])
 
 
 @app.route("/admin/cereri-stergere")
@@ -5372,12 +5534,7 @@ def case_delete_requests():
 def inject_del_requests():
     if g.get("user") is None or not is_owner():
         return {}
-    try:
-        n = q("SELECT COUNT(*) AS n FROM cases WHERE del_req_by IS NOT NULL", one=True)["n"]
-    except Exception:
-        get_db().rollback()
-        n = 0
-    return dict(del_req_n=n)
+    return dict(del_req_n=header_counts()["del_req"])
 
 
 @app.route("/cam/comenzi-primite/fisier/<int:file_id>")
@@ -5432,12 +5589,7 @@ def cam_inbox_link_fetch(mail_id, i):
 def inject_inbox_count():
     if g.get("user") is None or not is_lab():
         return {}
-    try:
-        n = q("SELECT COUNT(*) AS n FROM inbox_mail WHERE status='nou'", one=True)["n"]
-    except Exception:
-        get_db().rollback()
-        n = 0
-    return dict(inbox_new=n)
+    return dict(inbox_new=header_counts()["inbox_new"])
 
 
 # ---------------------------------------------------------------- Ecranul din laborator (TV)
@@ -5461,23 +5613,23 @@ def screen_rows(div):
                  AND EXISTS (SELECT 1 FROM case_items i JOIN work_types w2 ON w2.id=i.work_type_id WHERE i.case_id=c.id AND w2.gate=1)
                  ORDER BY c.urgent DESC, c.due_date IS NULL, c.due_date, c.id"""))
     out = []
+    prefetch_case_steps([c["id"] for c in rows])
+    dn = dept_names()
     for c in rows:
-        lines = [(r["id"], r["work_type_id"], r["gate"]) for r in q(
-            "SELECT i.id, i.work_type_id, COALESCE(w.gate,0) AS gate FROM case_items i LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos",
-            (c["id"],))] or [(0, c["work_type_id"], 0)]
-        done = {(r["item_id"], r["step_id"]) for r in q("SELECT item_id, step_id FROM step_done WHERE case_id=?", (c["id"],))}
-        taken = {(r["item_id"], r["step_id"]): r for r in q(
-            "SELECT d.item_id, d.step_id, u.name FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?", (c["id"],))}
+        pf = _case_pf(c["id"])
+        lines = [(r["id"], r["work_type_id"], ((wt_row(r["work_type_id"]) or {"gate": 0})["gate"] or 0)) for r in pf["items"]] \
+            or [(0, c["work_type_id"], 0)]
+        done = {(r["item_id"], r["step_id"]) for r in pf["done"]}
+        taken = {(r["item_id"], r["step_id"]): r for r in pf["taken"]}
         cur, n, n_done = None, 0, 0
         for item_id, wt_id, gate in lines:
-            for st in q("""SELECT s.id, s.name, dp.name AS dept FROM work_steps s LEFT JOIN departments dp ON dp.id=s.dept_id
-                           WHERE s.work_type_id=? AND s.active=1 ORDER BY s.pos, s.id""", (wt_id,)):
+            for st in item_steps(wt_id):
                 n += 1
                 if (item_id, st["id"]) in done:
                     n_done += 1
                 elif cur is None:
                     t = taken.get((item_id, st["id"]))
-                    cur = dict(step=st["name"], dept=st["dept"], who=(t["name"] if t else None), working=bool(t),
+                    cur = dict(step=st["name"], dept=dn.get(st["dept_id"]), who=(t["tech"] if t else None), working=bool(t),
                                gate=bool(gate), rest=len(lines) > 1)
         for_cam = c["division"] == "cam" and div == "lab"
         if for_cam and not (cur and cur["gate"]):
@@ -5574,6 +5726,13 @@ def screen_columns(rows, inbox, today_s):
 
 
 def case_lines(case_id):
+    if _rc_ok():
+        out = []
+        for i in _case_pf(case_id)["items"]:
+            w = wt_row(i["work_type_id"])
+            out.append(dict(id=i["id"], pos=i["pos"], work_type_id=i["work_type_id"], gate=(w["gate"] or 0) if w else 0,
+                            name=w["name"] if w else None))
+        return out
     return q("""SELECT i.id, i.pos, i.work_type_id, COALESCE(w.gate,0) AS gate, w.name FROM case_items i
                 LEFT JOIN work_types w ON w.id=i.work_type_id WHERE i.case_id=? ORDER BY i.pos""", (case_id,))
 
@@ -5584,7 +5743,9 @@ def screen_arrivals(div, after_case, after_reopen, after_done):
     out = []
     pack = lambda c, kind, work: dict(kind=kind, id=c["id"], code=c["code"], work=work or "lucrare",
                                       clinic=c["clinic"] or c["doctor_name"] or "", urgent=bool(c["urgent"]), due=c["due_date"] or "")
-    for c in q(BOARD_SQL + " WHERE c.id>? AND c.status!='anulat' AND c.division IN ('lab','cam') ORDER BY c.id", (after_case,)):
+    new_cases = q(BOARD_SQL + " WHERE c.id>? AND c.status!='anulat' AND c.division IN ('lab','cam') ORDER BY c.id", (after_case,))
+    prefetch_case_steps([c["id"] for c in new_cases], kinds=("items",))
+    for c in new_cases:
         lines = case_lines(c["id"])
         gate_first = bool(lines and lines[0]["gate"])
         if c["division"] == div and not gate_first:
@@ -5938,6 +6099,12 @@ def my_prices():
 # Manopere și salarizarea tehnicienilor
 # --------------------------------------------------------------------------
 def tech_rate(tech_id, op):
+    if _rc_ok():
+        cache = g.__dict__.setdefault("_tech_rates", {})
+        if tech_id not in cache:
+            cache[tech_id] = {r["operation_id"]: r["price"] for r in q("SELECT operation_id, price FROM tech_rates WHERE tech_id=?", (tech_id,))}
+        p = cache[tech_id].get(op["id"])
+        return p if p is not None else op["price"]
     r = q("SELECT price FROM tech_rates WHERE tech_id=? AND operation_id=?", (tech_id, op["id"]), one=True)
     return r["price"] if r else op["price"]
 
@@ -6032,12 +6199,13 @@ def step_side_ok(c, step_id, user=None):
         return False
     if "dept_only" in u.keys() and u["dept_only"] and user_dept_ids(u):
         mine = user_dept_ids(u)
-        st = q("SELECT dept_id, name FROM work_steps WHERE id=?", (step_id,), one=True)
+        st = step_row(step_id)
         if st and st["dept_id"] in mine:
             return True
         # etapele de design (după nume sau departament) țin de designerii CAD, chiar dacă etapa e în alt departament / fără
-        if step_id in design_step_ids() and any("design" in (d["name"] or "").lower() or "cad" in (d["name"] or "").lower()
-                                                 for d in q(f"SELECT name FROM departments WHERE id IN ({','.join(str(i) for i in mine)})")):
+        dn = dept_names()
+        if step_id in design_step_ids() and any("design" in (dn.get(i) or "").lower() or "cad" in (dn.get(i) or "").lower()
+                                                 for i in mine):
             return True
         app.logger.warning("etapă refuzată pentru %s: %s (dept %s, ale lui %s)", u["name"], st and st["name"], st and st["dept_id"], mine)
         return False
@@ -6104,23 +6272,25 @@ def case_tracks(c, items=None):
     extras = {it["id"]: it for it in items if "extra" in it.keys() and it["extra"]}
     if not lines and c["work_type_id"]:
         lines = [(0, c["work_type_id"], c["work_name"] if "work_name" in c.keys() else "Lucrare", c["teeth"], c["quantity"])]
-    done = {(d["item_id"], d["step_id"]): d for d in q(
-        """SELECT d.*, u.name AS tech FROM step_done d LEFT JOIN users u ON u.id=d.done_by WHERE d.case_id=?""", (c["id"],))}
-    taken = {(d["item_id"], d["step_id"]): d for d in q(
-        """SELECT d.*, u.name AS tech FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?""", (c["id"],))}
+    rc = _rc_ok()
+    pf = _case_pf(c["id"]) if rc else None
+    done = {(d["item_id"], d["step_id"]): d for d in (pf["done"] if rc else q(
+        """SELECT d.*, u.name AS tech FROM step_done d LEFT JOIN users u ON u.id=d.done_by WHERE d.case_id=?""", (c["id"],)))}
+    taken = {(d["item_id"], d["step_id"]): d for d in (pf["taken"] if rc else q(
+        """SELECT d.*, u.name AS tech FROM step_taken d LEFT JOIN users u ON u.id=d.taken_by WHERE d.case_id=?""", (c["id"],)))}
     lab = is_lab()
     redos = {}
     if lab:
-        for r in q("""SELECT r.*, u.name AS prev_name, a.name AS req_name FROM step_redo r LEFT JOIN users u ON u.id=r.prev_by
-                      LEFT JOIN users a ON a.id=r.requested_by WHERE r.case_id=? ORDER BY r.id""", (c["id"],)):
+        for r in (pf["redo"] if rc else q("""SELECT r.*, u.name AS prev_name, a.name AS req_name FROM step_redo r LEFT JOIN users u ON u.id=r.prev_by
+                      LEFT JOIN users a ON a.id=r.requested_by WHERE r.case_id=? ORDER BY r.id""", (c["id"],))):
             redos.setdefault((r["item_id"], r["step_id"]), []).append(r)
     me = g.user["id"] if g.get("user") else None
-    dnames = {d["id"]: d["name"] for d in q("SELECT id, name FROM departments")} if lab else {}
+    dnames = dept_names() if lab else {}
     my_depts = user_dept_ids(g.user) if lab else set()
     tracks = []
     for item_id, wt_id, name, teeth, qty in lines:
         steps = []
-        for st in q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,)):
+        for st in (item_steps(wt_id) if rc else q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))):
             d, t = done.get((item_id, st["id"])), taken.get((item_id, st["id"]))
             steps.append({"id": st["id"], "name": st["name"], "done": bool(d),
                           "unit": st["unit"], "mq": model_count(c["id"]) if st["unit"] == "model" else None,
@@ -6161,13 +6331,16 @@ def case_tracks(c, items=None):
                        "removable": item_id in extras and not any(x["taken"] and not x["skipped"] for x in steps)
                                     and bool(me) and (extras[item_id]["added_by"] == me or g.user["role"] == "admin")})
     # O lucrare „care se face prima” (ex. separarea în Blender la 1LAB) blochează lucrările de după ea până e gata
-    gates = {r["id"] for r in q(f"SELECT id FROM work_types WHERE gate=1 AND id IN ({','.join('?' * len(tracks)) or 'NULL'})",
-                                tuple(t["work_type_id"] for t in tracks))} if tracks else set()
-    need_files = c["division"] == "lab" and not case_has_design_files(c["id"])
+    if rc:
+        gates = {t["work_type_id"] for t in tracks if (wt_row(t["work_type_id"]) or {"gate": 0})["gate"] == 1}
+    else:
+        gates = {r["id"] for r in q(f"SELECT id FROM work_types WHERE gate=1 AND id IN ({','.join('?' * len(tracks)) or 'NULL'})",
+                                    tuple(t["work_type_id"] for t in tracks))} if tracks else set()
+    need_files = c["division"] == "lab" and any(not st["done"] for t in tracks for st in t["steps"]) and not case_has_design_files(c["id"])
     if need_files:
         for t in tracks:
             for st in t["steps"]:
-                st["need_files"] = (not st["done"]) and is_design_step(q("SELECT name, dept_id FROM work_steps WHERE id=?", (st["id"],), one=True))
+                st["need_files"] = (not st["done"]) and is_design_step(step_row(st["id"]))
     waiting = None
     for t in tracks:
         t["gate"] = t["work_type_id"] in gates
@@ -6847,7 +7020,16 @@ def admin_steps():
 
 # Ordinea categoriilor de lucrări (aleasă din „Etape și manopere”), pe fiecare parte (1LAB / 1LAB CAM)
 def cat_order(div):
+    key = f"_cat_order_{div}"
+    if _rc_ok() and key in g:
+        return g.get(key)
     row = q("SELECT v FROM app_meta WHERE k=?", (f"cat_order:{div}",), one=True)
+    if _rc_ok():
+        try:
+            setattr(g, key, json.loads(row["v"]) if row else [])
+        except (ValueError, TypeError):
+            setattr(g, key, [])
+        return g.get(key)
     try:
         return json.loads(row["v"]) if row else []
     except (ValueError, TypeError):

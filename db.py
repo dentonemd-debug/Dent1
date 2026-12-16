@@ -6,6 +6,7 @@ Pentru PostgreSQL ele sunt traduse automat aici, iar rezultatele arată la fel c
 """
 import os
 import re
+import time
 import sqlite3
 from functools import lru_cache
 
@@ -184,6 +185,9 @@ class PgCursor:
         return iter(self.fetchall())
 
 
+STATS = {"n": 0, "t": 0.0}   # interogări și timp DB în cererea curentă (pentru jurnalul de viteză)
+
+
 class PgConnection:
     """Interfața folosită de aplicație din sqlite3.Connection: execute, executemany, commit, rollback, close."""
 
@@ -218,6 +222,14 @@ class PgConnection:
     def execute(self, sql, args=()):
         args = tuple(args) if args else ()
         pg_sql, _table, returning = translate(sql, bool(args))
+        t0 = time.perf_counter()
+        try:
+            return self._execute(pg_sql, args, returning)
+        finally:
+            STATS["n"] += 1
+            STATS["t"] += time.perf_counter() - t0
+
+    def _execute(self, pg_sql, args, returning):
         try:
             cur = self._conn.cursor()
             cur.execute(pg_sql, args or None)
@@ -248,7 +260,10 @@ class PgConnection:
             cur.execute(script)
 
     def commit(self):
+        t0 = time.perf_counter()
         self._conn.commit()
+        STATS["n"] += 1
+        STATS["t"] += time.perf_counter() - t0
 
     def rollback(self):
         self._conn.rollback()
@@ -276,6 +291,10 @@ class PgConnection:
 
 # ------------------------------------------------------------------ SQLite (local)
 class SqliteConnection(sqlite3.Connection):
+    def execute(self, *a, **k):
+        STATS["n"] += 1
+        return super().execute(*a, **k)
+
     def columns(self, table):
         return {r[1] for r in self.execute(f"PRAGMA table_info({table})")}
 

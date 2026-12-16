@@ -2,6 +2,7 @@
 {% block title %}Șarje{% endblock %}
 {% block content %}
 {% macro thumb(r) %}<button type="button" class="th-btn" data-c="{{ r.c.id }}" title="Vezi piesa 3D"><img loading="lazy" src="{{ url_for('case_thumb', case_id=r.c.id) }}" width="64" height="64" alt=""></button>{% endmacro %}
+{% macro taker(r) %}{% if r.taken %}<div class="bt-taker">🔧 în lucru · <b>{{ r.taker or '—' }}</b></div>{% endif %}{% endmacro %}
 {% macro shade(r) %}{% set sc = r.c.shade|shade_chip %}{% if sc %}<span class="shd"><span class="shd-sw" style="background:{{ sc.color }}"></span>{{ sc.label }}</span>{% endif %}{% endmacro %}
 
 <div class="head"><div><h1>Șarje · 1LAB CAM <a class="btn sm" href="{{ url_for('cam_batches_archive') }}" style="vertical-align:4px;margin-left:8px">🗂 Arhiva turelor</a></h1>
@@ -14,7 +15,7 @@
 {% macro brow(r, mode, cls='') %}
     <tr class="{{ 'bt-def' if r.defect and mode == 'out' }}">
       <td class="m-chk">{% if mode == 'in' %}{% elif mode == 'load' %}<input type="checkbox" class="ldsel" form="ldform" name="sel" value="{{ r.key }}" checked>{% elif not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
-      <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}</div></div>
+      <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}{{ taker(r) }}</div></div>
         {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td>
       <td class="m-work">{{ r.work }}<div class="muted small">{{ r.sub if r.lab else r.client }}{% if r.lab and r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>
         {% if mode in ('load', 'in') and r.defect %}<div class="sh-tag sh-redo">↻ refacere: „{{ r.defect.reason }}”</div>{% elif mode == 'load' and r.postponed %}<div class="sh-tag sh-late">amânat din tura {{ r.postponed }}</div>{% endif %}
@@ -65,7 +66,8 @@
 {% endif %}
 <div class="card table-card sh-card sh-next{{ ' sh-due' if cur and cur.due and not cur.hold and not b.busy }}">
   <div class="sh-h"><b>⏭ {{ 'Tura de pus acum' if cur and cur.due else 'Tura următoare' }} · {{ b.machine.name }} {{ cur.slot[11:] if cur else '' }}</b>
-    <span class="muted small">{% if cur %}{% if cur.due %}ora turei a trecut de {{ cur.mins // 60 ~ ' h ' if cur.mins >= 60 }}{{ cur.mins % 60 }} min{% else %}pornește în {{ cur.mins // 60 ~ ' h ' if cur.mins >= 60 }}{{ cur.mins % 60 }} min{% endif %} · {% endif %}{% if b.pending %}{{ b.pending|length }} {{ 'lucrare' if b.pending|length == 1 else 'lucrări' }} · {{ b.groups|length }} {{ 'client' if b.groups|length == 1 else 'clienți' }}{% else %}nimic deocamdată{% endif %}</span></div>
+    <span class="muted small">{% if cur %}{% if cur.due %}ora turei a trecut de {{ cur.mins // 60 ~ ' h ' if cur.mins >= 60 }}{{ cur.mins % 60 }} min{% else %}pornește în {{ cur.mins // 60 ~ ' h ' if cur.mins >= 60 }}{{ cur.mins % 60 }} min{% endif %} · {% endif %}{% if b.pending %}{{ b.pending|length }} {{ 'lucrare' if b.pending|length == 1 else 'lucrări' }} · {{ b.groups|length }} {{ 'client' if b.groups|length == 1 else 'clienți' }}{% else %}nimic deocamdată{% endif %}</span>
+    {% if b.pending %}<a class="btn sm primary sh-zip" href="{{ url_for('shift_files_zip', k=b.pending|map(attribute='key')|join(','), dest=b.machine.material, n=b.machine.name ~ '-' ~ (cur.slot|replace(' ', '-')|replace(':', '') if cur else 'tura')) }}">⬇ Fișierele turei (.zip)</a>{% endif %}</div>
   {% if cur and cur.hold %}<div class="sh-note sh-hold">⏸ Tura {{ cur.slot[11:] }} amânată până la <b>{{ cur.hold.until }}</b>{% if cur.hold.note %} · {{ cur.hold.note }}{% endif %} <span class="muted">({{ cur.hold.by }})</span>
     <form method="post" style="display:inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="{{ mat }}"><button class="linkbtn" name="action" value="unhold">anulează amânarea</button></form></div>{% endif %}
   {% if b.busy %}<div class="sh-note sh-busy">🔥 Sinterul e ocupat · {{ 'tura ' ~ cur.slot[11:] ~ ' așteaptă' if cur else 'tura următoare așteaptă' }} scoaterea turei {{ b.busy.label }} (rulează de {{ b.busy.run }})</div>{% endif %}
@@ -163,7 +165,7 @@
     {% for r in rows %}
     <tr class="{{ 'bt-def' if r.defect }}">
       <td class="m-chk">{% if not r.defect %}<input type="checkbox" class="btsel" form="btform" name="sel" value="{{ r.key }}" checked>{% endif %}</td>
-      <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}</div></div></td>
+      <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %} {{ shade(r) }}{{ taker(r) }}</div></div></td>
       <td class="m-work">{{ r.work }}{% if r.lab %}<div class="muted small">{{ r.sub }}{% if r.parts %} · la CAM: {{ r.parts }}{% endif %}</div>{% endif %}
         {% if r.defect %}<div class="bt-defnote">↻ la refacere: „{{ r.defect.reason }}” · se predă din nou când e gata</div>{% endif %}</td>
       <td class="right nowrap m-qty">{{ r.qty }}</td>

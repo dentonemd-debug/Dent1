@@ -105,6 +105,10 @@
 </div>
 {% if lang_ru() %}<script>window.RU={{ ru_dict()|safe }};</script>{% endif %}
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+{% if g.user %}<script type="speculationrules">{"prefetch":[{"where":{"and":[
+  {"or":[{"selector_matches":".side nav a"},{"href_matches":"/cazuri/:id(\\d+)"},{"href_matches":"/cazuri/:id(\\d+)?*"},{"href_matches":"/cazuri?*"},{"href_matches":"/cam/comenzi-1lab?*"}]},
+  {"not":{"href_matches":"/*.:ext(pdf|zip|xlsx|csv)"}},{"not":{"href_matches":"/google-drive/*"}},{"not":{"href_matches":"/fisiere/*"}}]},
+  "eagerness":"moderate"}]}</script>{% endif %}
 {% if lang_ru() %}<script src="{{ url_for('static', filename='ru.js') }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 {% if g.user and g.user.role != 'doctor' and cur_div() == 'cam' and is_lab() %}
