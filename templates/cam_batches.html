@@ -4,7 +4,7 @@
 {% macro thumb(r) %}<button type="button" class="th-btn" data-c="{{ r.c.id }}" title="Vezi piesa 3D"><img loading="lazy" src="{{ url_for('case_thumb', case_id=r.c.id) }}" width="64" height="64" alt=""></button>{% endmacro %}
 {% macro shade(r) %}{% set sc = r.c.shade|shade_chip %}{% if sc %}<span class="shd"><span class="shd-sw" style="background:{{ sc.color }}"></span>{{ sc.label }}</span>{% endif %}{% endmacro %}
 
-<div class="head"><div><h1>Șarje · 1LAB CAM</h1>
+<div class="head"><div><h1>Șarje · 1LAB CAM <a class="btn sm" href="{{ url_for('cam_batches_archive') }}" style="vertical-align:4px;margin-left:8px">🗂 Arhiva turelor</a></h1>
   <p class="muted">Verifici piesele scoase din mașină, bifezi ce e bun și apeși o singură dată <b>Eliberez selectate</b>. Piesele cu defect le trimiți la <b>Refacere</b>.</p></div></div>
 <div class="bt-tabs">
   {% for m in tabs %}<a href="{{ url_for('cam_batches', m=m) }}" class="bt-tab {{ 'on' if m == mat }} {{ 'ok' if not counts[m] else 'todo' }}">{{ m }} <b>{{ counts[m] if counts[m] else '✓' }}</b>{% if fixes[m] %}<span class="bt-fix" title="La refacere">↻{{ fixes[m] }}</span>{% endif %}</a>{% endfor %}

@@ -222,7 +222,8 @@ MIGRATIONS = {
     "inbox_files": [("link_url", "TEXT")],  # fișier descărcat dintr-un link din email (pentru vizualizare)
     "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''"),
                        ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT"),
-                       ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER")],  # cine/când la fiecare pas  # cronometrele sinter / cuptor (UTC)  # tură urgentă în afara programului
+                       ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER"),
+                       ("dropped_keys", "TEXT NOT NULL DEFAULT '[]'")],  # piesele scoase din tură la refacere (pentru arhivă)  # cine/când la fiecare pas  # cronometrele sinter / cuptor (UTC)  # tură urgentă în afara programului
     "users": [("lang", "TEXT NOT NULL DEFAULT 'ro'"),  # interfața în rusă (doar tehnicienii o pot alege)
               ("is_owner", "INTEGER NOT NULL DEFAULT 0"), ("perms", "TEXT"), ("discount", "REAL NOT NULL DEFAULT 0"), ("legal_name", "TEXT NOT NULL DEFAULT ''"),
               ("idno", "TEXT NOT NULL DEFAULT ''"), ("legal_address", "TEXT NOT NULL DEFAULT ''"),
@@ -3842,7 +3843,79 @@ def drop_from_shifts(key):
         keys = json.loads(sh["keys"] or "[]")
         if key in keys:
             keys.remove(key)
-            ex("UPDATE machine_shifts SET keys=? WHERE id=?", (json.dumps(keys), sh["id"]))
+            dropped = json.loads((q("SELECT dropped_keys FROM machine_shifts WHERE id=?", (sh["id"],), one=True) or {"dropped_keys": "[]"})["dropped_keys"] or "[]")
+            dropped.append(key)
+            ex("UPDATE machine_shifts SET keys=?, dropped_keys=? WHERE id=?", (json.dumps(keys), json.dumps(dropped), sh["id"]))
+
+
+@app.route("/cam/sarje/arhiva")
+@perm_required("production")
+def cam_batches_archive():
+    """Turele închise (toate piesele eliberate): bara cu pașii (oră · cine), lucrările pe clienți, eliberarea și refacerile."""
+    if cur_div() != "cam":
+        session["div"] = "cam"
+    days = request.args.get("zile", 14, type=int) or 14
+    mid = request.args.get("m", type=int)
+    code = request.args.get("q", "").strip().upper()
+    since = (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d")
+    sql = """SELECT s.*, m.name AS mname, u.name AS loaded_name, u2.name AS out_name, u3.name AS oven_name, u4.name AS oven_out_name
+             FROM machine_shifts s JOIN machines m ON m.id=s.machine_id LEFT JOIN users u ON u.id=s.loaded_by
+             LEFT JOIN users u2 ON u2.id=s.out_by LEFT JOIN users u3 ON u3.id=s.oven_by LEFT JOIN users u4 ON u4.id=s.oven_out_by
+             WHERE s.status='done' AND s.slot_at >= ?"""
+    args = [since]
+    if mid:
+        sql += " AND s.machine_id=?"
+        args.append(mid)
+    shifts = q(sql + " ORDER BY s.slot_at DESC, s.id DESC LIMIT 200", args)
+    keys = set()
+    for sh in shifts:
+        keys.update(json.loads(sh["keys"] or "[]") + json.loads(sh["dropped_keys"] or "[]"))
+    cids = sorted({int(k.split(":")[0]) for k in keys if k.split(":")[0].isdigit()})
+    cases = {}
+    if cids:
+        ph = ",".join(str(i) for i in cids)
+        for c in q(f"""SELECT c.*, d.name AS doctor_name, d.clinic AS clinic FROM cases c JOIN users d ON d.id=c.doctor_id
+                       WHERE c.id IN ({ph})"""):
+            cases[c["id"]] = c
+        rel = {f"{d['case_id']}:{d['item_id']}:{d['step_id']}": d for d in q(
+            f"""SELECT sd.*, u.name AS who FROM step_done sd LEFT JOIN users u ON u.id=sd.done_by WHERE sd.case_id IN ({ph})""")}
+        defs = {}
+        for d in q(f"""SELECT f.*, u.name AS who FROM cam_defects f LEFT JOIN users u ON u.id=f.by_id
+                       WHERE f.case_id IN ({ph}) ORDER BY f.id"""):
+            defs.setdefault(f"{d['case_id']}:{d['item_id']}:{d['step_id']}", []).append(d)
+        stn = {r["id"]: r["name"] for r in q(f"""SELECT id, name FROM work_steps WHERE id IN
+                   ({",".join(str(int(k.split(":")[2])) for k in keys if k.count(":") == 2 and k.split(":")[2].isdigit()) or "0"})""")}
+    else:
+        rel, defs, stn = {}, {}, {}
+    out = []
+    for sh in shifts:
+        rows = []
+        for k, dropped in [(k, False) for k in json.loads(sh["keys"] or "[]")] + [(k, True) for k in json.loads(sh["dropped_keys"] or "[]")]:
+            parts = k.split(":")
+            if len(parts) != 3 or not parts[0].isdigit():
+                continue
+            c = cases.get(int(parts[0]))
+            if not c:
+                continue
+            if code and code not in (c["code"] or "").upper() and code.lower() not in (c["patient_code"] or "").lower():
+                continue
+            d = rel.get(k)
+            rows.append(dict(c=c, key=k, step=stn.get(int(parts[2]), ""), dropped=dropped,
+                             client=cam_client_label(c) if c["division"] == "cam" else f"1LAB · {c['clinic'] or c['doctor_name']}",
+                             released=fmt_dt(str(d["done_at"])) if d and d["done_at"] else "", released_by=d["who"] if d else "",
+                             defects=defs.get(k, [])))
+        if code and not rows:
+            continue
+        groups = {}
+        for r in rows:
+            groups.setdefault(r["client"], []).append(r)
+        last = max((r["released"] for r in rows if r["released"]), default="")
+        out.append(dict(sh=sh, rows=rows, groups=[dict(client=k, rows=v) for k, v in groups.items()],
+                        marks=shift_marks(sh), when=datetime.strptime(sh["slot_at"][:16], "%Y-%m-%d %H:%M").strftime("%d.%m.%Y") if sh["slot_at"] else "",
+                        slot=sh["slot_at"][11:] if sh["slot_at"] else "", last=last,
+                        n_fix=sum(1 for r in rows if r["dropped"] or r["defects"])))
+    machines = q("SELECT id, name FROM machines ORDER BY id")
+    return render_template("cam_batches_archive.html", shifts=out, machines=machines, mid=mid, days=days, code=code)
 
 
 # ---------- Ocuparea platformei (disc Ø150 mm, 5% rezervă la margine, 2 mm între piese) ----------

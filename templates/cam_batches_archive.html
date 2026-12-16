@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Arhiva turelor · Șarje{% endblock %}
+{% block content %}
+{% macro steps(t) %}{% set skip = not t.sh.oven_start %}
+<div class="sh-steps">{% for lab in ['Pus la sinter', 'Sinter', 'Scos din sinter', 'Cuptor', 'Eliberare'] %}{% set i = loop.index %}
+  <span class="sh-st {{ 'dn' if not (i == 4 and skip) }}{{ ' sk' if i == 4 and skip }}"><i>{{ '–' if i == 4 and skip else '✓' }}</i><span class="sh-stx">{{ lab }}{% if i == 4 and skip %} (sărit){% endif %}{% if i == 5 %}{% if t.last %}<small>{{ t.last[11:] }}</small>{% endif %}{% else %}{% set mk = t.marks[i] %}{% if mk and (mk[0] or mk[1]) and not (i == 4 and skip) %}<small>{{ mk[0] }}{% if mk[0] and mk[1] %} · {% endif %}{{ mk[1] }}</small>{% endif %}{% endif %}</span></span>{% if not loop.last %}<span class="sh-ln dn"></span>{% endif %}{% endfor %}</div>{% endmacro %}
+
+<div class="head"><div><a class="muted small" href="{{ url_for('cam_batches') }}">← Șarje</a>
+  <h1>Arhiva turelor</h1>
+  <p class="muted" style="margin:0">Turele închise (toate piesele eliberate), cu cine și când a făcut fiecare pas, și refacerile.</p></div></div>
+<form method="get" class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;padding:12px 14px">
+  <label style="flex:1;min-width:160px">Caz sau pacient<input name="q" value="{{ code }}" placeholder="ex. 1C-2026-0246"></label>
+  <label>Utilaj<select name="m"><option value="">Toate</option>{% for m in machines %}<option value="{{ m.id }}" {{ 'selected' if mid == m.id }}>{{ m.name }}</option>{% endfor %}</select></label>
+  <label>Perioada<select name="zile">{% for d, l in [(7,'7 zile'),(14,'14 zile'),(30,'30 de zile'),(90,'3 luni'),(365,'1 an')] %}<option value="{{ d }}" {{ 'selected' if days == d }}>{{ l }}</option>{% endfor %}</select></label>
+  <button class="btn primary">Arată</button>
+</form>
+{% for t in shifts %}
+<div class="card table-card sh-card arch-card">
+  <div class="sh-h"><b>{{ t.sh.mname }} · tura {{ t.slot }} · {{ t.when }}{% if t.sh.extra %} · <span class="badge" style="background:#A8213F;color:#fff">urgentă</span>{% endif %}</b>
+    <span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }}{% if t.n_fix %} · <span class="arch-fix">↻ {{ t.n_fix }} la refacere</span>{% endif %}{% if t.sh.note %} · {{ t.sh.note }}{% endif %}</span></div>
+  {{ steps(t) }}
+  <table class="bt bt-m"><thead><tr><th>Caz</th><th>Lucrare / etapa</th><th>Eliberat</th><th>Refacere</th></tr></thead>
+    <tbody>{% for gr in t.groups %}
+      <tr class="bt-grp"><td colspan="4">{{ gr.client }} · {{ gr.rows|length }}</td></tr>
+      {% for r in gr.rows %}
+      <tr class="{{ 'arch-drop' if r.dropped }}">
+        <td class="nowrap"><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a><div class="muted small">{{ r.c.patient_code }}</div></td>
+        <td>{{ r.step }}</td>
+        <td class="nowrap">{% if r.dropped %}<span class="arch-fix">scoasă din tură</span>{% elif r.released %}{{ r.released }}<div class="muted small">{{ r.released_by }}</div>{% else %}—{% endif %}</td>
+        <td class="small">{% for d in r.defects %}<div>↻ „{{ d.reason }}” · {{ d.who }} · {{ d.created_at|dt }}{% if d.resolved %} · <span style="color:var(--ok)">refăcută</span>{% endif %}</div>{% else %}<span class="muted">—</span>{% endfor %}</td>
+      </tr>{% endfor %}
+    {% endfor %}</tbody></table>
+</div>
+{% else %}
+<div class="card muted" style="text-align:center;padding:40px">Nicio tură închisă în perioada aleasă{{ ' pentru „' ~ code ~ '”' if code }}.</div>
+{% endfor %}
+{% endblock %}
