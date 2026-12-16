@@ -24,19 +24,23 @@ DEFAULT_RULES = [
     ("gingiva", "Printare"), ("antagonist", "Printare"),
 ]
 MODEL_RE = re.compile(r"model|gingiv|antag|\bdie\b|_die|die_", re.I)
+# scanările intraorale (maxilar / mandibulă / preoperator / scanbody / ocluzie): referință, nu se produc
+SCAN_RE = re.compile(r"maxillar|mandibul|upper.?jaw|lower.?jaw|preop|pre.?operat|scan.?body|scanbod|"
+                     r"\bbite\b|ocluz|occlus|intraoral|\bscan\b|_scan|scan_|-scan|scan-|raw.?scan", re.I)
+DATE_RE = re.compile(r"(?<!\d)(?:20\d{2}[-._]\d{1,2}[-._]\d{1,2}|\d{1,2}[-._]\d{1,2}[-._]20\d{2})(?!\d)")
 PROD_EXT = (".stl", ".zip", ".ply", ".obj", ".3mf")
 TEETH = {f"{q}{n}" for q in "1234" for n in "12345678"}
 
 
 def tokens(name):
     stem = os.path.splitext(os.path.basename(name or ""))[0].lower()
-    stem = re.sub(r"\d{4}-\d{2}-\d{2}", " ", stem)          # data din față (2026-12-12) nu e dinte
+    stem = DATE_RE.sub(" ", stem)          # datele (2026-12-12, 10.12.2026) nu sunt dinți
     return [t for t in re.split(r"[^a-z0-9]+", stem) if t]
 
 
 def name_teeth(name):
     """Dinții din numele fișierului exocad: „…_616-46-47-waxup…” → {46, 47}."""
-    stem = re.sub(r"\d{4}-\d{2}-\d{2}", " ", os.path.basename(name or ""))
+    stem = DATE_RE.sub(" ", os.path.basename(name or ""))
     return {m for m in re.findall(r"(?<!\d)(\d{2})(?!\d)", stem) if m in TEETH}
 
 
@@ -114,6 +118,8 @@ def classify(name, kind, *, rules, ci, parts, part_teeth, has_print):
     ci: {"teeth": {...}, "files": {...}} din toate constructionInfo-urile cazului
     parts: materialele CAM ale cazului (fără Printare); part_teeth: {material: set(dinți)}"""
     base = os.path.basename(name or "").lower()
+    if SCAN_RE.search(base) and not MODEL_RE.search(base):
+        return REF, "scanare"
     if MODEL_RE.search(base):
         return ("Printare", "model") if has_print else (REF, "model, cazul nu are printare")
     m = ci["files"].get(base)
