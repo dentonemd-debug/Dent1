@@ -4637,6 +4637,19 @@ def sort_case_files(c, files=None):
     if not prod:
         return {}
     ci = case_construction_info(c, prod)
+    if c["id"] == 255 and not g.get("_cidbg"):   # jurnal temporar: ce material scrie exocad în constructionInfo
+        g._cidbg = True
+        try:
+            print("ci-dbg teeth=", ci["teeth"], "files=", list(ci["files"].items())[:8], flush=True)
+            for f in prod:
+                if (f["filename"] or "").lower().endswith(".constructioninfo"):
+                    path = os.path.join(upload_dir(c["id"]), f["stored_name"])
+                    if storage.ensure_local_file(c["id"], f["stored_name"], path):
+                        raw = open(path, "rb").read().decode("utf-8", "ignore")
+                        bits = re.findall(r"<(\w*(?:[Mm]aterial|[Nn]umber|[Tt]ooth|[Tt]ype)\w*)>([^<]{0,60})<", raw)
+                        print("ci-dbg raw", f["filename"], len(raw), bits[:80], flush=True)
+        except Exception as e:  # noqa: BLE001
+            print("ci-dbg err", repr(e), flush=True)
     parts, pteeth, has_print = case_cam_parts(c)
     rules, out = file_rules(), {}
     wins = design_step_windows(c) if c["division"] == "lab" else []
