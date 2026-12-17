@@ -1217,6 +1217,25 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        try:   # TEMP diagnostic: culorile din constructionInfo (caz 255)
+            import xml.etree.ElementTree as _ET
+            for f in q("SELECT * FROM files WHERE case_id=255 AND lower(filename) LIKE '%constructioninfo'"):
+                pth = os.path.join(upload_dir(255), f["stored_name"])
+                if not storage.ensure_local_file(255, f["stored_name"], pth):
+                    continue
+                root = _ET.parse(pth).getroot()
+                seen = 0
+                for el in root.iter():
+                    kids = list(el)
+                    if not kids or seen > 40:
+                        continue
+                    d = {k.tag.split("}")[-1]: (k.text or "").strip()[:60] for k in kids if (k.text or "").strip()}
+                    if any(t.lower() in ("toothnumber", "number", "tooth") for t in d) or any("color" in t.lower() or "shade" in t.lower() for t in d):
+                        print("dbg-ci", f["filename"], el.tag.split("}")[-1], json.dumps(d, ensure_ascii=False)[:900], flush=True)
+                        seen += 1
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            print("dbg-ci error", repr(e), flush=True)
         try:
             digital_model_backfill()
             scan_skip_backfill()
