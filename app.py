@@ -1217,25 +1217,6 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
-        try:   # TEMP diagnostic: culorile din constructionInfo (caz 255)
-            import xml.etree.ElementTree as _ET
-            for f in q("SELECT * FROM files WHERE case_id=255 AND lower(filename) LIKE '%constructioninfo'"):
-                pth = os.path.join(upload_dir(255), f["stored_name"])
-                if not storage.ensure_local_file(255, f["stored_name"], pth):
-                    continue
-                root = _ET.parse(pth).getroot()
-                seen = 0
-                for el in root.iter():
-                    kids = list(el)
-                    if not kids or seen > 40:
-                        continue
-                    d = {k.tag.split("}")[-1]: (k.text or "").strip()[:60] for k in kids if (k.text or "").strip()}
-                    if any(t.lower() in ("toothnumber", "number", "tooth") for t in d) or any("color" in t.lower() or "shade" in t.lower() for t in d):
-                        print("dbg-ci", f["filename"], el.tag.split("}")[-1], json.dumps(d, ensure_ascii=False)[:900], flush=True)
-                        seen += 1
-        except Exception as e:  # noqa: BLE001
-            db.rollback()
-            print("dbg-ci error", repr(e), flush=True)
         try:
             digital_model_backfill()
             scan_skip_backfill()
@@ -3134,9 +3115,17 @@ def case_detail(case_id):
             want = [d for d in FILE_GROUPS if d not in ("Altele", file_dest.REF)]   # toate compartimentele CAM, ca să poți trage fișierele
             fgroups = []
             for d in FILE_GROUPS:
-                fs = [dict(f, why=dm[f["id"]][1]) for f in files if dm.get(f["id"], (None,))[0] == d]
+                fs = [dict(f, why=dm[f["id"]][1], shade=file_shade(c, f["filename"]) if d != file_dest.REF else None)
+                      for f in files if dm.get(f["id"], (None,))[0] == d]
+                shades = {}
+                for f in fs:
+                    if f["shade"]:
+                        shades[f["shade"]] = shades.get(f["shade"], 0) + 1
+                if len(shades) > 1:   # culori diferite în același compartiment: fișierele de aceeași culoare stau împreună
+                    fs.sort(key=lambda f: (f["shade"] or "~", f["filename"]))
                 if fs or d in want or d == file_dest.UNSORTED:
-                    fgroups.append(dict(dest=d, label=FILE_GROUP_LABEL.get(d, d), files=fs))
+                    fgroups.append(dict(dest=d, label=FILE_GROUP_LABEL.get(d, d), files=fs,
+                                        shades=sorted(shades.items()) if len(shades) > 1 else []))
             all_files, files = files, [f for f in files if f["id"] not in dm]
     comments = q("""SELECT m.*, u.name AS author, u.role AS author_role, f.id AS audio_id FROM comments m
                     JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.audio_file_id
@@ -4777,7 +4766,7 @@ def case_cam_parts(c):
     return parts, teeth, has_print
 
 
-CI_VER = 2   # se mărește când se schimbă felul în care citim constructionInfo
+CI_VER = 3   # se mărește când se schimbă felul în care citim constructionInfo
 
 
 def case_construction_info(c, files):
@@ -5187,7 +5176,8 @@ def shift_files_zip():
                     app.logger.warning("tura zip: fișier lipsă %s %s", c["code"], f["filename"])
                     continue
                 stem, ext = os.path.splitext(f["filename"] or "fisier")
-                base = f"{who.get(cid, 'CAM')}_{clean(c['code'], 30)}_{clean(stem, 50)}"
+                shc = file_shade(q("SELECT id, shade FROM cases WHERE id=?", (cid,), one=True), f["filename"])
+                base = f"{who.get(cid, 'CAM')}_{clean(c['code'], 30)}" + (f"_{clean(shc, 12)}" if shc else "") + f"_{clean(stem, 50)}"
                 name, k = base + ext.lower(), 2
                 while name.lower() in used:
                     name, k = f"{base}_{k}{ext.lower()}", k + 1
@@ -6474,6 +6464,32 @@ def teeth_ranges(raw):
             if i is not None:
                 run.append(i)
     return ", ".join(out)
+
+
+def file_shade(c, filename):
+    """Culoarea unui fișier de producție: din constructionInfo (dacă designerul a pus-o) sau din culorile pe dinți
+    ale comenzii, după dinții din numele fișierului. None dacă nu se știe."""
+    teeth = sorted(file_dest.name_teeth(filename))
+    if not teeth:
+        return None
+    ci = g.get("_ci_colors", {}).get(c["id"]) if has_request_context() else None
+    if ci is None:
+        ci = {}
+        for f in q("SELECT ci_json FROM files WHERE case_id=? AND ci_json IS NOT NULL AND ci_json!=''", (c["id"],)):
+            try:
+                ci.update(json.loads(f["ci_json"]).get("colors") or {})
+            except (ValueError, AttributeError):
+                pass
+        if has_request_context():
+            g.setdefault("_ci_colors", {})[c["id"]] = ci
+    base = os.path.basename(filename or "").lower()
+    if base in ci:
+        return ci[base]
+    got = {ci[t] for t in teeth if t in ci}
+    if len(got) == 1:
+        return got.pop()
+    sh = item_shade(c["shade"], ",".join(teeth))
+    return sh if sh and sh != "—" else None
 
 
 def item_shade(case_shade, teeth):

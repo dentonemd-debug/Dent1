@@ -99,7 +99,7 @@ def material_dest(text):
 def parse_construction_info(data):
     """Citește un .constructionInfo (XML exocad). Întoarce {"teeth": {dinte: material}, "files": {nume.stl: material}}.
     Formatul diferă între versiuni, așa că se caută generic: elemente care au un număr de dinte și un material."""
-    out = {"teeth": {}, "files": {}}
+    out = {"teeth": {}, "files": {}, "colors": {}}
     try:
         root = ET.fromstring(data)
     except ET.ParseError:
@@ -115,6 +115,7 @@ def parse_construction_info(data):
         num = None
         mats = []
         stls = []
+        color = None
         for k in kids:
             tg, tx = low(k.tag), (k.text or "").strip()
             if not tx:
@@ -124,8 +125,15 @@ def parse_construction_info(data):
             elif tg in ("material", "materialname", "materialtype", "materialdescription", "materialcode") \
                     and not set(tx) <= set("-– ."):
                 mats.append(tx)
+            if tg in ("toothcolor", "materialcolor", "shade", "toothshade", "color") and not set(tx) <= set("-– ."):
+                color = tx[:20]
             if tx.lower().endswith(PROD_EXT):
                 stls.append(os.path.basename(tx.replace("\\", "/")).lower())
+        if color:      # culoarea pusă de designer în exocad (pe dinte sau pe fișier)
+            if num:
+                out["colors"].setdefault(num, color)
+            for s_ in stls:
+                out["colors"].setdefault(s_, color)
         mat = " ".join(mats)
         if mat:
             if num:

@@ -149,7 +149,7 @@
         <div class="file {{ 'fd-item' if drag }}" {% if drag %}draggable="true" data-id="{{ f.id }}"{% endif %}>
           {% if drag %}<span class="fd-handle" title="Trage în alt grup">⠿</span>{% endif %}
           <div class="ic">{{ ext[:4] }}</div>
-          <div class="nm"><b title="{{ f.filename }}">{{ f.filename }}</b>
+          <div class="nm"><b title="{{ f.filename }}">{% if f.shade %}{% set sc = f.shade|shade_chip %}{% if sc %}<span class="fd-shade" style="background:{{ sc.color }}" title="Culoarea după comandă / constructionInfo">{{ f.shade }}</span> {% endif %}{% endif %}{{ f.filename }}</b>
             <span class="muted small"><span class="badge {{ 'k-design' if f.kind == 'design' }}">{{ FILE_KIND_LABEL.get(f.kind, f.kind) }}</span>
               {{ f.size|size }} · {{ f.uploader }} · {{ f.created_at|dt }}{% if drag and f.why %} · <span class="fd-why {{ 'man' if f.why == 'mutat manual' }}">{{ f.why }}</span>{% endif %}</span></div>
           {% if drag %}<form class="inline fd-move" method="post" action="{{ url_for('file_group', file_id=f.id) }}">
@@ -170,7 +170,7 @@
       <div class="fd-groups">
       {% for gr in fgroups %}
         <div class="fd-grp {{ 'unsorted' if gr.dest == 'Nesortat' }} {{ 'ref' if gr.dest == 'Referință' }} {{ 'empty' if not gr.files }}" data-dest="{{ gr.dest }}">
-          <div class="fd-h"><b>{{ gr.label }}</b> <span class="muted small">{{ gr.files|length }}</span></div>
+          <div class="fd-h"><b>{{ gr.label }}</b> <span class="muted small">{{ gr.files|length }}</span>{% for sh, n in gr.shades %}{% set sc = sh|shade_chip %} <span class="fd-shade" style="background:{{ sc.color if sc else '#eee' }}">{{ sh }} · {{ n }}</span>{% endfor %}</div>
           {% for f in gr.files %}{{ frow(f, true) }}{% else %}<div class="fd-empty muted small">Trage aici fișierele pentru {{ gr.label }}.</div>{% endfor %}
         </div>
       {% endfor %}
