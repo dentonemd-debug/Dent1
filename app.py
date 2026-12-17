@@ -1254,9 +1254,12 @@ def boot_pg():
             db.rollback()
             print("storage-stats error", e, flush=True)
         if sha and not DEMO_MODE:
-            db.execute("DELETE FROM app_meta WHERE k='boot_sha'")
-            db.execute("INSERT INTO app_meta (k, v) VALUES ('boot_sha', ?)", (sha,))
-            db.commit()
+            try:   # alt server pornit în paralel poate să-l fi scris deja
+                db.execute("DELETE FROM app_meta WHERE k='boot_sha'")
+                db.execute("INSERT INTO app_meta (k, v) VALUES ('boot_sha', ?)", (sha,))
+                db.commit()
+            except Exception:  # noqa: BLE001
+                db.rollback()
         if storage.state["db"] == "local":
             storage.state["db"] = "postgres"
     except Exception:
@@ -4263,6 +4266,7 @@ def scan_skip_backfill():
             scan_skip_ghips(r["id"], [r["fid"]])
         except Exception as e:  # noqa: BLE001
             app.logger.warning("scan backfill %s: %r", r["id"], e)
+    ex("DELETE FROM app_meta WHERE k='seed_scan_ghips'")
     ex("INSERT INTO app_meta (k, v) VALUES ('seed_scan_ghips', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
 
 
