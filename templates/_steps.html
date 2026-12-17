@@ -6,7 +6,7 @@
     <li class="{{ 'done' if s.done }} {{ 'skipped' if s.skipped }} {{ 'cur' if is_cur }} {{ 'taken' if s.taken and not s.done }}">
       <span class="wsteps-dot"></span>
       <span class="wsteps-name"><span class="wt-nm">{{ s.name }}{% if photo_counts is defined and photo_counts.get(s.name) %} <span class="wt-cam" title="Poze la această etapă">📷 {{ photo_counts[s.name] }}</span>{% endif %}</span>
-        {% if s.skipped %}<span class="wt-skipchip">sărită</span><span class="muted small wt-who">{% if s.tech %}{{ s.tech }} · {% endif %}{{ s.at|dt }}</span>
+        {% if s.skipped %}<span class="wt-skipchip">sărită{% if s.skip_reason and 'model digital' in s.skip_reason %} · model digital{% endif %}</span><span class="muted small wt-who">{% if s.tech %}{{ s.tech }} · {% endif %}{{ s.at|dt }}</span>
         {% elif s.done %}<span class="muted small wt-who">{% if s.taker and s.taker != s.tech %}{{ s.taker }} → {% endif %}{% if s.tech %}{{ s.tech }}, {% endif %}{% if s.taken_at and s.taken_at != s.at %}{{ s.taken_at|dt }} → {% endif %}{{ s.at|dt }}</span>
         {% elif s.taken %}<span class="small wsteps-now wt-who">{{ 'în lucru' }}{% if s.taker %} · {{ s.taker }}{% endif %}, din {{ s.taken_at|dt }}</span>
         {% elif is_cur and blocked %}<span class="wt-wait">⏳ așteaptă: {{ t.blocked_by }}</span>

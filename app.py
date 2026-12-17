@@ -1214,6 +1214,11 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        try:
+            digital_model_backfill()
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            print("digital backfill error", repr(e), flush=True)
         if storage.ENABLED:   # încărcarea directă din browser: o pornim doar dacă tot drumul merge
             try:
                 import blobsign
@@ -4164,6 +4169,57 @@ def sync_cam_skip(case_id, item_id, design_step, skipped):
             if d:
                 ex("DELETE FROM step_done WHERE id=?", (d["id"],))
                 log_event(case_id, f"{st['name']} nu mai e sărită (designul se face)")
+
+
+DIGITAL_MODEL_SKIP = "automat: model digital (Design CAD)"
+
+
+def is_digital_model_step(st):
+    return "model digital" in (st["name"] or "").lower() and st["id"] in design_step_ids()
+
+
+def sync_ghips_skip(case_id, item_id, design_step, on, by=None):
+    """Designerul a predat „Design CAD - Model digital” → Ghipsarea (Creare model) a lucrării se sare automat,
+    dacă n-a preluat-o nimeni. Când e nevoie și de model din ghips, se apasă „Preiau” pe etapa sărită.
+    Dacă predarea modelului digital se anulează, săritura automată dispare."""
+    if not is_digital_model_step(design_step):
+        return
+    wt = design_step["work_type_id"] if "work_type_id" in design_step.keys() else \
+        q("SELECT work_type_id FROM work_steps WHERE id=?", (design_step["id"],), one=True)["work_type_id"]
+    gh = ghips_step_ids()
+    uid = by if by is not None else (g.user["id"] if g.get("user") else None)
+    for st in item_steps(wt):
+        if st["id"] not in gh:
+            continue
+        if on:
+            if q("SELECT 1 FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, st["id"]), one=True) \
+                    or q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, item_id, st["id"]), one=True):
+                continue
+            ex("""INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id, skipped, skip_reason)
+                  VALUES (?,?,?,?,?,NULL,1,?)""", (case_id, item_id, st["id"], st["name"], uid, DIGITAL_MODEL_SKIP))
+            log_event(case_id, f"Sărită automat: {st['name']} (s-a făcut model digital)")
+        else:
+            d = q("SELECT id FROM step_done WHERE case_id=? AND item_id=? AND step_id=? AND skipped=1 AND skip_reason=?",
+                  (case_id, item_id, st["id"], DIGITAL_MODEL_SKIP), one=True)
+            if d:
+                ex("DELETE FROM step_done WHERE id=?", (d["id"],))
+                log_event(case_id, f"{st['name']} nu mai e sărită (modelul digital a fost debifat)")
+
+
+def digital_model_backfill():
+    """O singură dată: cazurile 1LAB în lucru cu modelul digital deja predat își sar ghipsarea neîncepută."""
+    if q("SELECT 1 FROM app_meta WHERE k='seed_digital_ghips'", one=True):
+        return
+    for d in q("""SELECT d.case_id, d.item_id, d.step_id, d.done_by, s.name, s.work_type_id FROM step_done d
+                  JOIN work_steps s ON s.id=d.step_id JOIN cases c ON c.id=d.case_id
+                  WHERE c.division='lab' AND c.status NOT IN ('livrat','anulat','gata') AND COALESCE(d.skipped,0)=0
+                    AND lower(s.name) LIKE '%model digital%'"""):
+        try:
+            sync_ghips_skip(d["case_id"], d["item_id"], dict(id=d["step_id"], name=d["name"], work_type_id=d["work_type_id"]),
+                            True, by=d["done_by"])
+        except Exception as e:  # noqa: BLE001
+            app.logger.warning("digital backfill %s: %r", d["case_id"], e)
+    ex("INSERT INTO app_meta (k, v) VALUES ('seed_digital_ghips', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
 
 
 def arch_count(c, item):
@@ -7161,6 +7217,8 @@ def _case_step(case_id, item_override=None):
             ex("DELETE FROM tech_work WHERE id=?", (existing["work_id"],))
         ex("DELETE FROM step_done WHERE id=?", (existing["id"],))
         log_event(case_id, f"Etapă redeschisă: {label} — {st['name']}")
+        if c["division"] == "lab" and not existing["skipped"]:
+            sync_ghips_skip(case_id, item_id, st, False)
         flash(f"Etapa „{st['name']}” a fost debifată.", "ok")
         return redirect(dest)
     if existing:
@@ -7193,6 +7251,8 @@ def _case_step(case_id, item_override=None):
            (case_id, item_id, step_id, g.user["id"]))
     ex("INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id) VALUES (?,?,?,?,?,?)",
        (case_id, item_id, step_id, st["name"], g.user["id"], work_id))
+    if c["division"] == "lab":
+        sync_ghips_skip(case_id, item_id, st, True)
     nxt = next((x for x in track["steps"] if not x["done"] and x["id"] != step_id), None)
     log_event(case_id, f"Predat: {st['name']} → {nxt['name'] if nxt else 'lucrare finalizată'} ({label})")
     flash(f"✓ Predat: {st['name']}" + (f" → {nxt['name']}" if nxt else " · lucrare finalizată") + (f" · {fmt_money(round(qty * rate, 2), cur_step)} înregistrat pentru tine" if work_id else ""), "ok")
