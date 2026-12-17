@@ -225,6 +225,9 @@ def ex(sql, args=()):
     db.commit()
     if has_request_context():
         g._wrote = True
+        # scanare intraorală nouă într-un caz: ghipsarea se poate sări automat (vezi scan_skip_ghips)
+        if sql.lstrip().startswith("INSERT INTO files") and len(args) > 2 and args[2] == "scan":
+            g.setdefault("_new_scans", {}).setdefault(args[0], []).append(cur.lastrowid)
     return cur.lastrowid
 
 
@@ -1216,6 +1219,7 @@ def boot_pg():
         db.commit()
         try:
             digital_model_backfill()
+            scan_skip_backfill()
         except Exception as e:  # noqa: BLE001
             db.rollback()
             print("digital backfill error", repr(e), flush=True)
@@ -3054,6 +3058,13 @@ def header_counts():
 
 @app.after_request
 def bump_versions(resp):
+    for cid, ids in list((g.pop("_new_scans", None) or {}).items()):
+        try:
+            if resp.status_code < 400:
+                scan_skip_ghips(cid, ids)
+        except Exception as e:  # noqa: BLE001
+            get_db().rollback()
+            app.logger.warning("scan skip %s: %r", cid, e)
     try:
         if request.method == "POST" or g.get("_wrote"):
             _bump("data_ver")
@@ -4172,6 +4183,32 @@ def sync_cam_skip(case_id, item_id, design_step, skipped):
 
 
 DIGITAL_MODEL_SKIP = "automat: model digital (Design CAD)"
+SCAN_SKIP = "automat: scanare intraorală"
+
+
+def scan_skip_ghips(case_id, new_ids):
+    """Primele scanări intraorale încărcate într-un caz 1LAB → Ghipsarea (Creare model) se sare automat la toate
+    lucrările, dacă n-a preluat-o nimeni. Când e nevoie și de model din ghips, se apasă „Preiau” pe etapa sărită.
+    Doar la primele scanări: dacă cineva a anulat săritura, o scanare adăugată mai târziu n-o mai sare iar."""
+    c = q("SELECT id, division, work_type_id FROM cases WHERE id=?", (case_id,), one=True)
+    if not c or c["division"] != "lab":
+        return
+    if q("SELECT 1 FROM files WHERE case_id=? AND kind='scan' AND id<? LIMIT 1", (case_id, min(new_ids)), one=True):
+        return
+    gh = ghips_step_ids()
+    items = q("SELECT id, work_type_id FROM case_items WHERE case_id=?", (case_id,)) or \
+        ([dict(id=0, work_type_id=c["work_type_id"])] if c["work_type_id"] else [])
+    uid = g.user["id"] if g.get("user") else None
+    for it in items:
+        for st in item_steps(it["work_type_id"]):
+            if st["id"] not in gh:
+                continue
+            if q("SELECT 1 FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, it["id"], st["id"]), one=True) \
+                    or q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, it["id"], st["id"]), one=True):
+                continue
+            ex("""INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id, skipped, skip_reason)
+                  VALUES (?,?,?,?,?,NULL,1,?)""", (case_id, it["id"], st["id"], st["name"], uid, SCAN_SKIP))
+            log_event(case_id, f"Sărită automat: {st['name']} (s-a încărcat scanare intraorală)")
 
 
 def is_digital_model_step(st):
@@ -4204,6 +4241,21 @@ def sync_ghips_skip(case_id, item_id, design_step, on, by=None):
             if d:
                 ex("DELETE FROM step_done WHERE id=?", (d["id"],))
                 log_event(case_id, f"{st['name']} nu mai e sărită (modelul digital a fost debifat)")
+
+
+def scan_skip_backfill():
+    """O singură dată: cazurile 1LAB din ultimele 2 zile cu scanări intraorale își sar ghipsarea neîncepută."""
+    if q("SELECT 1 FROM app_meta WHERE k='seed_scan_ghips'", one=True):
+        return
+    since = (now_local() - timedelta(days=2)).strftime("%Y-%m-%d")
+    for r in q("""SELECT c.id, MIN(f.id) AS fid FROM cases c JOIN files f ON f.case_id=c.id AND f.kind='scan'
+                  WHERE c.division='lab' AND c.status NOT IN ('livrat','anulat','gata') AND c.created_at>=?
+                  GROUP BY c.id""", (since,)):
+        try:
+            scan_skip_ghips(r["id"], [r["fid"]])
+        except Exception as e:  # noqa: BLE001
+            app.logger.warning("scan backfill %s: %r", r["id"], e)
+    ex("INSERT INTO app_meta (k, v) VALUES ('seed_scan_ghips', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
 
 
 def digital_model_backfill():
