@@ -34,9 +34,13 @@ PROD_EXT = (".stl", ".zip", ".ply", ".obj", ".3mf")
 TEETH = {f"{q}{n}" for q in "1234" for n in "12345678"}
 
 
+NO_ABUT_RE = re.compile(r"(?:without|w/o|no|fara|fără)[\s_\-]*abutment", re.I)
+
+
 def tokens(name):
     stem = os.path.splitext(os.path.basename(name or ""))[0].lower()
     stem = DATE_RE.sub(" ", stem)          # datele (2026-12-12, 10.12.2026) nu sunt dinți
+    stem = NO_ABUT_RE.sub(" ", stem)       # „tooth_without_abutment” = coroana, nu bontul de titan
     return [t for t in re.split(r"[^a-z0-9]+", stem) if t]
 
 
@@ -149,6 +153,9 @@ def classify(name, kind, *, rules, ci, parts, part_teeth, has_print):
         if len(ds) == 1:
             return ds.pop(), "constructionInfo"
     d = rule_dest(base, rules)
+    if d and len(parts) == 1 and d not in parts and d != "Printare":
+        # cazul are un singur material: un cuvânt din nume nu-l poate scoate din tura lui
+        return next(iter(parts)), f"singurul material din caz (numele sugera {d})"
     if d:
         return d, "din nume"
     if len(parts) == 1:

@@ -1214,16 +1214,6 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
-        try:   # TEMP diagnostic: fișierele cazurilor Tocan din tura Sinter 16.12
-            for cc in q("SELECT * FROM cases WHERE code IN ('1C-2026-0281','1C-2026-0282','1C-2026-0284')"):
-                fl = q("SELECT * FROM files WHERE case_id=? ORDER BY id", (cc["id"],))
-                dm = sort_case_files(cc)
-                for f in fl:
-                    print("dbg-files", cc["code"], f["id"], f["kind"], repr(f["filename"]), f["size"], str(f["created_at"]),
-                          dm.get(f["id"]), "blob" if storage.ENABLED else "", flush=True)
-        except Exception as e:  # noqa: BLE001
-            db.rollback()
-            print("dbg-files error", repr(e), flush=True)
         try:
             digital_model_backfill()
         except Exception as e:  # noqa: BLE001
@@ -5108,7 +5098,7 @@ def shift_files_zip():
     who = {}
     for r in batch_rows():
         who.setdefault(r["c"]["id"], ("1LAB_" + clean(r["sub"] or "1LAB", 40)) if r["lab"] else clean(r["c"]["clinic"] or r["c"]["doctor_name"] or "CAM", 40))
-    buf, used = io.BytesIO(), set()
+    buf, used, missing = io.BytesIO(), set(), []
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for cid in ids:
             c = q("SELECT id, code, division FROM cases WHERE id=?", (cid,), one=True)
@@ -5122,6 +5112,8 @@ def shift_files_zip():
             for f in fl:
                 path = os.path.join(upload_dir(cid), f["stored_name"])
                 if not storage.ensure_local_file(cid, f["stored_name"], path):
+                    missing.append(f"{c['code']}: {f['filename']}")
+                    app.logger.warning("tura zip: fișier lipsă %s %s", c["code"], f["filename"])
                     continue
                 stem, ext = os.path.splitext(f["filename"] or "fisier")
                 base = f"{who.get(cid, 'CAM')}_{clean(c['code'], 30)}_{clean(stem, 50)}"
@@ -5130,6 +5122,9 @@ def shift_files_zip():
                     name, k = f"{base}_{k}{ext.lower()}", k + 1
                 used.add(name.lower())
                 z.write(path, name)
+        if missing:   # nu lipsește nimic pe tăcute: lista apare chiar în arhivă
+            z.writestr("LIPSA_fisiere_nedescarcate.txt", "Aceste fisiere nu s-au putut descarca. Descarca-le din caz:\n"
+                       + "\n".join(missing) + "\n")
     buf.seek(0)
     name = request.args.get("n", "tura").replace("/", "-")[:40]
     return send_file(buf, as_attachment=True, download_name=f"{name}.zip", mimetype="application/zip")
