@@ -3985,7 +3985,7 @@ def lab_case_for_cam(c):
     cams = cam_step_ids()
     if not cams:
         return False
-    if any(cs["step"] and cs["step"]["id"] in cams for cs in case_current_steps(c)):
+    if any((cs["step"] and cs["step"]["id"] in cams) or cs.get("cam_open") for cs in case_current_steps(c)):
         return True
     ids = ",".join(str(int(i)) for i in cams)
     if q(f"""SELECT 1 FROM step_done WHERE case_id=? AND step_id IN ({ids})
@@ -4118,7 +4118,8 @@ def case_current_steps(c):
     for ln in lines:
         steps = item_steps(ln["work_type_id"])
         cur = next((s for s in steps if (ln["id"], s["id"]) not in done), None)
-        out.append(dict(item=ln, step=cur, blocked=waiting and not ln["gate"],
+        par = cam_parallel_ids(steps, lambda x, i=ln["id"]: (i, x["id"]) in done, cur["id"]) if cur and c["division"] == "lab" else []
+        out.append(dict(item=ln, step=cur, blocked=waiting and not ln["gate"], cam_open=par,
                         taker=taken.get((ln["id"], cur["id"])) if cur else None, taken=bool(cur and (ln["id"], cur["id"]) in taken)))
         if ln["gate"] and cur:
             waiting = True
@@ -4192,7 +4193,7 @@ def _lab_cases_at_cam():
     for c in cases_:
         done = None
         for cs in case_current_steps(c):
-            if not (cs["step"] and cs["step"]["id"] in cams and not cs["blocked"]):
+            if cs["blocked"] or not ((cs["step"] and cs["step"]["id"] in cams) or cs.get("cam_open")):
                 continue
             # toate etapele CAM nefăcute ale lucrării intră odată (fiecare în fila materialului ei)
             if done is None and _rc_ok():
@@ -6165,11 +6166,14 @@ def screen_arrivals(div, after_case, after_reopen, after_done):
                 continue
             c = q(BOARD_SQL + " WHERE c.id=?", (d["case_id"],), one=True)
             cs = next((x for x in case_current_steps(c) if x["item"]["id"] == d["item_id"]), None)
-            if not cs or not cs["step"] or cs["step"]["id"] not in cam_step_ids() or cs["blocked"]:
+            if not cs or not cs["step"] or cs["blocked"]:
+                continue
+            cam_id = cs["step"]["id"] if cs["step"]["id"] in cam_step_ids() else (cs.get("cam_open") or [None])[0]
+            if not cam_id:
                 continue
             steps = [s_["id"] for s_ in item_steps(cs["item"]["work_type_id"])]
             # predată o etapă de dinainte (design, ghipsare — în orice ordine) și lucrarea a ajuns acum la CAM
-            if d["step_id"] in steps and d["step_id"] not in cam_step_ids() and steps.index(d["step_id"]) < steps.index(cs["step"]["id"]):
+            if d["step_id"] in steps and d["step_id"] not in cam_step_ids() and steps.index(d["step_id"]) < steps.index(cam_id):
                 seen_l.add((d["case_id"], d["item_id"]))
                 n_el = len(teeth_set(normalize_teeth(cs["item"]["teeth"] or c["teeth"]))) or cs["item"]["quantity"] or 1
                 a = pack(c, "dela1lab", f"{cs['item']['name']} · {n_el} {'element' if n_el == 1 else 'elemente'}")
@@ -6656,8 +6660,34 @@ def open_cam_ids(steps, cur, c):
             if x["id"] not in des:
                 break
             out.append(x["id"])
+        out += [i for i in cam_parallel_ids(steps, lambda x: x["done"], cur["id"]) if i not in out]
         return out if len(out) > 1 else []
     return []
+
+
+def cam_parallel_ids(steps, is_done, cur_id):
+    """Când lucrarea stă la Ghipsare (Creare model), dar etapele Design CAD de după ea sunt gata, etapele CAM
+    care urmează se deschid imediat (în paralel cu ghipsul): frezarea nu așteaptă modelul din ghips.
+    Etapele de după CAM (ex. ceramica) rămân să aștepte ghipsul, ca înainte."""
+    gh, des, cams = ghips_step_ids(), design_step_ids(), cam_step_ids()
+    if cur_id not in gh:
+        return []
+    out, started, des_seen = [], False, False
+    for x in steps:
+        if x["id"] == cur_id:
+            started = True
+            continue
+        if not started or is_done(x):
+            continue
+        if x["id"] in gh:
+            continue
+        if x["id"] in des:          # design încă nefăcut: CAM mai așteaptă
+            return []
+        if x["id"] in cams:
+            out.append(x["id"])
+            continue
+        break
+    return out
 
 
 def ghips_step_ids():
