@@ -223,7 +223,63 @@ def ex(sql, args=()):
     db = get_db()
     cur = db.execute(sql, args)
     db.commit()
+    if has_request_context():
+        g._wrote = True
     return cur.lastrowid
+
+
+# ---------------------------------------------------------------- versiuni de date (cache fără citiri inutile din bază)
+# data_ver se schimbă la orice modificare (POST sau scriere), cfg_ver doar când adminul schimbă setările (/admin…).
+# Ecranul TV, notificările și listele de etape / tipuri de lucrări se recitesc din bază doar când versiunea s-a schimbat.
+def data_versions():
+    if "_vers" not in g:
+        try:
+            g._vers = {r["k"]: r["v"] for r in q("SELECT k, v FROM app_meta WHERE k IN ('data_ver','cfg_ver')")}
+        except Exception:  # noqa: BLE001
+            get_db().rollback()
+            g._vers = {}
+    return g._vers
+
+
+def _bump(key):
+    v = str(time.time_ns())
+    db = get_db()
+    db.execute("DELETE FROM app_meta WHERE k=?", (key,))
+    db.execute("INSERT INTO app_meta (k, v) VALUES (?, ?)", (key, v))
+    db.commit()
+
+
+_CFG = {"ver": None, "t": 0.0, "d": {}}
+
+
+def cfg_cached(name, loader):
+    """Setări care se schimbă rar (etape, tipuri de lucrări, departamente…): păstrate în memorie până la cfg_ver nou.
+    Doar la citire (GET); la salvări se citesc direct din bază, ca înainte."""
+    if not _rc_ok():
+        return loader()
+    ver = data_versions().get("cfg_ver") or "0"
+    if _CFG["ver"] != ver or time.time() - _CFG["t"] > 600:
+        _CFG.update(ver=ver, t=time.time(), d={})
+    d = _CFG["d"]
+    if name not in d:
+        d[name] = loader()
+    return d[name]
+
+
+_RESP = {}
+
+
+def data_cached(key, maxage, build):
+    """Răspunsuri cerute des (ecran TV, notificări): refolosite cât timp nimeni n-a modificat nimic (max. maxage s)."""
+    ver = data_versions().get("data_ver") or "0"
+    hit = _RESP.get(key)
+    if hit and hit[0] == ver and time.time() - hit[1] < maxage:
+        return hit[2]
+    val = build()
+    if len(_RESP) > 200:
+        _RESP.clear()
+    _RESP[key] = (ver, time.time(), val)
+    return val
 
 
 def init_db():
@@ -2373,13 +2429,15 @@ def cases_1lab():
 @roles_required(*STAFF_ROLES)
 def cases_1lab_new_json():
     """Pentru mesajul din colț: cazurile 1LAB ajunse la CAM și nepreluate."""
-    out = []
-    for r in cam_lab_rows():
-        if r["cam_new"]:
-            out.append(dict(id=r["id"], code=r["code"], patient=r["patient_code"] or "", work=r["work_name"] or "",
-                            by=r["sent_by"] or "", urgent=bool(r["urgent"]), arrived=r["arrived"],
-                            url=url_for("case_detail", case_id=r["id"])))
-    return jsonify(items=out)
+    def build():
+        out = []
+        for r in cam_lab_rows():
+            if r["cam_new"]:
+                out.append(dict(id=r["id"], code=r["code"], patient=r["patient_code"] or "", work=r["work_name"] or "",
+                                by=r["sent_by"] or "", urgent=bool(r["urgent"]), arrived=r["arrived"],
+                                url=url_for("case_detail", case_id=r["id"])))
+        return out
+    return jsonify(items=data_cached(("noi1lab",), 300, build))
 
 
 def due_soon(c):
@@ -2560,12 +2618,15 @@ def _rc_ok():
 def _steps_all():
     """Toate etapele (o singură interogare pe cerere): pe tip de lucrare (doar active, în ordine) și după id."""
     if "_steps_all" not in g:
-        by_wt, by_id = {}, {}
-        for r in q("SELECT * FROM work_steps ORDER BY work_type_id, pos, id"):
-            by_id[r["id"]] = r
-            if r["active"]:
-                by_wt.setdefault(r["work_type_id"], []).append(r)
-        g._steps_all = (by_wt, by_id)
+        def load():
+            by_wt, by_id = {}, {}
+            for r in q("SELECT * FROM work_steps ORDER BY work_type_id, pos, id"):
+                r = dict(r)
+                by_id[r["id"]] = r
+                if r["active"]:
+                    by_wt.setdefault(r["work_type_id"], []).append(r)
+            return by_wt, by_id
+        g._steps_all = cfg_cached("steps", load)
     return g._steps_all
 
 
@@ -2578,14 +2639,14 @@ def step_row(step_id):
 def wt_row(wt_id):
     if _rc_ok():
         if "_wt_all" not in g:
-            g._wt_all = {r["id"]: r for r in q("SELECT * FROM work_types")}
+            g._wt_all = cfg_cached("wt", lambda: {r["id"]: dict(r) for r in q("SELECT * FROM work_types")})
         return g._wt_all.get(wt_id)
     return q("SELECT * FROM work_types WHERE id=?", (wt_id,), one=True)
 
 
 def dept_names():
     if "_dept_names" not in g or not _rc_ok():
-        g._dept_names = {d["id"]: d["name"] for d in q("SELECT id, name FROM departments")}
+        g._dept_names = cfg_cached("depts", lambda: {d["id"]: d["name"] for d in q("SELECT id, name FROM departments")})
     return g._dept_names
 
 
@@ -2984,6 +3045,18 @@ def header_counts():
             _hdr["v"] = _hdr["v"] or dict(new_lab=0, new_cam=0, edit_req=0, del_req=0, inbox_new=0)
         _hdr["t"] = time.time()
     return _hdr["v"]
+
+
+@app.after_request
+def bump_versions(resp):
+    try:
+        if request.method == "POST" or g.get("_wrote"):
+            _bump("data_ver")
+            if request.method == "POST" and request.path.startswith("/admin"):
+                _bump("cfg_ver")
+    except Exception as e:  # noqa: BLE001
+        app.logger.warning("bump: %r", e)
+    return resp
 
 
 @app.after_request
@@ -3890,20 +3963,20 @@ def seed_cam_link(db):
 def cam_step_ids():
     """Etapele 1LAB pe care le face 1LAB CAM (departamentul „Producție CAM” sau numele „Producție CAM…”)."""
     if "cam_steps" not in g:
-        g.cam_steps = {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+        g.cam_steps = cfg_cached("cam_steps", lambda: {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
                          LEFT JOIN departments d ON d.id=s.dept_id
                          WHERE w.division='lab' AND (lower(COALESCE(d.name,'')) LIKE '%cam%'
-                               OR lower(s.name) LIKE 'producție cam%' OR lower(s.name) LIKE 'productie cam%')""")}
+                               OR lower(s.name) LIKE 'producție cam%' OR lower(s.name) LIKE 'productie cam%')""")})
     return g.cam_steps
 
 
 def design_step_ids():
     """Etapele de design CAD (departamentul „Design CAD” sau numele „Design CAD…”): se pot face în orice ordine."""
     if "design_steps" not in g:
-        g.design_steps = {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+        g.design_steps = cfg_cached("design_steps", lambda: {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
                             LEFT JOIN departments d ON d.id=s.dept_id
                             WHERE w.division='lab' AND (lower(COALESCE(d.name,'')) LIKE 'design%'
-                                  OR lower(s.name) LIKE 'design cad%' OR lower(s.name) LIKE 'modelare cad%')""")} - cam_step_ids()
+                                  OR lower(s.name) LIKE 'design cad%' OR lower(s.name) LIKE 'modelare cad%')""")} - cam_step_ids())
     return g.design_steps
 
 
@@ -3971,11 +4044,13 @@ def cam_qty(mode, c, item):
 
 def cam_maps():
     if "cam_maps" not in g:
-        m = {}
-        for r in q("""SELECT m.*, w.name AS cam_name, w.material, w.price, w.currency, w.unit FROM cam_map m
-                      JOIN work_types w ON w.id=m.cam_wt_id ORDER BY m.lab_wt_id, m.pos, m.id"""):
-            m.setdefault(r["lab_wt_id"], []).append(r)
-        g.cam_maps = m
+        def load():
+            m = {}
+            for r in q("""SELECT m.*, w.name AS cam_name, w.material, w.price, w.currency, w.unit FROM cam_map m
+                          JOIN work_types w ON w.id=m.cam_wt_id ORDER BY m.lab_wt_id, m.pos, m.id"""):
+                m.setdefault(r["lab_wt_id"], []).append(dict(r))
+            return m
+        g.cam_maps = cfg_cached("cam_maps", load)
     return g.cam_maps
 
 
@@ -6153,6 +6228,12 @@ def lab_screen_data(token):
             gmail_sync(budget=5.0)   # comenzile din email ajung în „Comenzi primite” și când e deschis doar ecranul
         except Exception:
             pass
+    g.pop("_vers", None)    # emailurile noi tocmai importate schimbă versiunea
+    key = ("tv", div, tuple(sorted(request.args.items())), today_local().isoformat())
+    return jsonify(data_cached(key, 120, lambda: _lab_screen_payload(div)))
+
+
+def _lab_screen_payload(div):
     after_c, after_r, after_d = (request.args.get(k, 0, type=int) for k in ("c", "r", "d"))
     mc, mr, md = screen_marks(div)
     arrivals = screen_arrivals(div, after_c, after_r, after_d if "d" in request.args else md)
@@ -6171,7 +6252,7 @@ def lab_screen_data(token):
         n += q("""SELECT COUNT(*) AS n FROM case_reopens r JOIN cases c ON c.id=r.case_id
                   WHERE c.division=? AND r.created_at>=? AND r.created_at<?""", (div, frm, to), one=True)["n"]
         out["night"] = n
-    return jsonify(out)
+    return out
 
 
 @app.route("/tv/<token>/caz/<int:case_id>")
@@ -6582,10 +6663,10 @@ def open_cam_ids(steps, cur, c):
 def ghips_step_ids():
     """Etapele de ghipsare / creare model (departamentul „Ghipsare” sau numele „Creare model…”)."""
     if "ghips_steps" not in g:
-        g.ghips_steps = {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
+        g.ghips_steps = cfg_cached("ghips_steps", lambda: {r["id"] for r in q("""SELECT s.id FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
                             LEFT JOIN departments d ON d.id=s.dept_id
                             WHERE w.division='lab' AND (lower(COALESCE(d.name,'')) LIKE '%ghips%'
-                                  OR lower(s.name) LIKE 'creare model%')""")} - cam_step_ids() - design_step_ids()
+                                  OR lower(s.name) LIKE 'creare model%')""")} - cam_step_ids() - design_step_ids())
     return g.ghips_steps
 
 
