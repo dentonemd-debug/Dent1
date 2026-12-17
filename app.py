@@ -1214,6 +1214,16 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        try:   # TEMP diagnostic: fișierele cazurilor Tocan din tura Sinter 16.12
+            for cc in q("SELECT * FROM cases WHERE code IN ('1C-2026-0281','1C-2026-0282','1C-2026-0284')"):
+                fl = q("SELECT * FROM files WHERE case_id=? ORDER BY id", (cc["id"],))
+                dm = sort_case_files(cc)
+                for f in fl:
+                    print("dbg-files", cc["code"], f["id"], f["kind"], repr(f["filename"]), f["size"], str(f["created_at"]),
+                          dm.get(f["id"]), "blob" if storage.ENABLED else "", flush=True)
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            print("dbg-files error", repr(e), flush=True)
         try:
             digital_model_backfill()
         except Exception as e:  # noqa: BLE001
