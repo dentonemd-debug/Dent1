@@ -1220,7 +1220,6 @@ def boot_pg():
         try:
             digital_model_backfill()
             scan_skip_backfill()
-            seed_cam_transfer_check()
         except Exception as e:  # noqa: BLE001
             db.rollback()
             print("digital backfill error", repr(e), flush=True)
@@ -4274,36 +4273,6 @@ def scan_skip_backfill():
             app.logger.warning("scan backfill %s: %r", r["id"], e)
     ex("DELETE FROM app_meta WHERE k='seed_scan_ghips'")
     ex("INSERT INTO app_meta (k, v) VALUES ('seed_scan_ghips', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
-
-
-def seed_cam_transfer_check():
-    """O singură dată: la lucrările All on X care au „Design CAD - Transfer check” dar n-au etapa CAM pereche,
-    se adaugă „Producție CAM - Transfer check” (copiată după cea existentă, ex. la All on X Thimble),
-    înaintea barei — așa transfer check-ul predat de CAD ajunge la CAM, la Sinter CrCo."""
-    if q("SELECT 1 FROM app_meta WHERE k='seed_cam_tc'", one=True):
-        return
-    tpl = q("""SELECT s.* FROM work_steps s JOIN work_types w ON w.id=s.work_type_id
-               WHERE w.division='lab' AND s.active=1 AND lower(s.name) LIKE 'producție cam%transfer check%' ORDER BY s.id LIMIT 1""", one=True)
-    cams = cam_step_ids()
-    if tpl:
-        cols = [k for k in tpl.keys() if k not in ("id", "work_type_id", "name", "pos")]
-        for w in q("SELECT id, name FROM work_types WHERE division='lab'"):
-            st = q("SELECT id, name, pos FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (w["id"],))
-            if not any(step_suffix(x["name"]) == "transfer check" and x["id"] not in cams for x in st):
-                continue
-            if any(step_suffix(x["name"]) == "transfer check" and x["id"] in cams for x in st):
-                continue
-            cam_st = [x for x in st if x["id"] in cams]
-            if not cam_st:
-                continue
-            bar = next((x for x in cam_st if step_suffix(x["name"]).startswith("bar")), cam_st[0])
-            ex("UPDATE work_steps SET pos=pos+1 WHERE work_type_id=? AND pos>=?", (w["id"], bar["pos"]))
-            ex(f"INSERT INTO work_steps (work_type_id, name, pos, {', '.join(cols)}) VALUES (?,?,?,{', '.join('?' for _ in cols)})",
-               (w["id"], "Producție CAM - Transfer check", bar["pos"], *[tpl[k] for k in cols]))
-            print("seed-cam-tc added to", w["name"], flush=True)
-    ex("DELETE FROM app_meta WHERE k='seed_cam_tc'")
-    ex("INSERT INTO app_meta (k, v) VALUES ('seed_cam_tc', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
-    _bump("cfg_ver")
 
 
 def digital_model_backfill():
