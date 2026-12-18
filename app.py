@@ -6830,7 +6830,7 @@ def cam_parallel_ids(steps, is_done, cur_id):
         return []
     des_done = {}
     for x in steps:
-        if x["id"] in des:
+        if x["id"] in des and step_suffix(x["name"]):
             k = step_suffix(x["name"])
             des_done[k] = des_done.get(k, True) and bool(is_done(x))
     out, des_pending = [], False
@@ -6844,7 +6844,7 @@ def cam_parallel_ids(steps, is_done, cur_id):
             continue
         if x["id"] in cams:
             k = step_suffix(x["name"])
-            if (k and des_done.get(k)) or (k not in des_done and not des_pending):
+            if (k and des_done.get(k)) or ((not k or k not in des_done) and not des_pending):
                 out.append(x["id"])
             continue
         break
