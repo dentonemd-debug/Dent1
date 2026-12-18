@@ -116,28 +116,33 @@
 {% block scripts %}{% endblock %}
 {% if g.user and g.user.role != 'doctor' and cur_div() == 'cam' and is_lab() %}
 <script>
-/* Mesaj în colț când un caz 1LAB ajunge la CAM (CAD a predat designul): verificat o dată pe minut */
+/* Mesaj în colț când CAD predă o etapă și ea ajunge la CAM: verificat la 20 s; rămâne până e preluată sau închisă */
 (function(){
-  var KEY='l1seen', box=null;
+  var KEY='l1seen', box=null, shown={};
   function seen(){ try{ return JSON.parse(localStorage.getItem(KEY)||'{}'); }catch(e){ return {}; } }
   function save(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
   function esc(t){ var d=document.createElement('div'); d.textContent=t||''; return d.innerHTML; }
-  function show(it){
+  function show(it, quiet){
     if(!box){ box=document.createElement('div'); box.id='l1-toast'; document.body.appendChild(box); }
-    var a=document.createElement('a'); a.href=it.url; a.className=it.urgent?'urg':'';
-    a.innerHTML='<i>🔔</i><div><b>'+(it.urgent?'⚡ URGENT · ':'')+esc(it.code)+' a ajuns la CAM</b><span>'+esc(it.patient)+' · '+esc(it.work)+(it.by?' · de la '+esc(it.by):'')+'</span></div><span class="x" title="Închide">×</span>';
-    a.querySelector('.x').addEventListener('click',function(e){ e.preventDefault(); a.remove(); });
-    box.appendChild(a); setTimeout(function(){ a.remove(); }, 60000);
+    var a=document.createElement('a'); a.href=it.url; a.className=it.urgent?'urg':''; shown[it.id]=a;
+    a.innerHTML='<i>🔔</i><div><b>'+(it.urgent?'⚡ URGENT · ':'')+esc(it.code)+' — de făcut la CAM</b><span>'+esc(it.patient)+' · '+esc(it.work)+(it.by?' · de la '+esc(it.by):'')+'</span></div><span class="x" title="Închide">×</span>';
+    a.querySelector('.x').addEventListener('click',function(e){ e.preventDefault(); a.remove(); delete shown[it.id]; var s=seen(); s[it.id]=-1; save(s); });
+    box.appendChild(a); if(!quiet) beep();
   }
+  function beep(){ try{ var c=new (window.AudioContext||window.webkitAudioContext)(), o=c.createOscillator(), g=c.createGain();
+    o.frequency.value=880; g.gain.value=.08; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+.25); }catch(e){} }
   function poll(first){
     fetch('{{ url_for("cases_1lab_new_json") }}',{credentials:'same-origin'}).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
       if(!d) return; var s=seen(), now=Date.now(), keep={};
-      d.items.forEach(function(it){ keep[it.id]=s[it.id]||now;
-        if(!s[it.id]){ var age=(now-Date.parse((it.arrived||'').replace(' ','T')+'Z'))/60000; if(!first || isNaN(age) || age<30) show(it); } });
+      var live={}; d.items.forEach(function(it){ live[it.id]=1; });
+      Object.keys(shown).forEach(function(k){ if(!live[k]){ shown[k].remove(); delete shown[k]; } });  /* preluată: dispare */
+      d.items.forEach(function(it){ keep[it.id]=s[it.id]||now; if(shown[it.id]) return;
+        if(!s[it.id]){ var age=(now-Date.parse((it.arrived||'').replace(' ','T')+'Z'))/60000; if(!first || isNaN(age) || age<30) show(it); }
+        else if(first && s[it.id]>0 && now-s[it.id]<4*3600000) show(it, true);   /* pe altă pagină: rămâne vizibilă până e preluată sau închisă */ });
       save(keep);
     }).catch(function(){});
   }
-  poll(true); setInterval(poll, 60000);
+  poll(true); setInterval(poll, 20000);
 })();
 </script>
 {% endif %}

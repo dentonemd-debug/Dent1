@@ -2270,7 +2270,7 @@ def cam_lab_rows():
             n = q("""SELECT (SELECT COUNT(*) FROM files WHERE case_id=?) AS f, (SELECT COUNT(*) FROM comments WHERE case_id=?) AS m""",
                   (c["id"], c["id"]), one=True)
             row = by[c["id"]] = dict(c, n_files=n["f"], n_comments=n["m"], from_lab=True, cam_parts=[], cam_takers=set(),
-                                     tech_name=None, status="productie")
+                                     cam_untaken=[], tech_name=None, status="productie")
         nm = r["step"]["name"]
         short = re.split(r"\s[-–—]\s", nm, maxsplit=1)
         short = short[1] if len(short) > 1 else nm
@@ -2280,12 +2280,15 @@ def cam_lab_rows():
         if r["taker"]:
             row["cam_takers"].add(r["taker"])
             row["tech_name"] = row["tech_name"] or r["taker"]
+        elif short not in row["cam_untaken"]:
+            row["cam_untaken"].append(short)
     out = list(by.values())
     cams = cam_step_ids()
     ids = ",".join(str(int(x)) for x in cams) or "0"
     for row in out:
         row["cam_progress"] = "; ".join(dict.fromkeys(row["cam_parts"]))
-        row["cam_new"] = not row["cam_takers"]
+        # nouă = are cel puțin o etapă CAM sosită și nepreluată (chiar dacă altele din același caz sunt deja în lucru)
+        row["cam_new"] = bool(row["cam_untaken"])
         # a ajuns la CAM când s-a predat ultima etapă de dinainte (design, ghipsare…)
         a = q(f"""SELECT d.done_at, u.name AS who FROM step_done d LEFT JOIN users u ON u.id=d.done_by
                   WHERE d.case_id=? AND d.step_id NOT IN ({ids}) ORDER BY d.done_at DESC LIMIT 1""", (row["id"],), one=True)
@@ -2445,7 +2448,9 @@ def cases_1lab_new_json():
         out = []
         for r in cam_lab_rows():
             if r["cam_new"]:
-                out.append(dict(id=r["id"], code=r["code"], patient=r["patient_code"] or "", work=r["work_name"] or "",
+                # cheia include etapele sosite: o etapă nouă într-un caz deja anunțat apare din nou în colț
+                out.append(dict(id=f'{r["id"]}:{"|".join(sorted(r["cam_untaken"]))}', code=r["code"],
+                                patient=r["patient_code"] or "", work=", ".join(r["cam_untaken"]) or r["work_name"] or "",
                                 by=r["sent_by"] or "", urgent=bool(r["urgent"]), arrived=r["arrived"],
                                 url=url_for("case_detail", case_id=r["id"])))
         return out
