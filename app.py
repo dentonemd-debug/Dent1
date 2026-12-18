@@ -1217,6 +1217,21 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        try:   # TEMP diagnostic: perechi design / CAM (după legarea automată)
+            des, cams = design_step_ids(), cam_step_ids()
+            for w in q("SELECT id, name FROM work_types WHERE division='lab' AND COALESCE(active,1)=1 ORDER BY name"):
+                st = [dict(x) for x in q("SELECT id, name FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (w["id"],))]
+                if not any(x["id"] in des or x["id"] in cams for x in st):
+                    continue
+                pr = cam_design_pairs(st)
+                used = {i for v in pr.values() for i in v}
+                nm = {x["id"]: x["name"] for x in st}
+                print("dbg-pair2", json.dumps(dict(wt=w["name"],
+                      d_fara_cam=[x["name"] for x in st if x["id"] in des and x["id"] not in used],
+                      cam_fara_d=[nm[c] for c, v in pr.items() if not v]), ensure_ascii=False), flush=True)
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
+            print("dbg-pair2 error", repr(e), flush=True)
         try:
             digital_model_backfill()
             scan_skip_backfill()
