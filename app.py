@@ -4325,8 +4325,9 @@ def _lab_cases_at_cam():
                 taken = {(r["item_id"], r["step_id"]): r["name"] for r in q(
                     "SELECT t.item_id, t.step_id, u.name FROM step_taken t LEFT JOIN users u ON u.id=t.taken_by WHERE t.case_id=?", (c["id"],))}
             it = cs["item"]
+            only = None if (cs["step"] and cs["step"]["id"] in cams) else set(cs.get("cam_open") or [])
             for st in item_steps(it["work_type_id"]):
-                if st["id"] not in cams or (it["id"], st["id"]) in done:
+                if st["id"] not in cams or (it["id"], st["id"]) in done or (only is not None and st["id"] not in only):
                     continue
                 special = CAM_STEP_PARTS.get(step_suffix(st["name"]))
                 if special:      # ex. Transfer check: câte unul pe arcadă, la Sinter CrCo
@@ -6794,6 +6795,7 @@ def open_cam_ids(steps, cur, c):
             if x["id"] not in des:
                 break
             out.append(x["id"])
+        out += [i for i in cam_parallel_ids(steps, lambda x: x["done"], cur["id"]) if i not in out]
         return out
     gh = ghips_step_ids()
     if cur["id"] in gh:
@@ -6818,25 +6820,32 @@ def open_cam_ids(steps, cur, c):
 
 
 def cam_parallel_ids(steps, is_done, cur_id):
-    """Când lucrarea stă la Ghipsare (Creare model), dar etapele Design CAD de după ea sunt gata, etapele CAM
-    care urmează se deschid imediat (în paralel cu ghipsul): frezarea nu așteaptă modelul din ghips.
-    Etapele de după CAM (ex. ceramica) rămân să aștepte ghipsul, ca înainte."""
+    """Etapele CAM care se pot face deja, cât lucrarea e încă la Ghipsare sau la Design CAD:
+    - o etapă CAM cu pereche de design (același nume după „ - ”, ex. „Transfer check”) se deschide imediat ce
+      designul ei e predat (sau sărit), chiar dacă restul designului / ghipsul nu sunt gata;
+    - o etapă CAM fără pereche se deschide când tot designul de dinaintea ei e gata.
+    Etapele de după CAM (ex. ceramica) rămân să aștepte ca înainte."""
     gh, des, cams = ghips_step_ids(), design_step_ids(), cam_step_ids()
-    if cur_id not in gh:
+    if cur_id not in gh and cur_id not in des:
         return []
-    out, started, des_seen = [], False, False
+    des_done = {}
     for x in steps:
-        if x["id"] == cur_id:
-            started = True
-            continue
-        if not started or is_done(x):
+        if x["id"] in des:
+            k = step_suffix(x["name"])
+            des_done[k] = des_done.get(k, True) and bool(is_done(x))
+    out, des_pending = [], False
+    for x in steps:
+        if is_done(x):
             continue
         if x["id"] in gh:
             continue
-        if x["id"] in des:          # design încă nefăcut: CAM mai așteaptă
-            return []
+        if x["id"] in des:
+            des_pending = True
+            continue
         if x["id"] in cams:
-            out.append(x["id"])
+            k = step_suffix(x["name"])
+            if (k and des_done.get(k)) or (k not in des_done and not des_pending):
+                out.append(x["id"])
             continue
         break
     return out
