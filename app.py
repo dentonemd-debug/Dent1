@@ -6824,23 +6824,66 @@ def open_cam_ids(steps, cur, c):
     return []
 
 
+def pair_concept(suffix):
+    """Ce produce o etapă (pentru a lega Design CAD de Producție CAM când numele nu sunt identice):
+    „Carcas sinterizat CrCo” și „confecționare structură metal CrCo” → („mat”, „Sinter CrCo”)."""
+    t = suffix or ""
+    if not t:
+        return None
+    if "transfer" in t:
+        return ("transfer",)
+    if "machet" in t:
+        return ("macheta",)
+    if "model" in t or "wax" in t:
+        return ("model",)
+    if "abutment" in t or "bont" in t:
+        return ("abutment",)
+    m = guess_material(t)
+    if t.split()[0].startswith("bar"):
+        return ("bara", m)
+    return ("mat", m) if m not in ("Altele", "Printare") else None
+
+
+def cam_design_pairs(steps):
+    """{id etapă CAM: [id-urile etapelor Design CAD de care depinde]} — întâi după același nume după „ - ”,
+    apoi după ce produc (material / machetă / model / transfer check). Lista goală = fără pereche."""
+    des, cams = design_step_ids(), cam_step_ids()
+    ds = [x for x in steps if x["id"] in des and step_suffix(x["name"])]
+    cs = [x for x in steps if x["id"] in cams]
+    by_suf = {}
+    for x in ds:
+        by_suf.setdefault(step_suffix(x["name"]), []).append(x["id"])
+    out, used = {}, set()
+    for x in cs:
+        k = step_suffix(x["name"])
+        if k and k in by_suf:
+            out[x["id"]] = by_suf[k]
+            used.update(by_suf[k])
+    for x in cs:
+        if x["id"] in out:
+            continue
+        cc = pair_concept(step_suffix(x["name"]))
+        m = [d["id"] for d in ds if d["id"] not in used and cc and pair_concept(step_suffix(d["name"])) == cc]
+        if not m and cc and cc[0] == "bara":    # bara iese din „Separare blender”
+            m = [d["id"] for d in ds if "separare" in step_suffix(d["name"])]
+        out[x["id"]] = m
+    return out
+
+
 def cam_parallel_ids(steps, is_done, cur_id):
     """Etapele CAM care se pot face deja, cât lucrarea e încă la Ghipsare sau la Design CAD:
-    - o etapă CAM cu pereche de design (același nume după „ - ”, ex. „Transfer check”) se deschide imediat ce
-      designul ei e predat (sau sărit), chiar dacă restul designului / ghipsul nu sunt gata;
+    - o etapă CAM cu pereche de design (același nume după „ - ” sau același produs: CrCo, PMMA, machetă, model…)
+      se deschide imediat ce designul ei e predat (sau sărit), chiar dacă restul designului / ghipsul nu sunt gata;
     - o etapă CAM fără pereche se deschide când tot designul de dinaintea ei e gata.
     Etapele de după CAM (ex. ceramica) rămân să aștepte ca înainte."""
     gh, des, cams = ghips_step_ids(), design_step_ids(), cam_step_ids()
     if cur_id not in gh and cur_id not in des:
         return []
-    des_done = {}
-    for x in steps:
-        if x["id"] in des and step_suffix(x["name"]):
-            k = step_suffix(x["name"])
-            des_done[k] = des_done.get(k, True) and bool(is_done(x))
+    pairs = cam_design_pairs(steps)
+    done_ids = {x["id"] for x in steps if is_done(x)}
     out, des_pending = [], False
     for x in steps:
-        if is_done(x):
+        if x["id"] in done_ids:
             continue
         if x["id"] in gh:
             continue
@@ -6848,8 +6891,8 @@ def cam_parallel_ids(steps, is_done, cur_id):
             des_pending = True
             continue
         if x["id"] in cams:
-            k = step_suffix(x["name"])
-            if (k and des_done.get(k)) or ((not k or k not in des_done) and not des_pending):
+            p = pairs.get(x["id"]) or []
+            if (p and all(i in done_ids for i in p)) or (not p and not des_pending):
                 out.append(x["id"])
             continue
         break
