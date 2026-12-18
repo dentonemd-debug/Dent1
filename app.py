@@ -1217,19 +1217,6 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
-        try:   # TEMP diagnostic: perechi design / CAM
-            des, cams = design_step_ids(), cam_step_ids()
-            for w in q("SELECT id, name FROM work_types WHERE division='lab' AND COALESCE(active,1)=1 ORDER BY name"):
-                st = [x for x in q("SELECT id, name FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (w["id"],))]
-                ds = {step_suffix(x["name"]): x["name"] for x in st if x["id"] in des}
-                cs = {step_suffix(x["name"]): x["name"] for x in st if x["id"] in cams}
-                if not ds and not cs:
-                    continue
-                print("dbg-pair", json.dumps(dict(wt=w["name"], d_only=[v for k, v in ds.items() if k not in cs],
-                      c_only=[v for k, v in cs.items() if k not in ds], ok=[k for k in ds if k in cs]), ensure_ascii=False), flush=True)
-        except Exception as e:  # noqa: BLE001
-            db.rollback()
-            print("dbg-pair error", repr(e), flush=True)
         try:
             digital_model_backfill()
             scan_skip_backfill()
