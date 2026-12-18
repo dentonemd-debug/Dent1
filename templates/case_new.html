@@ -76,7 +76,7 @@
     <div class="card step">
       <h2><span class="num">2</span> Lucrările</h2>
       {% set nocam = cam %}
-      <p class="muted small" style="margin:-6px 0 12px">{% if nocam %}Adaugă fiecare serviciu și scrie cantitatea (elemente, platforme, arcade…).{% else %}Adaugă fiecare tip de lucrare, apoi marchează pe schemă dinții pentru ea. Fiecare lucrare are culoarea ei.{% endif %}</p>
+      <p class="muted small" style="margin:-6px 0 12px">{% if nocam %}Adaugă fiecare serviciu și scrie cantitatea (elemente, platforme, arcade…).{% else %}Adaugă fiecare tip de lucrare, apoi marchează pe schemă dinții pentru ea. Fiecare lucrare are culoarea ei. Pe un dinte pot fi și două lucrări (ex. abutment + coroană): selectează a doua lucrare și apasă pe același dinte.{% endif %}</p>
       <input type="hidden" name="items" value="{{ form.get('items','') }}" data-items>
       <div class="items" data-item-list></div>
       <button type="button" class="btn sm" data-add-item style="margin:4px 0 14px">+ Adaugă altă lucrare</button>

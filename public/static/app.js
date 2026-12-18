@@ -167,9 +167,14 @@ if (order) {
   const marked = t => items.some(it => it.teeth.includes(t));
   const paint = () => {
     btns.forEach(b => {
-      const i = items.findIndex(it => it.teeth.includes(b.dataset.t));
-      b.style.background = i >= 0 ? COLORS[i % COLORS.length] : ''; b.style.borderColor = i >= 0 ? COLORS[i % COLORS.length] : '';
-      b.style.color = i >= 0 ? '#fff' : '';
+      // un dinte poate avea mai multe lucrări (ex. abutment + coroană): culorile lor, în dungi
+      const ix = items.map((it, i) => it.teeth.includes(b.dataset.t) ? i : -1).filter(i => i >= 0);
+      const cs = ix.map(i => COLORS[i % COLORS.length]);
+      b.style.background = !cs.length ? '' : cs.length === 1 ? cs[0]
+        : 'linear-gradient(135deg,' + cs.map((c, k) => c + ' ' + (k * 100 / cs.length) + '% ' + ((k + 1) * 100 / cs.length) + '%').join(',') + ')';
+      b.style.borderColor = ix.includes(active) ? COLORS[active % COLORS.length] : (cs[0] || '');
+      b.style.color = cs.length ? '#fff' : '';
+      b.title = ix.length > 1 ? ix.length + ' lucrări pe dintele ' + b.dataset.t : '';
     });
     cxs.forEach(c => {
       const [a, b] = c.dataset.cx.split('-'), ok = marked(a) && marked(b);
@@ -217,10 +222,10 @@ if (order) {
     hidden.value = JSON.stringify(items.map(it => ({ ...it, teeth: ORDER.filter(t => it.teeth.includes(t)) })));
     connIn.value = [...conns].filter(k => k.split('-').every(marked)).join(', ');
   };
+  // Dinții se marchează doar pentru lucrarea selectată; un dinte poate fi și la altă lucrare (ex. abutment + coroană pe 13)
   const assign = (ts, add) => {
     const it = items[active];
     ts.forEach(t => {
-      items.forEach(o => { if (o !== it) o.teeth = o.teeth.filter(x => x !== t); });
       if (add) { if (!it.teeth.includes(t)) it.teeth.push(t); } else it.teeth = it.teeth.filter(x => x !== t);
     });
     render();

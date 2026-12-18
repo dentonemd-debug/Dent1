@@ -2594,8 +2594,11 @@ def parse_items(raw, doctor_id):
         wt = q("SELECT * FROM work_types WHERE id=? AND active=1", (wt_id,), one=True) if wt_id else None
         if not wt:
             continue
-        teeth = [t for t in normalize_teeth(", ".join(map(str, d.get("teeth") or []))).split(", ") if t in FDI_TEETH and t not in used]
-        used.update(teeth)
+        # un dinte poate fi la mai multe lucrări diferite (ex. abutment titan + coroană zirconiu pe 13),
+        # dar nu de două ori la aceeași lucrare
+        teeth = [t for t in normalize_teeth(", ".join(map(str, d.get("teeth") or []))).split(", ")
+                 if t in FDI_TEETH and (wt_id, t) not in used]
+        used.update((wt_id, t) for t in teeth)
         try:
             qty = max(1, min(99, int(d.get("qty") or 1)))
         except (TypeError, ValueError):
@@ -3123,7 +3126,7 @@ def case_detail(case_id):
             want = [d for d in FILE_GROUPS if d not in ("Altele", file_dest.REF)]   # toate compartimentele CAM, ca să poți trage fișierele
             fgroups = []
             for d in FILE_GROUPS:
-                fs = [dict(f, why=dm[f["id"]][1], shade=file_shade(c, f["filename"]) if d != file_dest.REF else None)
+                fs = [dict(f, why=dm[f["id"]][1], shade=file_shade(c, f["filename"]) if d in SHADE_DESTS else None)
                       for f in files if dm.get(f["id"], (None,))[0] == d]
                 shades = {}
                 for f in fs:
@@ -5186,7 +5189,8 @@ def shift_files_zip():
                     app.logger.warning("tura zip: fișier lipsă %s %s", c["code"], f["filename"])
                     continue
                 stem, ext = os.path.splitext(f["filename"] or "fisier")
-                shc = file_shade(q("SELECT id, shade FROM cases WHERE id=?", (cid,), one=True), f["filename"])
+                shc = file_shade(q("SELECT id, shade FROM cases WHERE id=?", (cid,), one=True), f["filename"]) \
+                    if dest in SHADE_DESTS else None
                 base = f"{who.get(cid, 'CAM')}_{clean(c['code'], 30)}" + (f"_{clean(shc, 12)}" if shc else "") + f"_{clean(stem, 50)}"
                 name, k = base + ext.lower(), 2
                 while name.lower() in used:
@@ -6474,6 +6478,9 @@ def teeth_ranges(raw):
             if i is not None:
                 run.append(i)
     return ", ".join(out)
+
+
+SHADE_DESTS = ("Zirconiu", "Litiu disilicat", "PMMA")   # doar aici culoarea contează (nu la modele, metal, titan)
 
 
 def file_shade(c, filename):
