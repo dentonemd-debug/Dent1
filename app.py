@@ -1118,6 +1118,64 @@ def canonical_host():
         return redirect(f"https://{CANONICAL_HOST}{request.full_path.rstrip('?')}", code=308)
 
 
+# ---------------------------------------------------------------- liniște noaptea: baza de date poate „adormi”
+# Neon oprește baza după 5 minute fără nicio interogare (și atunci nu consumă ore de calcul). Ecranul TV (la 12 s)
+# și notificările din colț (la 20 s) o țineau trează non-stop. În orele fără lucru, răspunsul lor se refolosește
+# 10 minute fără să atingă baza — dacă pe acest server nu s-a modificat nimic între timp.
+_POLL = {}            # cheie -> (moment, status, corp, tip)
+_POLL_OK = {"tv": set(), "uid": set()}
+_LAST_LOCAL_WRITE = [0.0]
+
+
+def quiet_ttl():
+    n = now_local()
+    wd, hm = n.weekday(), n.hour * 60 + n.minute
+    night = hm >= 21 * 60 + 45 or hm < 5 * 60 + 45
+    weekend = (wd == 5 and hm >= 10 * 60) or (wd == 6 and hm < 20 * 60 + 30)
+    return 600 if (night or weekend) else 0
+
+
+def _poll_key():
+    if request.method != "GET":
+        return None
+    if request.path.startswith("/tv/") and request.path.endswith("/date"):
+        return ("tv", request.full_path)
+    if request.path == "/cam/comenzi-1lab/noi.json":
+        return ("noi", "")
+    return None
+
+
+@app.before_request
+def quiet_poll():
+    k = _poll_key()
+    if not k:
+        return None
+    ttl = quiet_ttl()
+    hit = _POLL.get(k)
+    if not ttl or not hit or time.time() - hit[0] > ttl or _LAST_LOCAL_WRITE[0] > hit[0]:
+        return None
+    if k[0] == "tv" and request.path.split("/")[2] not in _POLL_OK["tv"]:
+        return None
+    if k[0] == "noi" and session.get("uid") not in _POLL_OK["uid"]:
+        return None
+    g._poll_cached = True
+    return app.response_class(hit[2], status=hit[1], mimetype=hit[3])
+
+
+@app.after_request
+def quiet_poll_store(resp):
+    k = _poll_key()
+    if k and not g.get("_poll_cached") and resp.status_code == 200 and not resp.direct_passthrough:
+        _POLL[k] = (time.time(), resp.status_code, resp.get_data(), resp.mimetype)
+        if k[0] == "tv":
+            _POLL_OK["tv"].add(request.path.split("/")[2])
+        elif g.get("user"):
+            _POLL_OK["uid"].add(g.user["id"])
+        if len(_POLL) > 100:
+            _POLL.clear()
+    return resp
+
+
 @app.before_request
 def boot_and_sync():
     """La prima cerere: aduce baza de date din Blob (sau o creează). Apoi o ține sincronizată."""
@@ -3079,6 +3137,7 @@ def bump_versions(resp):
             app.logger.warning("scan skip %s: %r", cid, e)
     try:
         if request.method == "POST" or g.get("_wrote"):
+            _LAST_LOCAL_WRITE[0] = time.time()
             _bump("data_ver")
             if request.method == "POST" and request.path.startswith("/admin"):
                 _bump("cfg_ver")

@@ -142,7 +142,8 @@
       save(keep);
     }).catch(function(){});
   }
-  poll(true); setInterval(poll, 20000);
+  poll(true); setInterval(function(){ if(!document.hidden) poll(); }, 20000);   /* fila ascunsă nu mai întreabă */
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) poll(); });
 })();
 </script>
 {% endif %}
