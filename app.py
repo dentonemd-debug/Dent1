@@ -1220,6 +1220,7 @@ def boot_pg():
         try:
             digital_model_backfill()
             scan_skip_backfill()
+            fix_nou_in_lucru()
         except Exception as e:  # noqa: BLE001
             db.rollback()
             print("digital backfill error", repr(e), flush=True)
@@ -4278,6 +4279,18 @@ def scan_skip_backfill():
     ex("INSERT INTO app_meta (k, v) VALUES ('seed_scan_ghips', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
 
 
+def fix_nou_in_lucru():
+    """O singură dată: cazurile rămase „Nou” deși cineva a preluat / predat deja o etapă trec la „În producție”."""
+    if q("SELECT 1 FROM app_meta WHERE k='seed_nou_fix'", one=True):
+        return
+    for c in q(BOARD_SQL + """ WHERE c.status='nou' AND COALESCE(c.redo_open,0)=0 AND (EXISTS (SELECT 1 FROM step_taken t WHERE t.case_id=c.id)
+                                OR EXISTS (SELECT 1 FROM step_done d WHERE d.case_id=c.id AND COALESCE(d.skipped,0)=0))"""):
+        ex("UPDATE cases SET status='productie', stage=?, updated_at=datetime('now') WHERE id=? AND status='nou'",
+           (stage_for_status(c, "productie"), c["id"]))
+    ex("DELETE FROM app_meta WHERE k='seed_nou_fix'")
+    ex("INSERT INTO app_meta (k, v) VALUES ('seed_nou_fix', ?)", (datetime.utcnow().isoformat(timespec="seconds"),))
+
+
 def digital_model_backfill():
     """O singură dată: cazurile 1LAB în lucru cu modelul digital deja predat își sar ghipsarea neîncepută."""
     if q("SELECT 1 FROM app_meta WHERE k='seed_digital_ghips'", one=True):
@@ -5305,6 +5318,9 @@ def cam_batches():
                     meta_set(f"hold_{m['id']}", "")
                     for k in sel:
                         log_event(int(k.split(":")[0]), f"Pus la {m['name']} · tura {cur['slot'][11:]} (pus la {now_local():%H:%M})")
+                        cc = q(BOARD_SQL + " WHERE c.id=?", (int(k.split(":")[0]),), one=True)
+                        if cc:
+                            mark_in_production(cc)
                     flash(f"Tura {cur['slot'][11:]} pusă la sinter: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}.", "ok")
             elif m and action == "out":
                 sid = request.form.get("shift", type=int)
@@ -7286,6 +7302,12 @@ def case_step(case_id):
     return resp
 
 
+def mark_in_production(c):
+    """Primul „Preiau” / „Predau” pe un caz încă „Nou”: cazul trece în „În producție” (fără notificare)."""
+    if c["status"] == "nou":
+        move_case(c, "productie", stage_for_status(c, "productie"))
+
+
 def _case_step(case_id, item_override=None):
     c = get_case_or_404(case_id)
     try:
@@ -7343,6 +7365,7 @@ def _case_step(case_id, item_override=None):
             ex("INSERT OR IGNORE INTO step_taken (case_id, item_id, step_id, taken_by) VALUES (?,?,?,?)",
                (case_id, item_id, step_id, g.user["id"]))
             log_event(case_id, f"Preluat la {st['name']}: {label}")
+            mark_in_production(c)
             flash(f"Ai preluat lucrarea la „{st['name']}”. Când termini, bifează „Predat”.", "ok")
         return redirect(dest)
     if action == "untake":
@@ -7411,6 +7434,7 @@ def _case_step(case_id, item_override=None):
            (case_id, item_id, step_id, g.user["id"]))
     ex("INSERT OR IGNORE INTO step_done (case_id, item_id, step_id, step_name, done_by, work_id) VALUES (?,?,?,?,?,?)",
        (case_id, item_id, step_id, st["name"], g.user["id"], work_id))
+    mark_in_production(c)
     if c["division"] == "lab":
         sync_ghips_skip(case_id, item_id, st, True)
     nxt = next((x for x in track["steps"] if not x["done"] and x["id"] != step_id), None)
