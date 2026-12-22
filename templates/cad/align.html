@@ -80,6 +80,10 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radiu
 .kv span:nth-child(odd){color:var(--ink2)}
 .kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
 .fl{display:grid;grid-template-columns:1fr 70px;gap:6px 10px;align-items:center;font-size:12.5px;color:var(--ink2)}
+.fl.w2{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+.fl input[type=text]{background:var(--bg0);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:12.5px;padding:4px 6px;width:100%}
+.meas div{justify-content:space-between}.meas button{color:var(--mute);padding:0 4px}.meas button:hover{color:var(--ink)}
+.tagz{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:8px;background:#123b38;color:#8fe3da}
 .fl input[type=number],select{background:var(--bg0);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:12.5px;padding:4px 6px;width:100%}
 .fl input[type=number]{text-align:right}
 .tgl{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink2);font-size:12.5px;cursor:pointer}
@@ -155,6 +159,9 @@ canvas.hist{width:100%;height:90px;display:block}
   <a class="ibtn" href="/" title="Înapoi în 1lab" aria-label="Înapoi în 1lab" style="margin-left:-6px;margin-right:4px;text-decoration:none"><svg class="i"><use href="#i-back"/></svg></a><div class="logo"><i></i><b>1LAB</b><span>CAD</span><em>Align</em></div>
   <button class="btn sm" data-a="impRef"><svg class="i"><use href="#i-up"/></svg>Referință</button>
   <button class="btn sm" data-a="impTgt"><svg class="i"><use href="#i-up"/></svg>Țintă</button>
+  <span class="vsep"></span>
+  <button class="btn sm" data-a="projOpen" title="Deschide un proiect salvat (.1la)">Deschide proiect</button>
+  <button class="btn sm" data-a="projSave" title="Salvează scanările, pozițiile, zonele și măsurătorile într-un fișier .1la">Salvează proiect</button>
   <span class="sp"></span>
   <button class="ibtn" data-a="undo" title="Anulează ultima aliniere (Ctrl Z)" aria-label="Anulează"><svg class="i"><use href="#i-undo"/></svg></button>
   <span class="vsep"></span>
@@ -163,6 +170,7 @@ canvas.hist{width:100%;height:90px;display:block}
   <button class="ibtn" data-a="help" aria-label="Ajutor"><svg class="i"><use href="#i-help"/></svg></button>
   <input type="file" id="fRef" multiple hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm,.zip">
   <input type="file" id="fTgt" multiple hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm,.zip">
+  <input type="file" id="fProj" hidden accept=".1la">
 </header>
 
 <main>
@@ -205,6 +213,7 @@ canvas.hist{width:100%;height:90px;display:block}
   </div>
   <div class="pane on" data-p="al">
     <div class="card"><h3>Mod</h3>
+      <div class="fl w2">Aliniază față de<select id="base"><option value="ref">Referințele</option></select></div>
       <div class="seg" id="sMode"><button data-m="auto" class="on">Automat</button><button data-m="pts">Pe puncte</button><button data-m="man">Manual</button></div>
       <div id="mAuto" style="display:grid;gap:8px">
         <div class="hint">Găsește singur poziția, apoi rafinează pe suprafață (ICP). Funcționează și când ținta e doar o parte din referință.</div>
@@ -225,6 +234,16 @@ canvas.hist{width:100%;height:90px;display:block}
         </div>
         <button class="btn w" data-a="toRef">Adu ținta peste referință (centre)</button>
       </div>
+    </div>
+    <div class="card"><h3>Zone stabile <span id="selInfo" class="hint"></span></h3>
+      <div class="hint">Marchează cu pensula zonele care nu s-au schimbat între scanări (palat, dinți nepreparați) sau pe cele modificate, apoi alege ce folosește alinierea.</div>
+      <div class="seg" id="sZone"><button data-z="off" class="on">Tot</button><button data-z="in">Doar marcate</button><button data-z="out">Fără marcate</button></div>
+      <label class="tgl">Pensulă activă (B)<input type="checkbox" id="brushOn"></label>
+      <div class="seg" id="sBrushOn"><button data-bo="ref" class="on">Pe referință</button><button data-bo="tgt">Pe țintă</button></div>
+      <div class="fl">Rază pensulă (mm)<input type="number" id="brushR" value="2" min="0.3" max="15" step="0.5"></div>
+      <label class="tgl">Arată zonele marcate<input type="checkbox" id="selShow" checked></label>
+      <div class="hint">Clic stânga și trage: marchezi · Shift + trage: ștergi · clic dreapta: rotești vederea. O scanare fără marcaj contează întreagă.</div>
+      <button class="btn sm w" data-a="selClear">Șterge marcajul</button>
     </div>
     <div class="card"><h3>Rezultat <span id="resWho" class="hint"></span></h3><div id="res" class="res hint">Încă nicio aliniere.</div></div>
     <div class="card"><h3>Referințe folosite</h3><div id="useRefs" style="display:grid;gap:6px"></div><div class="hint">Debifează scanările care nu trebuie să conteze (ex. o zonă modificată).</div></div>
@@ -255,10 +274,23 @@ canvas.hist{width:100%;height:90px;display:block}
       <button class="btn w" data-a="cvLook">Privește secțiunea din față (orto)</button>
       <div class="hint">Conturul referinței e alb, al țintelor portocaliu. Apropie cu rotița ca să vezi distanța dintre linii.</div>
     </div>
+    <div class="card"><h3>Măsurare</h3>
+      <div class="seg" id="sMeas"><button data-me="off" class="on">Oprit</button><button data-me="pp">2 puncte</button><button data-me="pr">La referință</button></div>
+      <div class="hint">2 puncte: două clicuri. La referință: un clic pe țintă, distanța cea mai mică până la referință (+ deasupra, − dedesubt). Cu secțiunea activă, clicul se lipește de cel mai apropiat contur.</div>
+      <div id="meas" class="pairs meas"></div>
+      <button class="btn sm" data-a="measClear">Șterge măsurătorile</button>
+    </div>
   </div>
   <div class="pane" data-p="ex">
+    <div class="card"><h3>Denumire pentru exocad</h3>
+      <div class="fl w2">Nume caz / pacient<input type="text" id="exCase" placeholder="ex. 2026-12-22_Popescu"></div>
+      <div class="hint">Alege ce e fiecare scanare. Fișierele devin Caz_Tip (ex. Popescu_UpperJaw.stl), într-un folder cu numele cazului, gata de încărcat în proiectul exocad.</div>
+      <div id="exTypes" style="display:grid;gap:6px"></div>
+      <label class="tgl">Folder cu numele cazului<input type="checkbox" id="exFolder" checked></label>
+      <label class="tgl">Pune și referințele în export (neschimbate)<input type="checkbox" id="exRefs"></label>
+    </div>
     <div class="card"><h3>Export ținte aliniate</h3>
-      <div class="fl">Format<select id="exFmt"><option value="orig">Ca originalul</option><option value="stl">STL binar</option><option value="ply">PLY binar (cu culori)</option><option value="obj">OBJ</option></select></div>
+      <div class="fl w2">Format<select id="exFmt"><option value="orig">Ca originalul</option><option value="stl">STL binar</option><option value="ply">PLY binar (cu culori)</option><option value="obj">OBJ</option></select></div>
       <div class="fl">Sufix nume<input type="text" id="exSuf" value="_aligned" style="background:var(--bg0);border:1px solid var(--line);border-radius:6px;color:var(--ink);padding:4px 6px;font:inherit;font-size:12.5px"></div>
       <label class="tgl">Include matricele de transformare (.txt)<input type="checkbox" id="exMat" checked></label>
       <button class="btn pri w" data-a="expAct"><svg class="i"><use href="#i-down"/></svg>Exportă ținta activă</button>
@@ -280,7 +312,10 @@ canvas.hist{width:100%;height:90px;display:block}
   <b>3.</b> Apasă <b>Aliniază automat</b>. Dacă nu nimerește, folosește <b>Pe puncte</b> (3 perechi) sau <b>Manual</b>, apoi rafinează.<br>
   <b>4.</b> Verifică în <b>Exactitate</b> (hartă și statistică) și în <b>Secțiune</b>.<br>
   <b>5.</b> <b>Exportă</b> țintele cu coordonatele noi.<br><br>
-  Taste: 1–5, 0 vederi · F încadrează · O orto/perspectivă · Ctrl Z anulează alinierea · Esc ieșire din mod.<br>
+  <b>Zone stabile:</b> marchează cu pensula zonele nemodificate și alege „Doar marcate”, ca alinierea să ignore preparațiile, gingia sau lucrările noi.<br>
+  <b>Țintă pe țintă:</b> la „Aliniază față de” poți alege o țintă deja aliniată (ex. scanări în etape).<br>
+  <b>Proiect:</b> „Salvează proiect” păstrează tot (scanări, poziții, zone, măsurători) într-un fișier .1la.<br><br>
+  Taste: 1–5, 0 vederi · F încadrează · O orto/perspectivă · B pensulă · Ctrl Z anulează alinierea · Esc ieșire din mod.<br>
   DCM: se citesc doar fișierele necriptate. DCM-urile criptate (3Shape) se exportă ca STL/PLY din aplicația scanerului.</div>
   <button class="btn pri" data-a="help">Am înțeles</button></div></div>
 
@@ -414,14 +449,16 @@ function makeObj(d,name,grp){
     mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:.62,metalness:0,side:THREE.DoubleSide,vertexColors:false,clipShadows:true}))}
   else{pts=true;mesh=new THREE.Points(g,new THREE.PointsMaterial({color,size:2,sizeAttenuation:false}))}
   mesh.matrixAutoUpdate=false;scene.add(mesh);
-  const o={id:++uid,name,grp,mesh,geom:g,color,hasCol,useCol:hasCol,vis:true,op:1,use:true,pts,M:new M4(),M0:new M4(),rms:null,inl:null,ver:0,ext:(name.match(EXT)||['','stl'])[1].toLowerCase(),tris:d.idx?d.idx.length/3:0,nv:n,origCol:d.col?d.col.slice():null};
+  const o={id:++uid,name,grp,mesh,geom:g,color,hasCol,useCol:hasCol,vis:true,op:1,use:true,pts,M:new M4(),M0:new M4(),rms:null,inl:null,ver:0,ext:(name.match(EXT)||['','stl'])[1].toLowerCase(),tris:d.idx?d.idx.length/3:0,nv:n,origCol:d.col?d.col.slice():null,sel:null,selN:0,selVer:0,xtype:''};
   mesh.userData.o=o;objs.push(o);applyMat(o);return o;
 }
-function applyMat(o){const m=o.mesh.material,vc=o.useCol||(o.grp==='tgt'&&dvOn()&&!!o.dev);m.color.set(vc?'#ffffff':o.color);m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
+const devActive=o=>o.grp==='tgt'&&dvOn()&&!!o.dev,selShown=o=>o.selN>0&&$('#selShow').checked;
+function applyMat(o){const m=o.mesh.material,vc=o.useCol||devActive(o)||selShown(o);m.color.set(vc?'#ffffff':o.color);m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
   m.clippingPlanes=cvOn()&&$('#cvClip').checked?[clipPlane]:[];m.needsUpdate=true;o.mesh.visible=o.vis&&!(cvOn()&&$('#cvOnly').checked)}
 function setM(o,M){o.M.copy(M);o.mesh.matrix.copy(M);o.mesh.matrixWorldNeedsUpdate=true;o.ver++}
 async function addFiles(files,grp){
   const list=[];
+  const pj=files.find(f=>/\.1la$/i.test(f.name));if(pj){await openProjectFile(pj);return}
   for(const f of files){const buf=await f.arrayBuffer();if(/\.zip$/i.test(f.name)){for(const e of await unzip(buf))if(EXT.test(e.name))list.push({name:e.name.split('/').pop(),buf:e.data})}else if(EXT.test(f.name))list.push({name:f.name,buf})}
   if(!list.length){toast('Niciun fișier acceptat (STL, PLY, OBJ, OFF, 3MF, DCM, ZIP)');return}
   const first=!objs.length;let added=0;
@@ -429,19 +466,20 @@ async function addFiles(files,grp){
     for(const it of list){try{const d=await readAny(it.name,it.buf);if(!d.pos.length)throw new Error('fișier gol');const o=makeObj(d,it.name,grp);added++;if(grp==='tgt'&&!actId)actId=o.id;if(d.note)toast(d.note,5000)}
       catch(e){toast(`${it.name}: ${e.message||'nu s-a putut citi'}`,5000)}await sleep(5)}
   });
-  refIdx=null;renderLists();if(first||added)fitAll();if(dvOn())computeDev();if(cvOn())updateSection();
+  idxCache={};renderLists();if(first||added)fitAll();if(dvOn())computeDev();if(cvOn())updateSection();
   if(added)toast(`${added} scanare(i) adăugată(e) la ${grp==='ref'?'referință':'țintă'}`);
 }
-function removeObj(o){scene.remove(o.mesh);o.geom.dispose();o.mesh.material.dispose();objs.splice(objs.indexOf(o),1);if(actId===o.id)actId=(tgts()[0]||{}).id||null;refIdx=null;clearPairs();renderLists();updateSection();if(dvOn())computeDev()}
+function removeObj(o){scene.remove(o.mesh);o.geom.dispose();o.mesh.material.dispose();objs.splice(objs.indexOf(o),1);if(actId===o.id)actId=(tgts()[0]||{}).id||null;idxCache={};clearPairs();renderLists();updateSection();if(dvOn())computeDev()}
 
 /* ================= liste ================= */
 const svgI=id=>`<svg class="i"><use href="#${id}"/></svg>`;
 function rowHTML(o){
   const meta=`${o.ext.toUpperCase()} · ${o.pts?o.nv.toLocaleString('ro')+' puncte':o.tris.toLocaleString('ro')+' triunghiuri'}`;
   const r=o.grp==='tgt'&&o.rms!=null?`<span class="rms ${o.inl<.6||o.rms>.08?'w':''}" title="RMS după aliniere">${fmt(o.rms,3)}</span>`:'';
+  const zt=o.selN?` <span class="tagz" title="Are zone marcate">zone</span>`:'';
   return `<div class="row ${o.id===actId?'act':''}" data-id="${o.id}"><span class="dot ${o.useCol?'sc':''}" style="--c:${o.color}" data-col="${o.id}" title="${o.hasCol?'Clic: culoarea scanării / culoare fixă':'Culoare'}"></span>
   <button class="ibtn" data-eye="${o.id}" aria-label="Vizibil" style="width:26px;height:26px">${svgI(o.vis?'i-eye':'i-eyeoff')}</button>
-  <div class="nm"><b title="${esc(o.name)}">${esc(o.name)}</b><span>${meta} ${r}</span></div>
+  <div class="nm"><b title="${esc(o.name)}">${esc(o.name)}</b><span>${meta} ${r}${zt}</span></div>
   <div class="ops"><input class="op" type="range" min="0.1" max="1" step="0.05" value="${o.op}" data-op="${o.id}" style="--p:${(o.op-.1)/.9*100}%" aria-label="Transparență">
   ${o.grp==='tgt'?`<button class="ibtn" data-rst="${o.id}" title="Revino la poziția inițială" aria-label="Resetează">${svgI('i-reset')}</button>`:''}
   <button class="ibtn" data-del="${o.id}" title="Elimină" aria-label="Elimină">${svgI('i-x')}</button></div></div>`;
@@ -451,6 +489,10 @@ function renderLists(){
   $('#cRef').textContent=refs().length?`${refs().length} fixe`:'fixe';$('#cTgt').textContent=tgts().length?`${tgts().length} de aliniat`:'de adus în coordonate';
   $('#useRefs').innerHTML=refs().length?refs().map(o=>`<label class="tgl">${esc(o.name)}<input type="checkbox" data-use="${o.id}" ${o.use?'checked':''}></label>`).join(''):'<span class="hint">Nicio referință încă.</span>';
   $('#empty').style.display=objs.length?'none':'grid';
+  const bs=$('#base'),bv=bs.value;bs.innerHTML='<option value="ref">Referințele</option>'+tgts().map(o=>`<option value="${o.id}">Ținta: ${esc(o.name)}</option>`).join('');bs.value=[...bs.options].some(x=>x.value===bv)?bv:'ref';
+  $('#exTypes').innerHTML=objs.map(o=>`<div class="fl w2"><span title="${esc(o.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.grp==='ref'?'Ref.':'Țintă'} · ${esc(o.name)}</span><select data-xt="${o.id}">${XT.map(([v,l])=>`<option value="${v}" ${o.xtype===v?'selected':''}>${l}</option>`).join('')}</select></div>`).join('')||'<span class="hint">Nicio scanare.</span>';
+  const pc=L=>{let a=0,b=0;for(const o of L){a+=o.selN;b+=o.nv}return a?Math.max(1,Math.round(a/b*100))+'%':'—'};$('#selInfo').textContent=objs.some(o=>o.selN)?`ref. ${pc(baseObjsAll())} · ținte ${pc(tgts().filter(o=>o.id!==baseId()))}`:'';
+  renderMeas();
   const a=act();$('#stL').textContent=`${refs().length} referință · ${tgts().length} țintă`+(a?` · activă: ${a.name}`:'');
 }
 const byId=id=>objs.find(o=>o.id===+id);
@@ -460,7 +502,7 @@ document.addEventListener('click',e=>{
   if((el=t.closest('[data-del]'))){removeObj(byId(el.dataset.del));return}
   if((el=t.closest('[data-rst]'))){const o=byId(el.dataset.rst);pushUndo();setM(o,o.M0);o.rms=null;renderLists();afterMove();return}
   if((el=t.closest('[data-col]'))){const o=byId(el.dataset.col);if(o.hasCol)o.useCol=!o.useCol;else{const pal=o.grp==='ref'?REFC:TGTC;o.color=pal[(pal.indexOf(o.color)+1)%pal.length]}
-    if(dvOn()&&o.grp==='tgt')computeDev();else{restoreCol(o);applyMat(o)}renderLists();updateSection();return}
+    if(dvOn()&&o.grp==='tgt')computeDev();else refreshCol(o);renderLists();updateSection();return}
   if((el=t.closest('.row'))&&!t.closest('input')){const o=byId(el.dataset.id);if(o.grp==='tgt'){actId=o.id;renderLists();showRes(o);if(dvOn())showDevStats()}return}
   if((el=t.closest('[data-a]'))){ACT[el.dataset.a]&&ACT[el.dataset.a]();return}
   if((el=t.closest('[data-v]'))){setView(el.dataset.v);return}
@@ -468,6 +510,10 @@ document.addEventListener('click',e=>{
   if((el=t.closest('[data-ch]'))){$('#chooser').classList.remove('on');addFiles(pendingDrop,el.dataset.ch);return}
   if((el=t.closest('.tabs button'))){$$('.tabs button').forEach(b=>b.classList.toggle('on',b===el));$$('.pane').forEach(p=>p.classList.toggle('on',p.dataset.p===el.dataset.t));return}
   if((el=t.closest('#sMode button'))){setMode(el.dataset.m);return}
+  if((el=t.closest('#sZone button'))){$$('#sZone button').forEach(b=>b.classList.toggle('on',b===el));return}
+  if((el=t.closest('#sBrushOn button'))){$$('#sBrushOn button').forEach(b=>b.classList.toggle('on',b===el));return}
+  if((el=t.closest('#sMeas button'))){setMeas(el.dataset.me);return}
+  if((el=t.closest('[data-mdel]'))){meas.splice(+el.dataset.mdel,1);renderMeas();return}
   if((el=t.closest('#sScale button'))){$$('#sScale button').forEach(b=>b.classList.toggle('on',b===el));devScale=+el.dataset.s;if(dvOn())computeDev();drawLegend();return}
   if((el=t.closest('#sAxis button'))){$$('#sAxis button').forEach(b=>b.classList.toggle('on',b===el));cvAxis=el.dataset.ax;if(cvAxis==='v'){cam.getWorldDirection(viewN)}setupSectionRange();updateSection();return}
 });
@@ -476,8 +522,12 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='cvPos')updateSection();
 });
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.dataset.use){byId(t.dataset.use).use=t.checked;refIdx=null;if(dvOn())computeDev()}
-  if(t.id==='dvOn'){if(t.checked)computeDev();else{tgts().forEach(o=>{restoreCol(o);applyMat(o)});$('#legend').classList.remove('on');$('#dvStats').textContent='Activează harta.';clearHist()}}
+  if(t.dataset.use){byId(t.dataset.use).use=t.checked;idxCache={};if(dvOn())computeDev()}
+  if(t.dataset.xt){byId(t.dataset.xt).xtype=t.value}
+  if(t.id==='base'){idxCache={};clearPairs();if(dvOn())computeDev();updateSection();renderLists()}
+  if(t.id==='selShow')objs.forEach(refreshCol);
+  if(t.id==='fProj'&&t.files[0]){openProjectFile(t.files[0]);t.value=''}
+  if(t.id==='dvOn'){if(t.checked)computeDev();else{tgts().forEach(refreshCol);$('#legend').classList.remove('on');$('#dvStats').textContent='Activează harta.';clearHist()}}
   if(t.id==='cvOn'||t.id==='cvClip'||t.id==='cvFlip'||t.id==='cvOnly'){if(t.id==='cvOn'&&t.checked)setupSectionRange();objs.forEach(applyMat);updateSection()}
 });
 /* drag & drop */
@@ -485,7 +535,7 @@ let pendingDrop=[];
 $$('[data-drop]').forEach(z=>{z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});z.addEventListener('dragleave',()=>z.classList.remove('over'));
   z.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();z.classList.remove('over');addFiles([...e.dataTransfer.files],z.dataset.drop)})});
 vp.addEventListener('dragover',e=>e.preventDefault());
-vp.addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files];if(!f.length)return;if(!refs().length){addFiles(f,'ref');return}pendingDrop=f;$('#chN').textContent=f.map(x=>x.name).join(', ');$('#chooser').classList.add('on')});
+vp.addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files];if(!f.length)return;const pj=f.find(x=>/\.1la$/i.test(x.name));if(pj){openProjectFile(pj);return}if(!refs().length){addFiles(f,'ref');return}pendingDrop=f;$('#chN').textContent=f.map(x=>x.name).join(', ');$('#chooser').classList.add('on')});
 $('#fRef').onchange=e=>{addFiles([...e.target.files],'ref');e.target.value=''};$('#fTgt').onchange=e=>{addFiles([...e.target.files],'tgt');e.target.value=''};
 
 /* ================= cameră & vederi ================= */
@@ -518,13 +568,25 @@ class KD{constructor(P){this.P=P;const n=P.length/3;this.n=n;const id=new Uint32
   s(lo,hi,d){if(lo>=hi)return;const k=(lo+hi)>>1,i=this.id[k],P=this.P,dx=P[i*3]-this.qx,dy=P[i*3+1]-this.qy,dz=P[i*3+2]-this.qz,dd=dx*dx+dy*dy+dz*dz;
     if(dd<this.bd){this.bd=dd;this.bi=i}const ax=d%3,df=(ax===0?this.qx:ax===1?this.qy:this.qz)-P[i*3+ax];
     if(df<0){this.s(lo,k,d+1);if(df*df<this.bd)this.s(k+1,hi,d+1)}else{this.s(k+1,hi,d+1);if(df*df<this.bd)this.s(lo,k,d+1)}}}
-let refIdx=null;
-function getRefIdx(){
-  if(refIdx)return refIdx;const L=refs().filter(o=>o.use);if(!L.length)return null;
-  let n=0;for(const o of L)n+=o.nv;const P=new Float32Array(n*3),N=new Float32Array(n*3);let k=0,allN=true;
-  for(const o of L){const p=o.geom.attributes.position.array,nr=o.geom.attributes.normal;if(!nr)allN=false;P.set(p,k*3);if(nr)N.set(nr.array,k*3);k+=o.nv}
-  const b=new THREE.Box3();for(let i=0;i<n;i++)b.expandByPoint(new V3(P[i*3],P[i*3+1],P[i*3+2]));
-  refIdx={kd:new KD(P),P,N:allN?N:null,n,box:b};return refIdx}
+/* baza alinierii: referințele bifate sau o altă țintă */
+const baseId=()=>{const v=$('#base').value;return v==='ref'?null:+v},baseIsRef=()=>baseId()===null;
+function baseObjs(){const b=baseId();return b===null?refs().filter(o=>o.use):[byId(b)].filter(Boolean)}
+function baseObjsAll(){const b=baseId();return b===null?refs():[byId(b)].filter(Boolean)}
+const zoneMode=()=>($('#sZone .on')||{dataset:{z:'off'}}).dataset.z;
+function keepMask(o){const z=zoneMode();if(z==='off'||!o.sel||!o.selN)return null;return z==='in'?1:0}
+let idxCache={};
+function getRefIdx(masked=true){
+  const L=baseObjs();if(!L.length)return null;const z=zoneMode();
+  const key=(masked?z:'f')+'|'+L.map(o=>o.id+':'+o.ver+':'+(masked?o.selVer:0)).join(',');
+  if(idxCache[key])return idxCache[key];if(Object.keys(idxCache).length>5)idxCache={};
+  let n=0;const KM=L.map(o=>{const m=masked?keepMask(o):null;if(m===null){n+=o.nv;return null}for(let i=0;i<o.nv;i++)if(o.sel[i]===m)n++;return m});
+  if(!n)return null;
+  const P=new Float32Array(n*3),N=new Float32Array(n*3),nm=new THREE.Matrix3();let k=0,allN=true;
+  L.forEach((o,li)=>{const p=o.geom.attributes.position.array,nr=o.geom.attributes.normal,m=KM[li],e=o.M.elements;if(!nr)allN=false;nm.getNormalMatrix(o.M);const ne=nm.elements,na=nr?nr.array:null;
+    for(let i=0;i<o.nv;i++){if(m!==null&&o.sel[i]!==m)continue;const x=p[i*3],y=p[i*3+1],z=p[i*3+2];
+      P[k*3]=e[0]*x+e[4]*y+e[8]*z+e[12];P[k*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];P[k*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
+      if(na){const a=na[i*3],b=na[i*3+1],c=na[i*3+2];N[k*3]=ne[0]*a+ne[3]*b+ne[6]*c;N[k*3+1]=ne[1]*a+ne[4]*b+ne[7]*c;N[k*3+2]=ne[2]*a+ne[5]*b+ne[8]*c}k++}});
+  return idxCache[key]={kd:new KD(P),P,N:allN?N:null,n}}
 
 /* ================= algebră ================= */
 function jacobi(A,n){const a=A.map(r=>r.slice()),v=[...Array(n)].map((_,i)=>[...Array(n)].map((_,j)=>i===j?1:0));
@@ -546,9 +608,10 @@ function solve6(A,b){const n=6,m=A.map((r,i)=>[...r,b[i]]);for(let c=0;c<n;c++){
 
 /* ================= eșantionare ================= */
 function sampleWorld(list,N){
-  let tot=0;for(const o of list)tot+=o.nv;if(!tot)return new Float32Array(0);const out=[];const v=new V3();
-  for(const o of list){const p=o.geom.attributes.position.array,k=Math.max(1,Math.round(N*o.nv/tot)),st=o.nv/k;let r=Math.random()*st;
-    for(let j=0;j<k;j++){const i=Math.min(o.nv-1,Math.floor(r));v.set(p[i*3],p[i*3+1],p[i*3+2]).applyMatrix4(o.M);out.push(v.x,v.y,v.z);r+=st}}
+  const keep=list.map(o=>{const m=keepMask(o);if(m===null)return null;const ix=[];for(let i=0;i<o.nv;i++)if(o.sel[i]===m)ix.push(i);return ix});
+  let tot=0;list.forEach((o,i)=>tot+=keep[i]?keep[i].length:o.nv);if(!tot)return new Float32Array(0);const out=[];const v=new V3();
+  list.forEach((o,li)=>{const K=keep[li],cnt=K?K.length:o.nv;if(!cnt)return;const p=o.geom.attributes.position.array,k=Math.max(1,Math.round(N*cnt/tot)),st=cnt/k;let r=Math.random()*st;
+    for(let j=0;j<k;j++){const q=Math.min(cnt-1,Math.floor(r)),i=K?K[q]:q;v.set(p[i*3],p[i*3+1],p[i*3+2]).applyMatrix4(o.M);out.push(v.x,v.y,v.z);r+=st}});
   return new Float32Array(out)}
 function xform(S,M){const e=M.elements,out=new Float32Array(S.length);for(let i=0;i<S.length;i+=3){const x=S[i],y=S[i+1],z=S[i+2];out[i]=e[0]*x+e[4]*y+e[8]*z+e[12];out[i+1]=e[1]*x+e[5]*y+e[9]*z+e[13];out[i+2]=e[2]*x+e[6]*y+e[10]*z+e[14]}return out}
 
@@ -589,7 +652,10 @@ async function globalAlign(S,opt,progress){
   const refS=new Float32Array(Math.min(ri.n,6000)*3);{const st=ri.n/(refS.length/3);for(let i=0;i<refS.length/3;i++){const j=Math.floor(i*st);refS[i*3]=RP[j*3];refS[i*3+1]=RP[j*3+1];refS[i*3+2]=RP[j*3+2]}}
   const pt=pca(S),pr=pca(refS),nT=pt.ax[2],nR=pr.ax[2];
   const NS=180,small=new Float32Array(NS*3);{const st=S.length/3/NS;for(let i=0;i<NS;i++){const j=Math.floor(i*st);small.set(S.subarray(j*3,j*3+3),i*3)}}
-  const cands=[];const cen=[pr.c.clone()];for(let i=0;i<34;i++){const j=Math.floor(Math.random()*(refS.length/3));cen.push(new V3(refS[j*3],refS[j*3+1],refS[j*3+2]))}
+  const cands=[];const cen=[pr.c.clone()];
+  {/* centre răspândite uniform pe referință (cel mai îndepărtat punct, pe rând) */const m=refS.length/3,dmin=new Float64Array(m).fill(1e18);let cur=Math.floor(m/2);
+   for(let k=0;k<64;k++){const x=refS[cur*3],y=refS[cur*3+1],z=refS[cur*3+2];cen.push(new V3(x,y,z));let bi=0,bd=-1;
+     for(let i=0;i<m;i++){const dx=refS[i*3]-x,dy=refS[i*3+1]-y,dz=refS[i*3+2]-z,d=dx*dx+dy*dy+dz*dz;if(d<dmin[i])dmin[i]=d;if(dmin[i]>bd){bd=dmin[i];bi=i}}cur=bi}}
   const rots=[];
   for(const ta of pt.ax)for(const flip of [1,-1]){const q0=new THREE.Quaternion().setFromUnitVectors(ta,nR.clone().multiplyScalar(flip));
     for(let a=0;a<24;a++){const q=new THREE.Quaternion().setFromAxisAngle(nR,a*Math.PI/12).multiply(q0);rots.push(q)}}
@@ -598,7 +664,7 @@ async function globalAlign(S,opt,progress){
     for(const c of cen){const M=Mr.clone();M.setPosition(c.x-tc.x,c.y-tc.y,c.z-tc.z);const sc=score(xform(small,M),9);cands.push({M,s:sc.mean*(1.2-sc.frac)})}
     if(++k%6===0){progress&&progress(Math.round(k/rots.length*60));await sleep(0)}}
   cands.sort((a,b)=>a.s-b.s);
-  let best=null;const top=[];for(const c of cands){if(top.length>=18)break;if(top.every(t=>{const a=new V3().setFromMatrixPosition(t.M),b=new V3().setFromMatrixPosition(c.M),qa=new THREE.Quaternion().setFromRotationMatrix(t.M),qb=new THREE.Quaternion().setFromRotationMatrix(c.M);return a.distanceTo(b)>1.5||qa.angleTo(qb)>.2}))top.push(c)}
+  let best=null;const top=[];for(const c of cands){if(top.length>=24)break;if(top.every(t=>{const a=new V3().setFromMatrixPosition(t.M),b=new V3().setFromMatrixPosition(c.M),qa=new THREE.Quaternion().setFromRotationMatrix(t.M),qb=new THREE.Quaternion().setFromRotationMatrix(c.M);return a.distanceTo(b)>1.5||qa.angleTo(qb)>.2}))top.push(c)}
   const Ss=S.length/3>1500?xform(S,new M4()).filter((_,i)=>Math.floor(i/3)%Math.ceil(S.length/4500)===0):S;
   for(let i=0;i<top.length;i++){const c=top[i],r=icp(xform(Ss,c.M),{...opt,it:30,maxD:Math.max(opt.maxD,3)});let M=r.M.clone().multiply(c.M);const r2=icp(xform(Ss,M),{...opt,it:15,maxD:.6});M=r2.M.clone().multiply(M);
     const sc=score(xform(Ss,M),4,.1),val=sc.frac-sc.mean;if(!best||val>best.val)best={M,val,frac:sc.frac};progress&&progress(60+Math.round((i+1)/top.length*38));await sleep(0)}
@@ -606,13 +672,16 @@ async function globalAlign(S,opt,progress){
 }
 function optsFromUI(){return {N:+$('#oN').value||4000,it:+$('#oIt').value||60,maxD:+$('#oMax').value||1.5,trim:(+$('#oTrim').value||0)/100,minD:.12}}
 /* ținte implicate: blocul sau doar ținta */
-function moveSet(o){return $('#block').checked?tgts():[o]}
+function moveSet(o){return $('#block').checked&&baseIsRef()?tgts():[o]}
 let undo=[];
 function pushUndo(){undo.push(tgts().map(o=>[o.id,o.M.clone(),o.rms,o.inl]));if(undo.length>30)undo.shift()}
 async function alignTargets(list,mode){
-  if(!refs().filter(o=>o.use).length){toast('Încarcă întâi o referință');return}
-  if(!list.length){toast('Încarcă o țintă');return}
-  const opt=optsFromUI();pushUndo();const t0=performance.now();
+  const bid=baseId();list=list.filter(o=>o.id!==bid);
+  if(!baseObjs().length){toast('Încarcă întâi o referință');return}
+  if(!list.length){toast(bid?'Ținta activă e chiar baza. Alege altă țintă.':'Încarcă o țintă');return}
+  if(!getRefIdx()){toast('Baza nu are puncte folosibile. Verifică zonele marcate.');return}
+  const opt=optsFromUI();if(sampleWorld(list,200).length<60){toast('Prea puține puncte pe țintă. Verifică zonele marcate.');return}
+  pushUndo();const t0=performance.now();const bname=bid?byId(bid).name:'referințe';
   await busy('Aliniere…',async()=>{
     const S=sampleWorld(list,opt.N);let Mtot=new M4(),how='rafinare';
     if(mode!=='refine'){
@@ -624,7 +693,7 @@ async function alignTargets(list,mode){
     const fin=icp(xform(S,Mtot),{...opt,it:15,maxD:.5});Mtot=fin.M.clone().multiply(Mtot);
     const sc=score(xform(S,Mtot));
     for(const o of list){setM(o,Mtot.clone().multiply(o.M));o.rms=fin.rms;o.inl=sc.frac}
-    lastRes={rms:fin.rms,frac:sc.frac,it:r.it+fin.it,ms:performance.now()-t0,how,n:list.length,names:list.map(o=>o.name)};
+    lastRes={rms:fin.rms,frac:sc.frac,it:r.it+fin.it,ms:performance.now()-t0,how,n:list.length,names:list.map(o=>o.name),base:bname,zone:zoneMode()};
   });
   showRes();afterMove();
 }
@@ -634,14 +703,14 @@ function showRes(){
   const ok=r.frac>.6&&r.rms<.08;
   $('#resWho').textContent=r.n>1?`${r.n} ținte în bloc`:r.names[0];
   $('#res').innerHTML=`<div class="kv"><span>Eroare RMS (punct-suprafață)</span><span class="${r.rms<.05?'good':r.rms<.1?'':'bad'}">${fmt(r.rms,3)} mm</span>
-  <span>Puncte suprapuse (&lt;0,25 mm)</span><span class="${r.frac>.6?'good':'bad'}">${Math.round(r.frac*100)}%</span><span>Metodă</span><span>${r.how}</span><span>Timp</span><span>${(r.ms/1000).toFixed(1)} s</span></div>
+  <span>Puncte suprapuse (&lt;0,25 mm)</span><span class="${r.frac>.6?'good':'bad'}">${Math.round(r.frac*100)}%</span><span>Față de</span><span>${esc(r.base||'referințe')}</span><span>Zone</span><span>${{off:'toată suprafața',in:'doar marcate',out:'fără cele marcate'}[r.zone||'off']}</span><span>Metodă</span><span>${r.how}</span><span>Timp</span><span>${(r.ms/1000).toFixed(1)} s</span></div>
   <div class="${ok?'good':'bad'}" style="margin-top:6px">${ok?'Suprapunere bună. Verifică harta și secțiunea.':'Verifică: poate ținta acoperă o zonă diferită sau trebuie aliniată pe puncte.'}</div>`;
 }
 function afterMove(){renderLists();if(dvOn())computeDev();if(cvOn())updateSection();redrawPairs()}
 
 /* ================= pe puncte ================= */
 let mode='auto',pairs=[],pickNext='tgt';
-function setMode(m){mode=m;$$('#sMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('#mAuto').style.display=m==='auto'?'grid':'none';$('#mPts').style.display=m==='pts'?'grid':'none';$('#mMan').style.display=m==='man'?'grid':'none';
+function setMode(m){mode=m;if(m!=='auto'&&typeof measMode!=='undefined'&&measMode!=='off')setMeas('off');$$('#sMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('#mAuto').style.display=m==='auto'?'grid':'none';$('#mPts').style.display=m==='pts'?'grid':'none';$('#mMan').style.display=m==='man'?'grid':'none';
   const mb=$('#modeBar');if(m==='pts'){mb.style.display='block';pickMsg()}else if(m==='man'){mb.style.display='block';mb.textContent='Mod manual: trage pentru a muta ținta · clic dreapta = rotire · Esc ieșire'}else mb.style.display='none';
   ctl.enabled=true}
 function pickMsg(){$('#modeBar').textContent=pickNext==='tgt'?`Punctul ${pairs.length+1}: clic pe ȚINTĂ`:`Punctul ${pairs.length}: clic pe același loc pe REFERINȚĂ`}
@@ -660,7 +729,7 @@ async function applyPairs(){
   const A=new Float32Array(P.length*3),B=new Float32Array(P.length*3);P.forEach((p,i)=>{const w=p.t.clone().applyMatrix4(byId(p.tid).M);A.set([w.x,w.y,w.z],i*3);B.set([p.r.x,p.r.y,p.r.z],i*3)});
   pushUndo();const Mi=horn(A,B);for(const t of list)setM(t,Mi.clone().multiply(t.M));
   let rr=0;P.forEach(p=>{const w=p.t.clone().applyMatrix4(byId(p.tid).M);rr+=w.distanceToSquared(p.r)});
-  lastRes={rms:Math.sqrt(rr/P.length),frac:0,it:0,ms:0,how:'pe puncte',n:list.length,names:list.map(x=>x.name)};
+  lastRes={rms:Math.sqrt(rr/P.length),frac:0,it:0,ms:0,how:'pe puncte',n:list.length,names:list.map(x=>x.name),base:baseId()?byId(baseId()).name:'referințe',zone:'off'};
   if($('#ptsRefine').checked){undo.pop();await alignTargets(list,'refine');lastRes.how='pe puncte + rafinare';showRes()}else{showRes();afterMove()}
   clearPairs();
 }
@@ -682,8 +751,12 @@ function hit(list,e){rayAt(e);for(const o of list)o.mesh.updateMatrixWorld(true)
   if(cvOn()&&$('#cvClip').checked){const f=h.find(x=>clipPlane.distanceToPoint(x.point)>=0);return f||null}return h[0]||null}
 cv.addEventListener('contextmenu',e=>{if(mode==='man')e.preventDefault()});
 cv.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY];
+  if(brushOn()&&e.button===0){if(paintAt(e,e.shiftKey)){painting={erase:e.shiftKey};ctl.enabled=false;cv.setPointerCapture(e.pointerId)}return}
   if(mode==='man'&&act()){const L=moveSet(act());drag={x:e.clientX,y:e.clientY,btn:e.button,shift:e.shiftKey,L,c:centroidOf(L),start:L.map(o=>o.M.clone())};pushUndo();ctl.enabled=false;cv.setPointerCapture(e.pointerId)}});
+cv.addEventListener('pointerleave',()=>{lastMouse=null});
 cv.addEventListener('pointermove',e=>{
+  {const r=cv.getBoundingClientRect();lastMouse=[e.clientX-r.left,e.clientY-r.top]}
+  if(painting){paintAt(e,painting.erase);return}
   if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y,q=cam.quaternion,right=new V3(1,0,0).applyQuaternion(q),up=new V3(0,1,0).applyQuaternion(q),fwd=new V3(0,0,-1).applyQuaternion(q);let T;
     if(drag.btn===0&&!drag.shift){const w=worldPerPx();T=new M4().makeTranslation(...right.multiplyScalar(dx*w).add(up.multiplyScalar(-dy*w)).toArray())}
     else{const c=drag.c;let Rm;if(drag.shift)Rm=new M4().makeRotationAxis(fwd,dx*.006);else Rm=new M4().makeRotationAxis(up,dx*.006).multiply(new M4().makeRotationAxis(right,dy*.006));
@@ -692,11 +765,13 @@ cv.addEventListener('pointermove',e=>{
   hover(e);
 });
 cv.addEventListener('pointerup',e=>{
+  if(painting){painting=null;ctl.enabled=true;renderLists();return}
   if(drag){drag=null;ctl.enabled=true;afterMove();return}
   if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>4)return;
+  if(measMode!=='off'){measClick(e);return}
   if(mode==='pts'){
-    if(pickNext==='tgt'){const h=hit(tgts(),e);if(!h)return;const o=h.object.userData.o;pairs.push({tid:o.id,t:h.point.clone().applyMatrix4(o.M.clone().invert()),r:null});pickNext='ref';actId=o.id;renderLists()}
-    else{const h=hit(refs(),e);if(!h)return;pairs[pairs.length-1].r=h.point.clone();pickNext='tgt'}
+    if(pickNext==='tgt'){const h=hit(tgts().filter(o=>o.id!==baseId()),e);if(!h)return;const o=h.object.userData.o;pairs.push({tid:o.id,t:h.point.clone().applyMatrix4(o.M.clone().invert()),r:null});pickNext='ref';actId=o.id;renderLists()}
+    else{const h=hit(baseObjs(),e);if(!h)return;pairs[pairs.length-1].r=h.point.clone();pickNext='tgt'}
     redrawPairs();pickMsg();return}
   const h=hit(tgts(),e);if(h){actId=h.object.userData.o.id;renderLists()}
 });
@@ -712,11 +787,53 @@ const dvOn=()=>$('#dvOn').checked;let devScale=.1;
 function devColor(d,s){if(isNaN(d))return [.42,.44,.48];const t=Math.max(-1,Math.min(1,d/(s*3)));
   const st=[[-1,[.16,.25,.85]],[-.5,[.12,.62,.9]],[-.17,[.22,.78,.36]],[.17,[.22,.78,.36]],[.5,[.95,.82,.2]],[1,[.86,.14,.16]]];
   for(let i=0;i<st.length-1;i++)if(t<=st[i+1][0]){const a=st[i],b=st[i+1],u=(t-a[0])/(b[0]-a[0]||1);return a[1].map((x,k)=>x+(b[1][k]-x)*u)}return st[5][1]}
-function restoreCol(o){const c=o.geom.attributes.color;if(o.origCol)c.array.set(o.origCol);else c.array.fill(1);c.needsUpdate=true}
+const SELC=[.16,.8,.74];
+function refreshCol(o){if(devActive(o)){applyMat(o);return}const c=o.geom.attributes.color,a=c.array,sh=selShown(o);
+  if(o.useCol&&o.origCol)a.set(o.origCol);else if(sh){const b=new THREE.Color(o.color);for(let i=0;i<o.nv;i++){a[i*3]=b.r;a[i*3+1]=b.g;a[i*3+2]=b.b}}else a.fill(1);
+  if(sh){const S=o.sel;for(let i=0;i<o.nv;i++)if(S[i]){a[i*3]=a[i*3]*.3+SELC[0]*.7;a[i*3+1]=a[i*3+1]*.3+SELC[1]*.7;a[i*3+2]=a[i*3+2]*.3+SELC[2]*.7}}
+  c.needsUpdate=true;applyMat(o)}
+/* ================= pensulă pentru zone ================= */
+let painting=null,lastMouse=null;const dirtyCol=new Set();const brushOn=()=>$('#brushOn').checked;
+function paintAt(e,erase){
+  const grp=$('#sBrushOn .on').dataset.bo,L=(grp==='ref'?baseObjsAll():tgts().filter(o=>o.id!==baseId())).filter(o=>o.vis);
+  const h=hit(L,e);if(!h)return false;const o=h.object.userData.o,lp=h.point.clone().applyMatrix4(o.M.clone().invert()),r=Math.max(.1,+$('#brushR').value||2),r2=r*r,p=o.geom.attributes.position.array;
+  if(!o.sel)o.sel=new Uint8Array(o.nv);const S=o.sel,v=erase?0:1;let ch=0;
+  for(let i=0;i<o.nv;i++){const dx=p[i*3]-lp.x;if(dx>r||dx<-r)continue;const dy=p[i*3+1]-lp.y;if(dy>r||dy<-r)continue;const dz=p[i*3+2]-lp.z;if(dx*dx+dy*dy+dz*dz<=r2&&S[i]!==v){S[i]=v;ch++}}
+  if(ch){o.selN+=erase?-ch:ch;o.selVer++;dirtyCol.add(o)}return true}
+function selClear(){const grp=$('#sBrushOn .on').dataset.bo,L=grp==='ref'?baseObjsAll():tgts().filter(o=>o.id!==baseId());let n=0;for(const o of L)if(o.selN){o.sel.fill(0);o.selN=0;o.selVer++;refreshCol(o);n++}renderLists();toast(n?'Marcaj șters':'Nu era nimic marcat')}
+/* ================= măsurători ================= */
+let measMode='off',meas=[],measPend=null;
+function setMeas(m){measMode=m;measPend=null;$$('#sMeas button').forEach(b=>b.classList.toggle('on',b.dataset.me===m));if(m!=='off'){$('#brushOn').checked=false;if(mode!=='auto')setMode('auto')}
+  const mb=$('#modeBar');if(m==='pp'){mb.style.display='block';mb.textContent='Măsurare: clic pe primul punct, apoi pe al doilea · Esc ieșire'}else if(m==='pr'){mb.style.display='block';mb.textContent='Măsurare: clic pe un punct al țintei; distanța până la referință · Esc ieșire'}else if(mode==='auto')mb.style.display='none'}
+function projM(){cam.updateMatrixWorld();return new M4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements}
+function toScr(m,x,y,z){const w=m[3]*x+m[7]*y+m[11]*z+m[15];return [((m[0]*x+m[4]*y+m[8]*z+m[12])/w+1)*ov.width/2,(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)*ov.height/2]}
+function snapSeg(e,filt){const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,m=projM();let best=null,bd=144;
+  for(const sg of secSegs){if(filt&&!filt(sg))continue;const a=sg.a;for(let i=0;i<a.length;i+=6){const p=toScr(m,a[i],a[i+1],a[i+2]),q=toScr(m,a[i+3],a[i+4],a[i+5]),vx=q[0]-p[0],vy=q[1]-p[1],L=vx*vx+vy*vy;
+    let t=L?((mx-p[0])*vx+(my-p[1])*vy)/L:0;t=Math.max(0,Math.min(1,t));const dx=p[0]+vx*t-mx,dy=p[1]+vy*t-my,d=dx*dx+dy*dy;
+    if(d<bd){bd=d;best={p:new V3(a[i]+(a[i+3]-a[i])*t,a[i+1]+(a[i+4]-a[i+1])*t,a[i+2]+(a[i+5]-a[i+2])*t),sg}}}}return best}
+function nearestOnSegs(p,filt){let best=null,bd=Infinity;const A=new V3(),B=new V3(),Q=new V3();
+  for(const sg of secSegs){if(!filt(sg))continue;const a=sg.a;for(let i=0;i<a.length;i+=6){A.set(a[i],a[i+1],a[i+2]);B.set(a[i+3],a[i+4],a[i+5]);const ab=B.clone().sub(A),L=ab.lengthSq();let t=L?p.clone().sub(A).dot(ab)/L:0;t=Math.max(0,Math.min(1,t));Q.copy(A).addScaledVector(ab,t);const d=Q.distanceToSquared(p);if(d<bd){bd=d;best=Q.clone()}}}return best}
+function measClick(e){
+  let P=null,onSeg=false;
+  if(cvOn()&&secSegs.length){const sn=snapSeg(e);if(sn){P=sn.p;onSeg=true}}
+  if(!P){const h=hit(objs.filter(o=>o.vis),e);if(!h){toast('Clic pe o scanare');return}P=h.point.clone()}
+  if(measMode==='pp'){if(!measPend){measPend=P;return}meas.push({a:measPend,b:P,t:'pp',d:measPend.distanceTo(P)});measPend=null;renderMeas();return}
+  let Q=null,sd=null;
+  if(onSeg){Q=nearestOnSegs(P,sg=>sg.b);if(Q){sd=P.distanceTo(Q);const ri=getRefIdx(false);if(ri&&ri.N){const j=ri.kd.nn(Q.x,Q.y,Q.z,4);if(j>=0){const n=new V3(ri.N[j*3],ri.N[j*3+1],ri.N[j*3+2]);if(P.clone().sub(Q).dot(n)<0)sd=-sd}}}}
+  if(!Q){const ri=getRefIdx(false);if(!ri){toast('Nicio referință');return}const j=ri.kd.nn(P.x,P.y,P.z,Infinity);if(j<0)return;Q=new V3(ri.P[j*3],ri.P[j*3+1],ri.P[j*3+2]);
+    if(ri.N){const n=new V3(ri.N[j*3],ri.N[j*3+1],ri.N[j*3+2]).normalize(),d=P.clone().sub(Q).dot(n),T=P.clone().addScaledVector(n,-d);if(T.distanceTo(Q)<.5){Q=T;sd=d}else sd=P.distanceTo(Q)*Math.sign(d||1)}else sd=P.distanceTo(Q)}
+  meas.push({a:P,b:Q,t:'pr',d:sd});renderMeas()}
+function renderMeas(){const el=$('#meas');if(!el)return;el.innerHTML=meas.map((m,i)=>{const d=m.b.clone().sub(m.a);return `<div><span><i>${i+1}</i></span><span style="flex:1"><b>${m.t==='pr'&&m.d>0?'+':''}${fmt(m.d,3)} mm</b> <span class="hint">${m.t==='pr'?'până la referință':`Δx ${fmt(d.x,2)} Δy ${fmt(d.y,2)} Δz ${fmt(d.z,2)}`}</span></span><button data-mdel="${i}" aria-label="Șterge">✕</button></div>`}).join('')||'<span class="hint">Nicio măsurătoare.</span>'}
+function drawMeas(g){if(!meas.length&&!measPend)return;const m=projM();g.font='600 12px Inter,sans-serif';g.textAlign='center';
+  const dot=(p,c)=>{const s=toScr(m,p.x,p.y,p.z);g.fillStyle=c;g.beginPath();g.arc(s[0],s[1],4,0,7);g.fill();return s};
+  meas.forEach((ms,i)=>{const a=toScr(m,ms.a.x,ms.a.y,ms.a.z),b=toScr(m,ms.b.x,ms.b.y,ms.b.z);g.strokeStyle='#ffd24a';g.lineWidth=1.6;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();dot(ms.a,'#ffd24a');dot(ms.b,'#ffffff');
+    const t=`${i+1}: ${ms.t==='pr'&&ms.d>0?'+':''}${fmt(ms.d,3)} mm`,x=(a[0]+b[0])/2,y=(a[1]+b[1])/2-12,w=g.measureText(t).width+12;g.fillStyle='#000c';g.fillRect(x-w/2,y-11,w,17);g.fillStyle='#ffd24a';g.fillText(t,x,y+2)});
+  if(measPend)dot(measPend,'#ffd24a')}
+function drawBrush(g){if(!brushOn()||!lastMouse)return;const r=(+$('#brushR').value||2)/worldPerPx();g.strokeStyle='#2ecbbd';g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.arc(lastMouse[0],lastMouse[1],Math.max(3,r),0,7);g.stroke();g.setLineDash([])}
 function computeDev(){
-  const ri=getRefIdx();if(!ri){$('#dvStats').textContent='Fără referință.';return}
+  const ri=getRefIdx(false);if(!ri){$('#dvStats').textContent='Fără referință.';return}
   const kd=ri.kd,P=ri.P,N=ri.N,cut=Math.max(1,devScale*6),c2=cut*cut,v=new V3();
-  for(const o of tgts()){const p=o.geom.attributes.position.array,col=o.geom.attributes.color,dev=o.dev&&o.dev.length===o.nv?o.dev:new Float32Array(o.nv);
+  for(const o of tgts()){if(o.id===baseId()){o.dev=null;refreshCol(o);continue}const p=o.geom.attributes.position.array,col=o.geom.attributes.color,dev=o.dev&&o.dev.length===o.nv?o.dev:new Float32Array(o.nv);
     for(let i=0;i<o.nv;i++){v.set(p[i*3],p[i*3+1],p[i*3+2]).applyMatrix4(o.M);const j=kd.nn(v.x,v.y,v.z,c2);
       if(j<0){dev[i]=NaN}else{const dx=v.x-P[j*3],dy=v.y-P[j*3+1],dz=v.z-P[j*3+2];dev[i]=N?dx*N[j*3]+dy*N[j*3+1]+dz*N[j*3+2]:Math.sqrt(kd.bd)}
       const cc=devColor(dev[i],devScale);col.array[i*3]=cc[0];col.array[i*3+1]=cc[1];col.array[i*3+2]=cc[2]}
@@ -756,17 +873,19 @@ function updateSection(){
     const seg=[];for(let f=0;f<ix.length;f+=3){const a=ix[f],b=ix[f+1],c=ix[f+2],da=d[a],db=d[b],dc=d[c];if((da>0&&db>0&&dc>0)||(da<0&&db<0&&dc<0))continue;
       const q=[];for(const [u,w] of [[a,b],[b,c],[c,a]]){const du=d[u],dw=d[w];if((du>0)!==(dw>0)){const s=du/(du-dw);q.push(W[u*3]+(W[w*3]-W[u*3])*s,W[u*3+1]+(W[w*3+1]-W[u*3+1])*s,W[u*3+2]+(W[w*3+2]-W[u*3+2])*s)}}
       if(q.length===6)seg.push(...q)}
-    if(seg.length)secSegs.push({a:new Float32Array(seg),c:o.grp==='ref'?'#ffffff':o.color,w:o.grp==='ref'?3.4:1.6})}
+    const isB=baseIsRef()?(o.grp==='ref'&&o.use):o.id===baseId(),wh=o.grp==='ref'||isB;
+    if(seg.length)secSegs.push({a:new Float32Array(seg),c:wh?'#ffffff':o.color,w:wh?3.4:1.6,b:isB})}
 }
 function cvLook(){if(!cvOn()){$('#cvOn').checked=true;setupSectionRange();updateSection()}const n=clipPlane.normal.clone(),b=bounds(objs),r=b.getSize(new V3()).length()/2,c=b.getCenter(new V3());
   const p=c.clone().sub(n.clone().multiplyScalar(n.dot(c)+clipPlane.constant));const up=Math.abs(n.y)>.9?new V3(0,0,-1):new V3(0,1,0);
   if(!ortho)setOrtho(true);$('#cvOnly').checked=true;objs.forEach(applyMat);placeCam(p,r,n.clone().negate(),up)}
 
 /* ================= export ================= */
-function crc32(u){let c=-1;for(let i=0;i<u.length;i++){c^=u[i];for(let k=0;k<8;k++)c=c&1?(c>>>1)^0xEDB88320:c>>>1}return (c^-1)>>>0}
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?(c>>>1)^0xEDB88320:c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=-1;for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return (c^-1)>>>0}
 function zip(files){const te=new TextEncoder(),L=[],C=[];let off=0;
-  for(const f of files){const nm=te.encode(f.name),d=f.data,cr=crc32(d),h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint32(14,cr,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);L.push(new Uint8Array(h.buffer),nm,d);
-    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x800,true);c.setUint32(16,cr,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);C.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length}
+  for(const f of files){const nm=te.encode(f.name),d=f.data,raw=f.raw||d,cr=crc32(raw),h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(8,f.m||0,true);h.setUint32(14,cr,true);h.setUint32(18,d.length,true);h.setUint32(22,raw.length,true);h.setUint16(26,nm.length,true);L.push(new Uint8Array(h.buffer),nm,d);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x800,true);c.setUint16(10,f.m||0,true);c.setUint32(16,cr,true);c.setUint32(20,d.length,true);c.setUint32(24,raw.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);C.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length}
   const cs=C.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
   return new Blob([...L,...C,new Uint8Array(e.buffer)],{type:'application/zip'})}
 function worldPos(o){return xform(o.geom.attributes.position.array,o.M)}
@@ -783,30 +902,75 @@ function toPLY(o){const P=worldPos(o),n=o.nv,I=o.geom.index?o.geom.index.array:n
   return new Uint8Array(buf)}
 function toOBJ(o){const P=worldPos(o),I=o.geom.index?o.geom.index.array:[],a=['# 1LAB CAD Align'];for(let i=0;i<o.nv;i++)a.push(`v ${P[i*3].toFixed(6)} ${P[i*3+1].toFixed(6)} ${P[i*3+2].toFixed(6)}`);
   for(let f=0;f<I.length;f+=3)a.push(`f ${I[f]+1} ${I[f+1]+1} ${I[f+2]+1}`);return new TextEncoder().encode(a.join('\n')+'\n')}
-function exportOne(o){const sel=$('#exFmt').value,base=o.name.replace(/\.[^.]+$/,'')+$('#exSuf').value;let f=sel==='orig'?o.ext:sel;
+const san=x=>String(x).replace(/[\\/:*?"<>|]+/g,'_').trim();
+const caseName=()=>san($('#exCase').value||'');
+function outBase(o){const cs=caseName(),orig=san(o.name.replace(/\.[^.]+$/,''));if(cs)return cs+'_'+(o.xtype||orig);return orig+(o.grp==='tgt'?$('#exSuf').value:'')}
+function exportOne(o,used){const sel=$('#exFmt').value;let base=outBase(o);let f=sel==='orig'?o.ext:sel;
   if(o.pts||f==='3mf'||f==='off'||f==='dcm')f=o.pts?'ply':f==='3mf'||f==='off'||f==='dcm'?'stl':f;if(f==='stl'&&!o.geom.index)f='ply';
+  if(used){let b=base,k=2;while(used.has((b+'.'+f).toLowerCase()))b=base+'_'+k++;base=b;used.add((base+'.'+f).toLowerCase())}
   return {name:`${base}.${f}`,data:f==='stl'?toSTL(o):f==='ply'?toPLY(o):toOBJ(o)}}
 function matTxt(list){return list.map(o=>{const e=o.M.elements;return `${o.name}\n`+[0,1,2,3].map(r=>[0,1,2,3].map(c=>e[c*4+r].toFixed(8)).join('  ')).join('\n')}).join('\n\n')+'\n'}
 function save(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob instanceof Blob?blob:new Blob([blob]));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
-async function exportAct(){const o=act();if(!o){toast('Alege o țintă');return}await busy('Export…',async()=>{const f=exportOne(o);
-  if($('#exMat').checked){save(`1LAB_Align_${o.name.replace(/\.[^.]+$/,'')}.zip`,zip([f,{name:'transformare.txt',data:new TextEncoder().encode(matTxt([o]))}]))}else save(f.name,f.data)});toast('Export pornit')}
-async function exportAll(){const L=tgts();if(!L.length){toast('Nicio țintă de exportat');return}await busy('Export…',async()=>{const files=L.map(exportOne);if($('#exMat').checked)files.push({name:'transformari.txt',data:new TextEncoder().encode(matTxt(L))});
-  save(`1LAB_Align_${new Date().toISOString().slice(0,10)}.zip`,zip(files))});toast(`${L.length} ținte exportate`)}
+const folder=()=>$('#exFolder').checked&&caseName()?caseName()+'/':'';
+const today=()=>new Date().toISOString().slice(0,10);
+async function exportAct(){const o=act();if(!o){toast('Alege o țintă');return}await busy('Export…',async()=>{const f=exportOne(o,new Set()),pre=folder();
+  if($('#exMat').checked||pre){const F=[{name:pre+f.name,data:f.data}];if($('#exMat').checked)F.push({name:pre+'transformare.txt',data:new TextEncoder().encode(matTxt([o]))});save(`${caseName()||'1LAB_Align_'+o.name.replace(/\.[^.]+$/,'')}.zip`,zip(F))}else save(f.name,f.data)});toast('Export pornit')}
+async function exportAll(){const T=tgts();if(!T.length){toast('Nicio țintă de exportat');return}const L=T.concat($('#exRefs').checked?refs():[]);
+  await busy('Export…',async()=>{const used=new Set(),pre=folder(),files=L.map(o=>{const f=exportOne(o,used);return {name:pre+f.name,data:f.data}});
+  if($('#exMat').checked)files.push({name:pre+'transformari.txt',data:new TextEncoder().encode(matTxt(T))});
+  save(`${caseName()||'1LAB_Align'}_${today()}.zip`,zip(files))});toast(`${L.length} fișiere exportate`)}
+/* ================= proiect ================= */
+const XT=[['','— nume original —'],['UpperJaw','Maxilar · UpperJaw'],['LowerJaw','Mandibulă · LowerJaw'],['UpperJaw-PreOp','Maxilar situație / pre-op'],['LowerJaw-PreOp','Mandibulă situație / pre-op'],['UpperJaw-ScanBody','Maxilar cu scan body'],['LowerJaw-ScanBody','Mandibulă cu scan body'],['UpperJaw-Gingiva','Gingie maxilar'],['LowerJaw-Gingiva','Gingie mandibulă'],['UpperJaw-WaxUp','Wax-up maxilar'],['LowerJaw-WaxUp','Wax-up mandibulă'],['Bite','Ocluzie (bite)'],['Restoration','Lucrare / proteză']];
+const SET_IDS=['block','oN','oIt','oMax','oTrim','brushR','selShow','exCase','exFolder','exRefs','exFmt','exSuf','exMat'];
+function getSettings(){const st={};for(const id of SET_IDS){const el=$('#'+id);st[id]=el.type==='checkbox'?el.checked:el.value}st.zone=zoneMode();st.devScale=devScale;return st}
+function applySettings(st){if(!st)return;for(const id of SET_IDS)if(id in st){const el=$('#'+id);if(el.type==='checkbox')el.checked=!!st[id];else el.value=st[id]}
+  if(st.zone)$$('#sZone button').forEach(b=>b.classList.toggle('on',b.dataset.z===st.zone));if(st.devScale){devScale=+st.devScale;$$('#sScale button').forEach(b=>b.classList.toggle('on',+b.dataset.s===devScale));drawLegend()}}
+async function zipC(files){const out=[];for(const f of files){const d=f.data;if(typeof CompressionStream!=='undefined'&&d.length>4096){const c=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(c.length<d.length*.95){out.push({name:f.name,data:c,raw:d,m:8});continue}}out.push({name:f.name,data:d})}return zip(out)}
+const u8=a=>new Uint8Array(a.buffer,a.byteOffset,a.byteLength);
+async function saveProject(){if(!objs.length){toast('Nimic de salvat');return}
+  await busy('Se salvează proiectul…',async()=>{const bid=baseId(),files=[],meta={app:'1LAB CAD Align',v:1,saved:new Date().toISOString(),settings:getSettings(),objs:[],
+      meas:meas.map(m=>({a:m.a.toArray(),b:m.b.toArray(),t:m.t,d:m.d})),lastRes};
+    objs.forEach((o,i)=>{const g=o.geom,F={pos:`o${i}.pos`};files.push({name:F.pos,data:u8(g.attributes.position.array)});
+      if(g.index){F.idx=`o${i}.idx`;files.push({name:F.idx,data:u8(Uint32Array.from(g.index.array))})}
+      if(o.origCol){F.col=`o${i}.col`;files.push({name:F.col,data:u8(o.origCol)})}
+      if(o.selN){F.sel=`o${i}.sel`;files.push({name:F.sel,data:o.sel})}
+      meta.objs.push({name:o.name,grp:o.grp,color:o.color,op:o.op,vis:o.vis,use:o.use,useCol:o.useCol,ext:o.ext,M:o.M.toArray(),M0:o.M0.toArray(),rms:o.rms,inl:o.inl,xtype:o.xtype,base:o.id===bid,act:o.id===actId,files:F})});
+    files.unshift({name:'project.json',data:new TextEncoder().encode(JSON.stringify(meta))});
+    save(`${caseName()||'Proiect'}_Align_${today()}.1la`,await zipC(files))});toast('Proiect salvat')}
+async function openProjectFile(file){try{await loadProject(await file.arrayBuffer())}catch(e){toast(e.message||'Proiectul nu s-a putut deschide',5000)}}
+async function loadProject(buf){
+  const ent=await unzip(buf),pj=ent.find(e=>e.name==='project.json');if(!pj)throw new Error('Fișierul nu e un proiect 1LAB Align');
+  const meta=JSON.parse(new TextDecoder().decode(pj.data)),F=Object.fromEntries(ent.map(e=>[e.name,e.data]));
+  if(objs.length&&!confirm('Deschizi proiectul? Scanările deschise acum se închid.'))return;
+  await busy('Se deschide proiectul…',async()=>{
+    while(objs.length)removeObj(objs[0]);meas=[];measPend=null;undo=[];let bid=null,aid=null;
+    for(const m of meta.objs){const f=m.files,col=f.col?new Float32Array(F[f.col]):null;
+      const o=makeObj({pos:new Float32Array(F[f.pos]),idx:f.idx?new Uint32Array(F[f.idx]):null,col},m.name,m.grp);
+      Object.assign(o,{color:m.color||o.color,op:m.op??1,vis:m.vis!==false,use:m.use!==false,useCol:!!(m.useCol&&col),rms:m.rms,inl:m.inl,xtype:m.xtype||'',ext:m.ext||o.ext});
+      o.M0.fromArray(m.M0);setM(o,new M4().fromArray(m.M));
+      if(f.sel){o.sel=new Uint8Array(F[f.sel]);let n=0;for(let i=0;i<o.nv;i++)n+=o.sel[i];o.selN=n;o.selVer++}
+      if(m.base)bid=o.id;if(m.act)aid=o.id;await sleep(0)}
+    applySettings(meta.settings);actId=aid||(tgts()[0]||{}).id||null;lastRes=meta.lastRes||null;
+    renderLists();$('#base').value=bid?String(bid):'ref';idxCache={};
+    meas=(meta.meas||[]).map(m=>({a:new V3().fromArray(m.a),b:new V3().fromArray(m.b),t:m.t,d:m.d}));
+    objs.forEach(refreshCol);renderLists();fitAll();showRes();if(dvOn())computeDev();updateSection()});
+  toast(`Proiect deschis: ${objs.length} scanări`)}
 
 /* ================= acțiuni ================= */
 const ACT={
   impRef:()=>$('#fRef').click(),impTgt:()=>$('#fTgt').click(),
   autoAct:()=>{const o=act();if(!o){toast('Alege o țintă');return}return alignTargets(moveSet(o),'auto')},
-  autoAll:async()=>{const L=tgts();if(!L.length){toast('Încarcă o țintă');return}if($('#block').checked)return alignTargets(L,'auto');for(const o of L){actId=o.id;await alignTargets([o],'auto')}},
+  autoAll:async()=>{const L=tgts();if(!L.length){toast('Încarcă o țintă');return}if($('#block').checked&&baseIsRef())return alignTargets(L,'auto');for(const o of L){if(o.id===baseId())continue;actId=o.id;await alignTargets([o],'auto')}},
   refine:()=>{const o=act();if(!o){toast('Alege o țintă');return}return alignTargets(moveSet(o),'refine')},
   ptsClear:clearPairs,ptsApply:applyPairs,toRef,cvLook,
   undo:()=>{const s=undo.pop();if(!s){toast('Nimic de anulat');return}for(const [id,M,rms,inl] of s){const o=byId(id);if(o){setM(o,M);o.rms=rms;o.inl=inl}}afterMove();toast('Anulat')},
   expAct:exportAct,expAll:exportAll,fit:fitAll,help:()=>$('#help').classList.toggle('on'),
+  projSave:saveProject,projOpen:()=>$('#fProj').click(),selClear,measClear:()=>{meas=[];measPend=null;renderMeas()},
 };
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;const k=e.key.toLowerCase();
   if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();ACT.undo();return}if(e.ctrlKey||e.metaKey)return;
   const v={'1':'front','2':'top','3':'bottom','4':'right','5':'left','0':'iso'}[e.key];if(v){setView(v);return}
-  if(k==='f')fitAll();else if(k==='o')setOrtho(!ortho);else if(e.key==='Escape'){setMode('auto');$('#help').classList.remove('on');$('#chooser').classList.remove('on')}});
+  if(k==='f')fitAll();else if(k==='o')setOrtho(!ortho);else if(k==='b'){const b=$('#brushOn');b.checked=!b.checked;if(b.checked)setMeas('off')}else if(e.key==='Escape'){setMeas('off');$('#brushOn').checked=false;setMode('auto');$('#help').classList.remove('on');$('#chooser').classList.remove('on')}});
 
 /* ================= buclă ================= */
 function overlay(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.height);
@@ -814,12 +978,13 @@ function overlay(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.heigh
     for(const s of secSegs){const a=s.a;g.strokeStyle=s.c;g.lineWidth=s.w;g.beginPath();
       for(let i=0;i<a.length;i+=3){const x=a[i],y=a[i+1],z=a[i+2],w=m[3]*x+m[7]*y+m[11]*z+m[15],sx=(m[0]*x+m[4]*y+m[8]*z+m[12])/w,sy=(m[1]*x+m[5]*y+m[9]*z+m[13])/w,px=(sx+1)*W,py=(1-sy)*H;
         if(i%6===0)g.moveTo(px,py);else g.lineTo(px,py)}g.stroke()}}
+  drawMeas(g);drawBrush(g);
   if(mode!=='pts'||!pairs.length)return;g.font='600 12px Inter,sans-serif';g.textAlign='center';
   pairs.forEach((p,i)=>{const o=byId(p.tid);if(!o)return;for(const [w,c] of [[p.t.clone().applyMatrix4(o.M),'#f0a45a'],[p.r,'#ffffff']]){if(!w)continue;const s=w.clone().project(cam);if(s.z>1)continue;const x=(s.x+1)/2*ov.width,y=(1-s.y)/2*ov.height;
     g.fillStyle='#000c';g.beginPath();g.arc(x+12,y-12,9,0,7);g.fill();g.fillStyle=c;g.fillText(i+1,x+12,y-8)}})}
-R.setAnimationLoop(()=>{ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
+R.setAnimationLoop(()=>{if(dirtyCol.size){for(const o of dirtyCol)refreshCol(o);dirtyCol.clear()}ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
 resize();renderLists();drawLegend();redrawPairs();setMode('auto');
-window.__align={objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection};
+window.__align={objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
 })();
 </script>
 </body>
