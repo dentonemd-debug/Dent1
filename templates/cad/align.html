@@ -138,6 +138,9 @@ main{grid-template-columns:340px minmax(0,1fr) 320px}
 .step{display:flex;align-items:center;gap:8px;font-weight:600}
 .step i{width:22px;height:22px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff;flex:none}
 .step .sh{font-weight:400;margin-left:auto;font-size:11.5px;color:var(--mute)}
+.swapw{position:relative;height:0;z-index:2}
+.swapb{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:var(--bg3);border:1px solid #3a3e46;display:grid;place-items:center;color:var(--ink2);box-shadow:0 2px 10px #0008}
+.swapb:hover{background:var(--bg4);color:#fff;border-color:var(--acc2)}
 .tray{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .fc{position:relative;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);padding:5px;cursor:pointer;user-select:none}
 .fc:hover{border-color:#454a53}
@@ -213,6 +216,7 @@ details.adv{padding:10px 14px}
 <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></symbol>
 <symbol id="i-cut" viewBox="0 0 24 24"><path d="M4 20L20 4"/><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 3"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16" opacity=".5"/></symbol>
+<symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
 </defs></svg>
 
@@ -232,11 +236,12 @@ details.adv{padding:10px 14px}
 <main>
 <aside id="left">
   <section class="sec" data-drop="ref">
-    <div class="step"><i>1</i>Din exocad<span class="sh">bifate = bază</span></div>
+    <div class="step"><i>1</i>Referință<span class="sh">ex. din exocad · bifate = bază</span></div>
     <div class="tray" id="trRef"></div>
   </section>
+  <div class="swapw"><button class="swapb" data-a="swapSets" title="Schimbă între ele referința și ținta" aria-label="Schimbă între ele referința și ținta"><svg class="i"><use href="#i-swap"/></svg></button></div>
   <section class="sec" data-drop="tgt" style="border-bottom:0">
-    <div class="step"><i>2</i>Scanări noi<span class="sh">ce aduci</span></div>
+    <div class="step"><i>2</i>Țintă<span class="sh">ex. noua mușcătură · ce aduci</span></div>
     <div id="trTgt" style="display:grid;gap:10px"></div>
     <div id="grpBar" style="display:grid;gap:6px"></div>
   </section>
@@ -244,7 +249,7 @@ details.adv{padding:10px 14px}
 
 <section id="vp">
   <canvas id="gl" tabindex="0"></canvas><canvas id="ov"></canvas>
-  <div id="empty"><div><b>1LAB CAD Align</b><span>1. Trage în stânga fișierele din exocad · 2. Trage scanările noi.</span><span class="hint">Poți trage fișierele și direct aici.</span></div></div>
+  <div id="empty"><div><b>1LAB CAD Align</b><span>1. Trage în stânga referința (ex. fișierele din exocad) · 2. Trage ținta (ex. noua mușcătură).</span><span class="hint">Poți trage fișierele și direct aici.</span></div></div>
   <div class="vbar glass">
     <button class="ibtn" data-v="front" title="Frontal · 1" aria-label="Frontal"><svg class="i"><use href="#i-front"/></svg></button>
     <button class="ibtn" data-v="top" title="Ocluzal de sus · 2" aria-label="De sus"><svg class="i"><use href="#i-top"/></svg></button>
@@ -289,7 +294,7 @@ details.adv{padding:10px 14px}
       <div class="hint">Marchează cu pensula zonele care nu s-au schimbat (palat, dinți nepreparați) sau pe cele modificate, apoi alege ce folosește suprapunerea.</div>
       <div class="seg" id="sZone"><button data-z="off" class="on">Tot</button><button data-z="in">Doar marcate</button><button data-z="out">Fără marcate</button></div>
       <input type="checkbox" id="brushOn" hidden>
-      <div class="seg" id="sBrushOn"><button data-bo="ref" class="on">Pe exocad</button><button data-bo="tgt">Pe scanări noi</button></div>
+      <div class="seg" id="sBrushOn"><button data-bo="ref" class="on">Pe referință</button><button data-bo="tgt">Pe țintă</button></div>
       <div class="fl">Rază pensulă (mm)<input type="number" id="brushR" value="2" min="0.3" max="15" step="0.5"></div>
       <label class="tgl">Arată zonele marcate<input type="checkbox" id="selShow" checked></label>
       <div class="hint">Clic stânga și trage: marchezi · Shift + trage: ștergi · clic dreapta: rotești vederea.</div>
@@ -307,7 +312,7 @@ details.adv{padding:10px 14px}
     <button class="btn pri w big" data-a="autoAct">Suprapune automat</button>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" id="bPts" data-a="ptsMode">Pe 3 puncte</button><button class="btn sm" id="bMan" data-a="manMode">Manual</button></div>
     <div id="ptsCard" class="card" style="display:none">
-      <div class="hint" id="ptsHint">Clic pe un punct pe <b style="color:#f0b46a">scanarea nouă</b>, apoi pe același punct anatomic pe <b>exocad</b>. Minim 3 perechi, cât mai depărtate (ex. 16, 11, 26).</div>
+      <div class="hint" id="ptsHint">Clic pe un punct pe <b style="color:#f0b46a">țintă</b>, apoi pe același punct anatomic pe <b>referință</b>. Minim 3 perechi, cât mai depărtate (ex. 16, 11, 26).</div>
       <div class="pairs" id="pairs"></div>
       <label class="tgl">Rafinare pe suprafață după<input type="checkbox" id="ptsRefine" checked></label>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" data-a="ptsClear">Șterge punctele</button><button class="btn sm pri" data-a="ptsApply" id="bPtsApply" disabled>Suprapune</button></div>
@@ -333,12 +338,12 @@ details.adv{padding:10px 14px}
 <div id="toast" role="status"></div>
 <div class="busy" id="busy"><div class="glass"><span class="spin"></span><span id="busyT">Se lucrează…</span></div></div>
 <div class="modal" id="chooser"><div class="glass"><h2>Unde adaug fișierele?</h2><div class="hint" id="chN"></div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-ch="ref">Din exocad</button><button class="btn pri" data-ch="tgt">Scanări noi</button></div></div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-ch="ref">Referință</button><button class="btn pri" data-ch="tgt">Țintă</button></div></div></div>
 <div class="modal" id="expDlg"><div class="glass"><h2>Exportă pentru exocad</h2>
   <div class="fl w2">Nume caz<input type="text" id="exCase" placeholder="ex. 2026-12-22_Popescu"></div>
   <div id="exTypes" style="display:grid;gap:6px"></div>
   <label class="tgl">Folder cu numele cazului în ZIP<input type="checkbox" id="exFolder" checked></label>
-  <label class="tgl">Pune și fișierele din exocad (neschimbate)<input type="checkbox" id="exRefs"></label>
+  <label class="tgl">Pune și referințele (neschimbate)<input type="checkbox" id="exRefs"></label>
   <details><summary>Opțiuni</summary><div>
     <div class="fl w2">Format<select id="exFmt"><option value="orig">Ca originalul</option><option value="stl">STL binar</option><option value="ply">PLY binar (cu culori)</option><option value="obj">OBJ</option></select></div>
     <div class="fl w2">Sufix (fără nume de caz)<input type="text" id="exSuf" value="_aligned"></div>
@@ -349,8 +354,9 @@ details.adv{padding:10px 14px}
 </div></div>
 <div class="modal" id="help"><div class="glass" style="width:min(560px,92vw)"><h2>1LAB CAD Align — mod de lucru</h2>
   <div class="hint" id="helpBody" style="font-size:13px;line-height:1.7;color:var(--ink2)">
-  <b>1. Din exocad:</b> trage fișierele proiectului (arcade, scan markeri, wax-up). Cele bifate sunt baza peste care se suprapune.<br>
-  <b>2. Scanări noi:</b> trage noua mușcătură. Fișierele aduse împreună intră într-un <b>grup</b> și se mișcă împreună. Le poți separa, bifa și grupa altfel, sau trage dintr-un grup în altul.<br>
+  <b>1. Referință:</b> trage fișierele proiectului exocad (arcade, scan markeri, wax-up). Cele bifate sunt baza peste care se suprapune.<br>
+  <b>⇅</b> între cele două liste le schimbă între ele (referința devine țintă și invers).<br>
+  <b>2. Țintă:</b> trage noua mușcătură. Fișierele aduse împreună intră într-un <b>grup</b> și se mișcă împreună. Le poți separa, bifa și grupa altfel, sau trage dintr-un grup în altul.<br>
   <b>3. Suprapune:</b> alege un grup sau o scanare și apasă <b>Suprapune automat</b>. Dacă nu nimerește: <b>Pe 3 puncte</b> sau <b>Manual</b>.<br>
   <b>4. Exportă:</b> fișierele aliniate ies cu coordonatele proiectului exocad.<br><br>
   Unelte (stânga, pe imagine): hartă de abatere, secțiune, măsurare, zone stabile, mutare manuală.<br>
@@ -512,7 +518,7 @@ async function addFiles(files,grp){
   });
   if(grp==='tgt'&&newO.length){if(newO.length>1){const g=nextGid();newO.forEach(o=>o.gid=g)}actId=newO[0].id}
   idxCache={};renderLists();if(first||added)fitAll();if(dvOn())computeDev();if(cvOn())updateSection();
-  if(added)toast(`${added} fișier(e) adăugat(e) ${grp==='ref'?'din exocad':'la scanări noi'}`);
+  if(added)toast(`${added} fișier(e) adăugat(e) ${grp==='ref'?'la referință':'la țintă'}`);
 }
 function removeObj(o){scene.remove(o.mesh);o.geom.dispose();o.mesh.material.dispose();objs.splice(objs.indexOf(o),1);if(actId===o.id)actId=(tgts()[0]||{}).id||null;idxCache={};clearPairs();renderLists();updateSection();if(dvOn())computeDev()}
 
@@ -539,24 +545,24 @@ function cardHTML(o,actU){
   ${ck}</div><span class="fn">${esc(shortN(o))}</span><span class="fs">${esc(sub)}</span></div>`}
 function renderLists(){
   const a=act(),actU=unitOf(a),R_=refs(),T_=tgts(),U=units();
-  $('#trRef').innerHTML=R_.map(o=>cardHTML(o,actU)).join('')+(R_.length?'<div class="fc add" data-a="impRef">+ Adaugă</div>':'<div class="fc add wide" data-a="impRef"><span>Trage aici fișierele din exocad<br><span class="hint">arcade · scan markeri · wax-up</span></span></div>');
+  $('#trRef').innerHTML=R_.map(o=>cardHTML(o,actU)).join('')+(R_.length?'<div class="fc add" data-a="impRef">+ Adaugă</div>':'<div class="fc add wide" data-a="impRef"><span>Trage aici referința<br><span class="hint">ex. fișierele din exocad: arcade · scan markeri · wax-up</span></span></div>');
   let h='';
   for(const u of U)if(u.gid)h+=`<div class="gbox grp ${actU[0]&&actU[0].gid===u.gid?'act':''}" data-gdrop="${u.gid}"><div class="gh2" data-unit="${u.key}"><b>Grupul ${u.gid}</b><span class="hint">se mișcă împreună</span><button data-ungroup="${u.gid}">Separă</button></div><div class="tray">${u.L.map(o=>cardHTML(o,actU)).join('')}</div></div>`;
   const singles=T_.filter(o=>!o.gid);
   if(T_.length)h+=`<div class="gbox" data-gdrop=""><div class="gh2"><b>Singure</b><span class="hint">fiecare se suprapune separat</span></div><div class="tray">${singles.map(o=>cardHTML(o,actU)).join('')}<div class="fc add" data-a="impTgt">+ Adaugă</div></div></div>`;
-  else h='<div class="tray"><div class="fc add wide" data-a="impTgt"><span>Trage aici noua mușcătură<br><span class="hint">sau alte scanări noi</span></span></div></div>';
+  else h='<div class="tray"><div class="fc add wide" data-a="impTgt"><span>Trage aici ținta<br><span class="hint">ex. noua mușcătură sau alte scanări noi</span></span></div></div>';
   $('#trTgt').innerHTML=h;
   const P=T_.filter(o=>o.pick);
   $('#grpBar').innerHTML=P.length>=2?`<button class="btn sm pri" data-a="groupPick">Grupează (${P.length})</button><button class="lnk" data-a="unpick">Debifează</button>`:P.length===1?`<button class="lnk" data-a="unpick">Debifează</button>`:(T_.length>=2?'<span class="hint">Bifează 2+ scanări (cercul din colț) ca să le grupezi, sau trage o scanare dintr-un grup în altul.</span>':'');
   const B=R_.filter(o=>o.use);
   $('#flow').innerHTML=(actU.length?`<div class="box">${thumbImg(actU[0])}<div class="t"><b>${esc(unitTitle(actU))}</b><span>${actU.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Alege ce muți</b><span>un grup sau o scanare din stânga</span></div></div>')
     +'<div class="arrow">↓ peste</div>'
-    +(B.length?`<div class="box">${thumbImg(B[0])}<div class="t"><b>${B.length===1?'Un fișier exocad':B.length+' fișiere exocad'}</b><span>${B.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Bifează fișiere din exocad</b><span>baza peste care se suprapune</span></div></div>');
+    +(B.length?`<div class="box">${thumbImg(B[0])}<div class="t"><b>${B.length===1?'O referință':B.length+' referințe'}</b><span>${B.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Bifează referințele</b><span>baza peste care se suprapune</span></div></div>');
   $('#units').innerHTML=U.map(u=>{const r=u.L[0];const st=r.rms!=null&&moved(r)?`<span class="okc">✓ ${fmt(r.rms,3)} mm</span>`:moved(r)?'<span class="okc">✓ manual</span>':'<span class="hint">nealiniat</span>';
     return `<div class="${u.L.includes(a)?'act':''}" data-unit="${u.key}"><span>${esc(unitTitle(u.L))}</span>${st}</div>`}).join('')||'<span class="hint">Nimic încă.</span>';
   $('#empty').style.display=objs.length?'none':'grid';
-  $('#stL').textContent=`${R_.length} exocad · ${T_.length} scanări noi`;
-  {const pc=L=>{let x=0,y=0;for(const o of L){x+=o.selN;y+=o.nv}return x?Math.max(1,Math.round(x/y*100))+'%':'—'};$('#selInfo').textContent=objs.some(o=>o.selN)?`exocad ${pc(R_)} · noi ${pc(T_)}`:''}
+  $('#stL').textContent=`${R_.length} referință · ${T_.length} țintă`;
+  {const pc=L=>{let x=0,y=0;for(const o of L){x+=o.selN;y+=o.nv}return x?Math.max(1,Math.round(x/y*100))+'%':'—'};$('#selInfo').textContent=objs.some(o=>o.selN)?`ref. ${pc(R_)} · ținte ${pc(T_)}`:''}
   renderMeas();showRes();
 }
 const byId=id=>objs.find(o=>o.id===+id);
@@ -787,7 +793,7 @@ function setMode(m){if(m==='man'){setMoveTool(!moveTool);return}
   mode=m;if(m!=='auto'&&measMode!=='off')setMeas('off');if(m==='pts'&&moveTool)setMoveTool(false);
   $('#ptsCard').style.display=m==='pts'?'grid':'none';$('#bPts').classList.toggle('on',m==='pts');
   const mb=$('#modeBar');if(m==='pts'){mb.style.display='block';pickMsg()}else if(!moveTool&&measMode==='off')mb.style.display='none';ctl.enabled=true}
-function pickMsg(){$('#modeBar').textContent=pickNext==='tgt'?`Punctul ${pairs.length+1}: clic pe SCANAREA NOUĂ`:`Punctul ${pairs.length}: clic pe același loc pe EXOCAD`}
+function pickMsg(){$('#modeBar').textContent=pickNext==='tgt'?`Punctul ${pairs.length+1}: clic pe ȚINTĂ`:`Punctul ${pairs.length}: clic pe același loc pe REFERINȚĂ`}
 function clearPairs(){pairs=[];pickNext='tgt';redrawPairs();if(mode==='pts')pickMsg()}
 function redrawPairs(){
   while(markG.children.length){const c=markG.children.pop();c.geometry.dispose();c.material.dispose()}
@@ -1077,6 +1083,13 @@ const ACT={
   autoAll:async()=>{const U=units();if(!U.length){toast('Încarcă o scanare nouă');return}for(const u of U){actId=u.L[0].id;renderLists();await alignTargets(u.L,'auto')}},
   ptsMode:()=>setMode(mode==='pts'?'auto':'pts'),manMode:()=>setMode('man'),
   groupPick:()=>{const P=tgts().filter(o=>o.pick);if(P.length<2){toast('Bifează cel puțin 2 scanări');return}const g=nextGid();P.forEach(o=>{o.gid=g;o.pick=false});actId=P[0].id;renderLists();toast(`Grupul ${g} creat`)},
+  swapSets:()=>{if(!objs.length){toast('Nimic de schimbat');return}if(drag||painting)return;
+    const oldR=refs(),oldT=tgts(),g=oldR.length>1?'A':null;
+    for(const o of oldT){o.grp='ref';o.use=true;o.gid=null;o.pick=false;o.rms=null;o.inl=null}
+    for(const o of oldR){o.grp='tgt';o.use=true;o.gid=g;o.pick=false}
+    for(const o of objs){o.color=NAT[o.grp];const m=o.mesh.material;m.polygonOffset=o.grp==='tgt';m.polygonOffsetFactor=o.grp==='tgt'?-1:0;m.polygonOffsetUnits=o.grp==='tgt'?-4:0;o.dev=null;refreshCol(o);makeThumb(o)}
+    objs.sort((a,b)=>(a.grp===b.grp?0:a.grp==='ref'?-1:1));actId=(tgts()[0]||{}).id||null;idxCache={};clearPairs();undo=[];
+    renderLists();if(dvOn())computeDev();updateSection();toast('Referința și ținta au fost schimbate între ele')},
   unpick:()=>{tgts().forEach(o=>o.pick=false);renderLists()},
   expOpen:()=>{if(!tgts().some(moved)){toast('Nimic aliniat încă');return}renderExp();$('#expDlg').classList.add('on')},
   expClose:()=>$('#expDlg').classList.remove('on'),expGo:()=>{$('#expDlg').classList.remove('on');exportAll(tgts().filter(moved))},
@@ -1148,7 +1161,10 @@ const RU={
 'Maxilar situație / pre-op':'Верхняя, ситуация / до препарирования','Mandibulă situație / pre-op':'Нижняя, ситуация / до препарирования','Maxilar cu scan body':'Верхняя со скан-боди','Mandibulă cu scan body':'Нижняя со скан-боди','Gingie maxilar':'Десна верхняя','Gingie mandibulă':'Десна нижняя',
 'Wax-up maxilar':'Wax-up верхний','Wax-up mandibulă':'Wax-up нижний','Ocluzie (bite)':'Прикус (bite)','Lucrare / proteză':'Работа / протез','Nimic de salvat':'Нечего сохранять','Se salvează proiectul…':'Проект сохраняется…','Proiect salvat':'Проект сохранён',
 'Proiectul nu s-a putut deschide':'Не удалось открыть проект','Fișierul nu e un proiect 1LAB Align':'Файл не является проектом 1LAB Align','Se deschide proiectul…':'Проект открывается…','Deschizi proiectul? Scanările deschise acum se închid.':'Открыть проект? Открытые сейчас сканы будут закрыты.',
-'Nimic de anulat':'Нечего отменять','Din exocad':'Из exocad','bifate = bază':'отмеченные = база','Scanări noi':'Новые сканы','ce aduci':'что совмещаем','Suprapune':'Совместить','Suprapune automat':'Совместить автоматически','Pe 3 puncte':'По 3 точкам',
+'Nimic de anulat':'Нечего отменять','Referință':'Эталон','Țintă':'Цель','ex. din exocad · bifate = bază':'напр. из exocad · отмеченные = база','ex. noua mușcătură · ce aduci':'напр. новый прикус · что совмещаем',
+'Schimbă între ele referința și ținta':'Поменять местами эталон и цель','1. Trage în stânga referința (ex. fișierele din exocad) · 2. Trage ținta (ex. noua mușcătură).':'1. Перетащите слева эталон (напр. файлы из exocad) · 2. Перетащите цель (напр. новый прикус).',
+'Pe referință':'На эталоне','Pe țintă':'На цели','Pune și referințele (neschimbate)':'Добавить и эталоны (без изменений)','Trage aici referința':'Перетащите сюда эталон','ex. fișierele din exocad: arcade · scan markeri · wax-up':'напр. файлы из exocad: дуги · скан-маркеры · wax-up',
+'Trage aici ținta':'Перетащите сюда цель','ex. noua mușcătură sau alte scanări noi':'напр. новый прикус или другие новые сканы','O referință':'Один эталон','Bifează referințele':'Отметьте эталоны','Nimic de schimbat':'Нечего менять','Referința și ținta au fost schimbate între ele':'Эталон и цель поменялись местами','Din exocad':'Из exocad','bifate = bază':'отмеченные = база','Scanări noi':'Новые сканы','ce aduci':'что совмещаем','Suprapune':'Совместить','Suprapune automat':'Совместить автоматически','Pe 3 puncte':'По 3 точкам',
 'Exportă':'Экспорт','Exportă ce e aliniat':'Экспортировать совмещённое','Suprapune tot, pe rând':'Совместить всё по очереди','Setări avansate':'Расширенные настройки',
 '1. Trage în stânga fișierele din exocad · 2. Trage scanările noi.':'1. Перетащите слева файлы из exocad · 2. Перетащите новые сканы.','Poți trage fișierele și direct aici.':'Файлы можно перетащить и прямо сюда.',
 'Măsoară':'Измерить','Zone stabile (B)':'Стабильные зоны (B)','Mută manual (M)':'Двигать вручную (M)','Mută manual':'Двигать вручную','Închide':'Закрыть',
@@ -1181,6 +1197,7 @@ const RUX=[
  [/^Punctul (\d+): clic pe ȚINTĂ$/,'Точка $1: клик по ЦЕЛИ'],[/^Punctul (\d+): clic pe același loc pe REFERINȚĂ$/,'Точка $1: клик по тому же месту на ЭТАЛОНЕ'],
  [/^(\d+)% din țintă$/,'$1% цели'],[/^(\d+) fișiere exportate$/,'Экспортировано файлов: $1'],[/^Proiect deschis: (\d+) scanări$/,'Проект открыт: $1 сканов'],
  [/^Δx (.+) Δy (.+) Δz (.+)$/,'Δx $1 Δy $2 Δz $3'],
+ [/^(\d+) referințe$/,'Эталонов: $1'],[/^(\d+) referință · (\d+) țintă$/,'$1 эт. · $2 цел.'],[/^(\d+) fișier\(e\) adăugat\(e\) la referință$/,'Добавлено к эталону: $1'],[/^(\d+) fișier\(e\) adăugat\(e\) la țintă$/,'Добавлено к цели: $1'],[/^ref\. (\S+) · ținte (\S+)$/,'эт. $1 · цели $2'],[/^Punctul (\d+): clic pe ȚINTĂ$/,'Точка $1: клик по ЦЕЛИ'],[/^Punctul (\d+): clic pe același loc pe REFERINȚĂ$/,'Точка $1: клик по тому же месту на ЭТАЛОНЕ'],
  [/^Grupul (\S+)$/,'Группа $1'],[/^Grupul (\S+) creat$/,'Группа $1 создана'],[/^Grupează \((\d+)\)$/,'Сгруппировать ($1)'],[/^(\d+) fișiere exocad$/,'Файлов exocad: $1'],
  [/^(\d+) exocad · (\d+) scanări noi$/,'$1 exocad · $2 новых сканов'],[/^Exportă (\d+) fișiere$/,'Экспортировать файлов: $1'],
  [/^(\d+) fișier\(e\) adăugat\(e\) din exocad$/,'Добавлено из exocad: $1'],[/^(\d+) fișier\(e\) adăugat\(e\) la scanări noi$/,'Добавлено новых сканов: $1'],
@@ -1198,9 +1215,10 @@ function trNode(n){
   for(const a of ['title','aria-label','placeholder']){const v=n.getAttribute(a);if(v){const r=trS(v);if(r!==v){const o=ORIG.get(n)||{};if(!(a in o))o[a]=v;ORIG.set(n,o);n.setAttribute(a,r)}}}
   for(const c of n.childNodes)trNode(c)}
 const BLOCK_RU={
- ptsHint:'Клик по точке на <b style="color:#f0b46a">новом скане</b>, затем по той же анатомической точке на <b>exocad</b>. Минимум 3 пары, как можно дальше друг от друга (напр. 16, 11, 26).',
- helpBody:`<b>1. Из exocad:</b> перетащите файлы проекта (дуги, скан-маркеры, wax-up). Отмеченные — база, на которую совмещаем.<br>
-  <b>2. Новые сканы:</b> перетащите новый прикус. Файлы, добавленные вместе, попадают в одну <b>группу</b> и двигаются вместе. Группу можно разделить, отметить сканы и сгруппировать иначе или перетащить скан из одной группы в другую.<br>
+ ptsHint:'Клик по точке на <b style="color:#f0b46a">цели</b>, затем по той же анатомической точке на <b>эталоне</b>. Минимум 3 пары, как можно дальше друг от друга (напр. 16, 11, 26).',
+ helpBody:`<b>1. Эталон:</b> перетащите файлы проекта exocad (дуги, скан-маркеры, wax-up). Отмеченные — база, на которую совмещаем.<br>
+  <b>⇅</b> между списками меняет их местами (эталон становится целью и наоборот).<br>
+  <b>2. Цель:</b> перетащите новый прикус. Файлы, добавленные вместе, попадают в одну <b>группу</b> и двигаются вместе. Группу можно разделить, отметить сканы и сгруппировать иначе или перетащить скан из одной группы в другую.<br>
   <b>3. Совместить:</b> выберите группу или скан и нажмите <b>Совместить автоматически</b>. Если не получилось — <b>По 3 точкам</b> или <b>Вручную</b>.<br>
   <b>4. Экспорт:</b> совмещённые файлы выходят в координатах проекта exocad.<br><br>
   Инструменты (слева, на изображении): карта отклонений, сечение, измерение, стабильные зоны, ручное перемещение.<br>
