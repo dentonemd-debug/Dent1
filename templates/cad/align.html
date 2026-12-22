@@ -130,6 +130,7 @@ details>div{display:grid;gap:8px;margin-top:8px}
 .spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--acc2);border-top-color:transparent;animation:sp .7s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 canvas.hist{width:100%;height:90px;display:block}
+html[lang=ru] .tabs button{font-size:12px;letter-spacing:-.15px}
 @media (max-width:1100px){main{grid-template-columns:260px minmax(0,1fr) 290px}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -167,6 +168,7 @@ canvas.hist{width:100%;height:90px;display:block}
   <span class="vsep"></span>
   <button class="btn sm pri" data-a="autoAll">Aliniază automat toate</button>
   <button class="btn sm" data-a="expAll"><svg class="i"><use href="#i-down"/></svg>Exportă toate</button>
+  <button class="ibtn txt" id="bLang" title="Limba / Язык" data-noi18n>RU</button>
   <button class="ibtn" data-a="help" aria-label="Ajutor"><svg class="i"><use href="#i-help"/></svg></button>
   <input type="file" id="fRef" multiple hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm,.zip">
   <input type="file" id="fTgt" multiple hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm,.zip">
@@ -222,7 +224,7 @@ canvas.hist{width:100%;height:90px;display:block}
         <button class="btn w" data-a="refine">Doar rafinare (sunt deja aproape)</button>
       </div>
       <div id="mPts" style="display:none;gap:8px">
-        <div class="hint">Clic pe un punct pe <b style="color:#f0b46a">țintă</b>, apoi pe același punct anatomic pe <b>referință</b>. Minim 3 perechi, cât mai depărtate (ex. 16, 11, 26).</div>
+        <div class="hint" id="ptsHint">Clic pe un punct pe <b style="color:#f0b46a">țintă</b>, apoi pe același punct anatomic pe <b>referință</b>. Minim 3 perechi, cât mai depărtate (ex. 16, 11, 26).</div>
         <div class="pairs" id="pairs"></div>
         <label class="tgl">Rafinare pe suprafață după<input type="checkbox" id="ptsRefine" checked></label>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn" data-a="ptsClear">Șterge punctele</button><button class="btn pri" data-a="ptsApply" id="bPtsApply" disabled>Aliniază</button></div>
@@ -306,7 +308,7 @@ canvas.hist{width:100%;height:90px;display:block}
 <div class="modal" id="chooser"><div class="glass"><h2>Unde adaug fișierele?</h2><div class="hint" id="chN"></div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-ch="ref">Referință</button><button class="btn pri" data-ch="tgt">Țintă</button></div></div></div>
 <div class="modal" id="help"><div class="glass" style="width:min(560px,92vw)"><h2>1LAB CAD Align — mod de lucru</h2>
-  <div class="hint" style="font-size:13px;line-height:1.7;color:var(--ink2)">
+  <div class="hint" id="helpBody" style="font-size:13px;line-height:1.7;color:var(--ink2)">
   <b>1.</b> Încarcă scanările de <b>referință</b> (cele în coordonatele proiectului exocad).<br>
   <b>2.</b> Încarcă scanările <b>țintă</b> (în alte coordonate). Dacă sunt exportate împreună, lasă „Țintele se mișcă în bloc”.<br>
   <b>3.</b> Apasă <b>Aliniază automat</b>. Dacă nu nimerește, folosește <b>Pe puncte</b> (3 perechi) sau <b>Manual</b>, apoi rafinează.<br>
@@ -827,7 +829,7 @@ function renderMeas(){const el=$('#meas');if(!el)return;el.innerHTML=meas.map((m
 function drawMeas(g){if(!meas.length&&!measPend)return;const m=projM();g.font='600 12px Inter,sans-serif';g.textAlign='center';
   const dot=(p,c)=>{const s=toScr(m,p.x,p.y,p.z);g.fillStyle=c;g.beginPath();g.arc(s[0],s[1],4,0,7);g.fill();return s};
   meas.forEach((ms,i)=>{const a=toScr(m,ms.a.x,ms.a.y,ms.a.z),b=toScr(m,ms.b.x,ms.b.y,ms.b.z);g.strokeStyle='#ffd24a';g.lineWidth=1.6;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();dot(ms.a,'#ffd24a');dot(ms.b,'#ffffff');
-    const t=`${i+1}: ${ms.t==='pr'&&ms.d>0?'+':''}${fmt(ms.d,3)} mm`,x=(a[0]+b[0])/2,y=(a[1]+b[1])/2-12,w=g.measureText(t).width+12;g.fillStyle='#000c';g.fillRect(x-w/2,y-11,w,17);g.fillStyle='#ffd24a';g.fillText(t,x,y+2)});
+    const t=`${i+1}: ${ms.t==='pr'&&ms.d>0?'+':''}${fmt(ms.d,3)} mm`,x0=0,x=(a[0]+b[0])/2,y=(a[1]+b[1])/2-12,w=g.measureText(T(t)).width+12;g.fillStyle='#000c';g.fillRect(x-w/2,y-11,w,17);g.fillStyle='#ffd24a';g.fillText(T(t),x,y+2)});
   if(measPend)dot(measPend,'#ffd24a')}
 function drawBrush(g){if(!brushOn()||!lastMouse)return;const r=(+$('#brushR').value||2)/worldPerPx();g.strokeStyle='#2ecbbd';g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.arc(lastMouse[0],lastMouse[1],Math.max(3,r),0,7);g.stroke();g.setLineDash([])}
 function computeDev(){
@@ -941,7 +943,7 @@ async function openProjectFile(file){try{await loadProject(await file.arrayBuffe
 async function loadProject(buf){
   const ent=await unzip(buf),pj=ent.find(e=>e.name==='project.json');if(!pj)throw new Error('Fișierul nu e un proiect 1LAB Align');
   const meta=JSON.parse(new TextDecoder().decode(pj.data)),F=Object.fromEntries(ent.map(e=>[e.name,e.data]));
-  if(objs.length&&!confirm('Deschizi proiectul? Scanările deschise acum se închid.'))return;
+  if(objs.length&&!confirm(T('Deschizi proiectul? Scanările deschise acum se închid.')))return;
   await busy('Se deschide proiectul…',async()=>{
     while(objs.length)removeObj(objs[0]);meas=[];measPend=null;undo=[];let bid=null,aid=null;
     for(const m of meta.objs){const f=m.files,col=f.col?new Float32Array(F[f.col]):null;
@@ -972,6 +974,104 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
   const v={'1':'front','2':'top','3':'bottom','4':'right','5':'left','0':'iso'}[e.key];if(v){setView(v);return}
   if(k==='f')fitAll();else if(k==='o')setOrtho(!ortho);else if(k==='b'){const b=$('#brushOn');b.checked=!b.checked;if(b.checked)setMeas('off')}else if(e.key==='Escape'){setMeas('off');$('#brushOn').checked=false;setMode('auto');$('#help').classList.remove('on');$('#chooser').classList.remove('on')}});
 
+/* ================= limba: RO / RU ================= */
+const RU={
+'Înapoi în 1lab':'Назад в 1lab','Referință':'Эталон','Țintă':'Цель','Deschide un proiect salvat (.1la)':'Открыть сохранённый проект (.1la)','Deschide proiect':'Открыть проект',
+'Salvează scanările, pozițiile, zonele și măsurătorile într-un fișier .1la':'Сохранить сканы, положения, зоны и измерения в файл .1la','Salvează proiect':'Сохранить проект',
+'Anulează ultima aliniere (Ctrl Z)':'Отменить последнее совмещение (Ctrl Z)','Anulează':'Отменить','Aliniază automat toate':'Совместить все автоматически','Exportă toate':'Экспортировать все','Ajutor':'Справка',
+'REFERINȚĂ':'ЭТАЛОН','ȚINTĂ':'ЦЕЛЬ','fixe':'неподвижные','+ Adaugă':'+ Добавить','Trage aici scanările de referință':'Перетащите сюда эталонные сканы','Trage aici scanările țintă':'Перетащите сюда целевые сканы',
+'de adus în coordonate':'перевести в координаты','Țintele au aceleași coordonate între ele: o singură transformare pentru toate':'Цели в одной системе координат: одна трансформация для всех','Țintele se mișcă în bloc':'Цели двигаются блоком',
+'Încarcă scanările de referință, apoi scanările țintă.':'Загрузите эталонные сканы, затем целевые.','Poți trage fișierele direct aici.':'Файлы можно перетащить прямо сюда.',
+'Frontal · 1':'Фронтально · 1','Frontal':'Фронтально','Ocluzal de sus · 2':'Окклюзионно сверху · 2','De sus':'Сверху','Ocluzal de jos · 3':'Окклюзионно снизу · 3','De jos':'Снизу','Lateral dreapta · 4':'Справа · 4','Dreapta':'Справа','Lateral stânga · 5':'Слева · 5','Stânga':'Слева','Perspectivă · 0':'Перспектива · 0','Izometric':'Изометрия',
+'Proiecție ortografică 1:1 / perspectivă · O':'Ортографическая проекция 1:1 / перспектива · O','ORTO':'ОРТО','Încadrează tot · F':'Показать всё · F','Încadrează':'Показать всё','Abatere mm':'Отклонение, мм','gri = fără suprapunere':'серый = нет перекрытия',
+'Aliniere':'Совмещение','Exactitate':'Точность','Secțiune':'Сечение','Export':'Экспорт','Mod':'Режим','Aliniază față de':'Совмещать с','Referințele':'Эталоны','Automat':'Авто','Pe puncte':'По точкам','Manual':'Вручную',
+'Găsește singur poziția, apoi rafinează pe suprafață (ICP). Funcționează și când ținta e doar o parte din referință.':'Сам находит положение, затем уточняет по поверхности (ICP). Работает и когда цель — только часть эталона.',
+'Aliniază ținta activă':'Совместить активную цель','Aliniază toate țintele':'Совместить все цели','Doar rafinare (sunt deja aproape)':'Только уточнение (уже близко)','Rafinare pe suprafață după':'Уточнить по поверхности после','Șterge punctele':'Удалить точки','Aliniază':'Совместить',
+'Trage în fereastra 3D pentru a muta ținta activă (sau tot blocul).':'Тяните в 3D-окне, чтобы двигать активную цель (или весь блок).','Clic stânga: deplasare · clic dreapta: rotire · Shift + stânga: rotire în planul ecranului. Rotița rămâne zoom.':'Левая кнопка: сдвиг · правая: вращение · Shift + левая: вращение в плоскости экрана. Колесо — масштаб.',
+'Adu ținta peste referință (centre)':'Наложить цель на эталон (по центрам)','Zone stabile':'Стабильные зоны',
+'Marchează cu pensula zonele care nu s-au schimbat între scanări (palat, dinți nepreparați) sau pe cele modificate, apoi alege ce folosește alinierea.':'Отметьте кистью зоны, которые не изменились между сканами (нёбо, непрепарированные зубы), или изменённые, затем выберите, что использовать при совмещении.',
+'Tot':'Всё','Doar marcate':'Только отмеч.','Fără marcate':'Без отмеч.','Pensulă activă (B)':'Кисть (B)','Pe referință':'На эталоне','Pe țintă':'На цели','Rază pensulă (mm)':'Радиус кисти (мм)','Arată zonele marcate':'Показывать отмеченные зоны',
+'Clic stânga și trage: marchezi · Shift + trage: ștergi · clic dreapta: rotești vederea. O scanare fără marcaj contează întreagă.':'Левая кнопка + тянуть: отметить · Shift + тянуть: стереть · правая кнопка: вращать вид. Скан без отметок учитывается целиком.',
+'Șterge marcajul':'Стереть отметки','Rezultat':'Результат','Încă nicio aliniere.':'Совмещений ещё не было.','Referințe folosite':'Используемые эталоны','Debifează scanările care nu trebuie să conteze (ex. o zonă modificată).':'Снимите галочку со сканов, которые не должны учитываться (напр. изменённая зона).',
+'Setări avansate ICP':'Расширенные настройки ICP','Puncte eșantion':'Точек выборки','Iterații':'Итераций','Distanță max. pereche (mm)':'Макс. расстояние пары (мм)','Respinge cele mai slabe (%)':'Отбросить худшие (%)',
+'Hartă de abatere':'Карта отклонений','Afișează harta pe ținte':'Показать карту на целях','Verde = suprapunere în toleranță. Roșu = ținta deasupra referinței, albastru = sub ea. Treci cu mouse-ul peste țintă pentru valoarea exactă.':'Зелёный = совпадение в допуске. Красный = цель выше эталона, синий = ниже. Наведите мышь на цель, чтобы увидеть точное значение.',
+'Statistică':'Статистика','Activează harta.':'Включите карту.','Activează secțiunea':'Включить сечение','Sagital':'Сагиттально','Orizontal':'Горизонтально','Vedere':'По виду','Poziția planului':'Положение плоскости','Poziție plan':'Положение плоскости',
+'Ascunde partea tăiată':'Скрыть отрезанную часть','Inversează partea':'Другая сторона','Doar conturul (ascunde suprafețele)':'Только контур (скрыть поверхности)','Privește secțiunea din față (orto)':'Смотреть на сечение спереди (орто)',
+'Conturul referinței e alb, al țintelor portocaliu. Apropie cu rotița ca să vezi distanța dintre linii.':'Контур эталона белый, целей — оранжевый. Приблизьте колесом, чтобы увидеть расстояние между линиями.',
+'Măsurare':'Измерение','Oprit':'Выкл.','2 puncte':'2 точки','La referință':'До эталона',
+'2 puncte: două clicuri. La referință: un clic pe țintă, distanța cea mai mică până la referință (+ deasupra, − dedesubt). Cu secțiunea activă, clicul se lipește de cel mai apropiat contur.':'2 точки: два клика. До эталона: один клик по цели — кратчайшее расстояние до эталона (+ выше, − ниже). При включённом сечении клик прилипает к ближайшему контуру.',
+'Șterge măsurătorile':'Удалить измерения','Denumire pentru exocad':'Имена для exocad','Nume caz / pacient':'Кейс / пациент','ex. 2026-12-22_Popescu':'напр. 2026-12-22_Popescu',
+'Alege ce e fiecare scanare. Fișierele devin Caz_Tip (ex. Popescu_UpperJaw.stl), într-un folder cu numele cazului, gata de încărcat în proiectul exocad.':'Укажите, что представляет каждый скан. Файлы получат имена Кейс_Тип (напр. Popescu_UpperJaw.stl) в папке с именем кейса, готовые к загрузке в проект exocad.',
+'Folder cu numele cazului':'Папка с именем кейса','Pune și referințele în export (neschimbate)':'Добавить в экспорт и эталоны (без изменений)','Export ținte aliniate':'Экспорт совмещённых целей','Format':'Формат','Ca originalul':'Как оригинал','STL binar':'STL двоичный','PLY binar (cu culori)':'PLY двоичный (с цветом)',
+'Sufix nume':'Суффикс имени','Include matricele de transformare (.txt)':'Добавить матрицы трансформации (.txt)','Exportă ținta activă':'Экспортировать активную цель','Exportă toate (.zip)':'Экспортировать все (.zip)',
+'Fișierele exportate au coordonatele noi, ale referinței. Le imporți în exocad peste proiectul existent, fără să-l reiei.':'Экспортированные файлы — в новых координатах эталона. Импортируйте их в exocad в существующий проект, не начиная его заново.',
+'Nicio scanare':'Нет сканов','Nicio scanare.':'Нет сканов.','mm':'мм','Se lucrează…':'Выполняется…','Unde adaug fișierele?':'Куда добавить файлы?','1LAB CAD Align — mod de lucru':'1LAB CAD Align — порядок работы','Am înțeles':'Понятно',
+'PLY fără vârfuri':'PLY без вершин','DCM criptat (3Shape). Exportă scanarea ca STL/PLY din aplicația scanerului.':'DCM зашифрован (3Shape). Экспортируйте скан как STL/PLY из программы сканера.','DCM fără geometrie citibilă':'В DCM нет читаемой геометрии','DCM: format necunoscut sau criptat':'DCM: неизвестный формат или зашифрован','DCM criptat sau necunoscut':'DCM зашифрован или неизвестен',
+'DCM: doar puncte (fețele sunt comprimate). Alinierea funcționează; exportul e nor de puncte PLY.':'DCM: только точки (грани сжаты). Совмещение работает; экспорт — облако точек PLY.','3MF fără model':'3MF без модели','Niciun fișier acceptat (STL, PLY, OBJ, OFF, 3MF, DCM, ZIP)':'Нет подходящих файлов (STL, PLY, OBJ, OFF, 3MF, DCM, ZIP)',
+'fișier gol':'пустой файл','nu s-a putut citi':'не удалось прочитать','Format neacceptat':'Формат не поддерживается','Antet PLY invalid':'Неверный заголовок PLY','ZIP invalid':'Неверный ZIP',
+'Clic: culoarea scanării / culoare fixă':'Клик: цвет скана / сплошной цвет','Culoare':'Цвет','Vizibil':'Видимость','Transparență':'Прозрачность','Revino la poziția inițială':'Вернуть в исходное положение','Resetează':'Сбросить','Elimină':'Удалить','RMS după aliniere':'RMS после совмещения','Are zone marcate':'Есть отмеченные зоны','zone':'зоны',
+'Nicio referință încă.':'Эталонов пока нет.','Încarcă întâi o referință':'Сначала загрузите эталон','Ținta activă e chiar baza. Alege altă țintă.':'Активная цель и есть база. Выберите другую цель.','Încarcă o țintă':'Загрузите цель',
+'Baza nu are puncte folosibile. Verifică zonele marcate.':'В базе нет пригодных точек. Проверьте отмеченные зоны.','Prea puține puncte pe țintă. Verifică zonele marcate.':'Слишком мало точек на цели. Проверьте отмеченные зоны.',
+'Aliniere…':'Совмещение…','Rafinare fină…':'Точное уточнение…','Eroare RMS (punct-suprafață)':'Ошибка RMS (точка–поверхность)','Puncte suprapuse (<0,25 mm)':'Совпавшие точки (<0,25 мм)','Față de':'Относительно','referințe':'эталонов','Zone':'Зоны','toată suprafața':'вся поверхность','doar marcate':'только отмеченные','fără cele marcate':'без отмеченных',
+'Metodă':'Метод','Timp':'Время','căutare globală + rafinare':'глобальный поиск + уточнение','rafinare':'уточнение','pe puncte':'по точкам','pe puncte + rafinare':'по точкам + уточнение',
+'Suprapunere bună. Verifică harta și secțiunea.':'Хорошее совмещение. Проверьте карту и сечение.','Verifică: poate ținta acoperă o zonă diferită sau trebuie aliniată pe puncte.':'Проверьте: возможно, цель покрывает другую зону или её нужно совместить по точкам.',
+'Mod manual: trage pentru a muta ținta · clic dreapta = rotire · Esc ieșire':'Ручной режим: тяните, чтобы двигать цель · правая кнопка = вращение · Esc выход','țintă ✓':'цель ✓','referință ✓':'эталон ✓','referință…':'эталон…','Nicio pereche.':'Пар нет.',
+'Alege o țintă':'Выберите цель','fără suprapunere':'нет перекрытия','Marcaj șters':'Отметки стёрты','Nu era nimic marcat':'Ничего не было отмечено',
+'Măsurare: clic pe primul punct, apoi pe al doilea · Esc ieșire':'Измерение: клик по первой точке, затем по второй · Esc выход','Măsurare: clic pe un punct al țintei; distanța până la referință · Esc ieșire':'Измерение: клик по точке цели; расстояние до эталона · Esc выход',
+'Clic pe o scanare':'Кликните по скану','Nicio referință':'Нет эталона','până la referință':'до эталона','Șterge':'Удалить','Nicio măsurătoare.':'Измерений нет.','Fără referință.':'Нет эталона.','toate țintele':'все цели',
+'Zonă suprapusă':'Зона перекрытия','Medie (semn)':'Среднее (со знаком)','Medie absolută':'Среднее по модулю','Maxim (în zona suprapusă)':'Максимум (в зоне перекрытия)',
+'Export…':'Экспорт…','Export pornit':'Экспорт запущен','Nicio țintă de exportat':'Нет целей для экспорта','— nume original —':'— исходное имя —','Maxilar · UpperJaw':'Верхняя челюсть · UpperJaw','Mandibulă · LowerJaw':'Нижняя челюсть · LowerJaw',
+'Maxilar situație / pre-op':'Верхняя, ситуация / до препарирования','Mandibulă situație / pre-op':'Нижняя, ситуация / до препарирования','Maxilar cu scan body':'Верхняя со скан-боди','Mandibulă cu scan body':'Нижняя со скан-боди','Gingie maxilar':'Десна верхняя','Gingie mandibulă':'Десна нижняя',
+'Wax-up maxilar':'Wax-up верхний','Wax-up mandibulă':'Wax-up нижний','Ocluzie (bite)':'Прикус (bite)','Lucrare / proteză':'Работа / протез','Nimic de salvat':'Нечего сохранять','Se salvează proiectul…':'Проект сохраняется…','Proiect salvat':'Проект сохранён',
+'Proiectul nu s-a putut deschide':'Не удалось открыть проект','Fișierul nu e un proiect 1LAB Align':'Файл не является проектом 1LAB Align','Se deschide proiectul…':'Проект открывается…','Deschizi proiectul? Scanările deschise acum se închid.':'Открыть проект? Открытые сейчас сканы будут закрыты.',
+'Nimic de anulat':'Нечего отменять','Anulat':'Отменено','Limba / Язык':'Limba / Язык'};
+const RUX=[
+ [/^Se încarcă (\d+) fișier\(e\)…$/,'Загрузка файлов: $1…'],
+ [/^(\d+) scanare\(i\) adăugată\(e\) la referință$/,'Добавлено сканов к эталонам: $1'],[/^(\d+) scanare\(i\) adăugată\(e\) la țintă$/,'Добавлено сканов к целям: $1'],
+ [/^(.+): nu s-a putut citi$/,'$1: не удалось прочитать'],
+ [/^(\S+) · ([\d.\s]+) triunghiuri$/,'$1 · $2 треуг.'],[/^(\S+) · ([\d.\s]+) puncte$/,'$1 · $2 точек'],
+ [/^(\d+) fixe$/,'$1 неподв.'],[/^(\d+) de aliniat$/,'$1 для совмещения'],
+ [/^Ținta: (.+)$/,'Цель: $1'],[/^Ref\. · (.+)$/,'Эт. · $1'],[/^Țintă · (.+)$/,'Цель · $1'],
+ [/^ref\. (\S+) · ținte (\S+)$/,'эт. $1 · цели $2'],
+ [/^(\d+) referință · (\d+) țintă(?: · activă: (.+))?$/,(m,a,b,c)=>`${a} эт. · ${b} цел.`+(c?` · активная: ${c}`:'')],
+ [/^Căutare poziție… (\d+)%$/,'Поиск положения… $1%'],[/^(\d+) ținte în bloc$/,'$1 целей блоком'],
+ [/^Punctul (\d+): clic pe ȚINTĂ$/,'Точка $1: клик по ЦЕЛИ'],[/^Punctul (\d+): clic pe același loc pe REFERINȚĂ$/,'Точка $1: клик по тому же месту на ЭТАЛОНЕ'],
+ [/^(\d+)% din țintă$/,'$1% цели'],[/^(\d+) fișiere exportate$/,'Экспортировано файлов: $1'],[/^Proiect deschis: (\d+) scanări$/,'Проект открыт: $1 сканов'],
+ [/^Δx (.+) Δy (.+) Δz (.+)$/,'Δx $1 Δy $2 Δz $3'],
+];
+let LANG='ro';const ORIG=new WeakMap(),SKIP=/^(SCRIPT|STYLE|symbol|svg|use|path)$/;
+function trS(s){if(LANG!=='ru'||!s)return s;const t=s.trim();if(!t)return s;let r=RU[t];
+  if(r===undefined){for(const [re,rep] of RUX)if(re.test(t)){r=t.replace(re,rep);break}}
+  if(r===undefined){if(/\d mm\b/.test(t))r=t.replace(/(\d) mm\b/g,'$1 мм');else return s}
+  return s.replace(t,r)}
+function trNode(n){
+  if(n.nodeType===3){const p=n.parentNode;if(!p||SKIP.test(p.nodeName)||p.closest('[data-noi18n]'))return;const v=n.nodeValue,r=trS(v);if(r!==v){if(!ORIG.has(n))ORIG.set(n,v);n.nodeValue=r}return}
+  if(n.nodeType!==1||SKIP.test(n.nodeName)||n.hasAttribute('data-noi18n'))return;
+  for(const a of ['title','aria-label','placeholder']){const v=n.getAttribute(a);if(v){const r=trS(v);if(r!==v){const o=ORIG.get(n)||{};if(!(a in o))o[a]=v;ORIG.set(n,o);n.setAttribute(a,r)}}}
+  for(const c of n.childNodes)trNode(c)}
+const BLOCK_RU={
+ ptsHint:'Клик по точке на <b style="color:#f0b46a">цели</b>, затем по той же анатомической точке на <b>эталоне</b>. Минимум 3 пары, как можно дальше друг от друга (напр. 16, 11, 26).',
+ helpBody:`<b>1.</b> Загрузите <b>эталонные</b> сканы (в координатах проекта exocad).<br>
+  <b>2.</b> Загрузите <b>целевые</b> сканы (в других координатах). Если они экспортированы вместе, оставьте «Цели двигаются блоком».<br>
+  <b>3.</b> Нажмите <b>Совместить автоматически</b>. Если не получилось — используйте <b>По точкам</b> (3 пары) или <b>Вручную</b>, затем уточните.<br>
+  <b>4.</b> Проверьте во вкладке <b>Точность</b> (карта и статистика) и в <b>Сечении</b>.<br>
+  <b>5.</b> <b>Экспортируйте</b> цели в новых координатах.<br><br>
+  <b>Стабильные зоны:</b> отметьте кистью неизменённые зоны и выберите «Только отмеченные», чтобы совмещение не учитывало препарирование, десну или новые работы.<br>
+  <b>Цель на цель:</b> в «Совмещать с» можно выбрать уже совмещённую цель (напр. сканы по этапам).<br>
+  <b>Проект:</b> «Сохранить проект» сохраняет всё (сканы, положения, зоны, измерения) в файл .1la.<br><br>
+  Клавиши: 1–5, 0 виды · F показать всё · O орто/перспектива · B кисть · Ctrl Z отменить совмещение · Esc выход из режима.<br>
+  DCM: читаются только незашифрованные файлы. Зашифрованные DCM (3Shape) экспортируйте как STL/PLY из программы сканера.`};
+const BLOCK_RO={};
+function setLang(l){
+  LANG=l;try{localStorage.setItem('align_lang',l)}catch(e){}document.documentElement.lang=l;$('#bLang').textContent=l==='ru'?'RO':'RU';
+  for(const id in BLOCK_RU){const el=$('#'+id);if(!el)continue;if(!(id in BLOCK_RO))BLOCK_RO[id]=el.innerHTML;el.innerHTML=l==='ru'?BLOCK_RU[id]:BLOCK_RO[id];el.setAttribute('data-noi18n','')}
+  if(l==='ru')trNode(document.body);
+  else{const w=document.createTreeWalker(document.body,5);let n;while((n=w.nextNode())){const o=ORIG.get(n);if(o===undefined)continue;if(n.nodeType===3)n.nodeValue=o;else for(const a in o)n.setAttribute(a,o[a]);ORIG.delete(n)}}}
+new MutationObserver(ms=>{if(LANG!=='ru')return;for(const m of ms){if(m.type==='characterData')trNode(m.target);else{for(const n of m.addedNodes)trNode(n);if(m.type==='attributes')trNode(m.target)}}})
+  .observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder']});
+const T=s=>trS(s);
+$('#bLang').onclick=()=>setLang(LANG==='ru'?'ro':'ru');
+
 /* ================= buclă ================= */
 function overlay(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.height);
   if(cvOn()&&secSegs.length){cam.updateMatrixWorld();const m=new M4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements,W=ov.width/2,H=ov.height/2;g.lineCap='round';
@@ -984,6 +1084,7 @@ function overlay(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.heigh
     g.fillStyle='#000c';g.beginPath();g.arc(x+12,y-12,9,0,7);g.fill();g.fillStyle=c;g.fillText(i+1,x+12,y-8)}})}
 R.setAnimationLoop(()=>{if(dirtyCol.size){for(const o of dirtyCol)refreshCol(o);dirtyCol.clear()}ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
 resize();renderLists();drawLegend();redrawPairs();setMode('auto');
+{let l=null;try{l=localStorage.getItem('align_lang')}catch(e){}if((l||(document.documentElement.dataset.ulang==='ru'?'ru':'ro'))==='ru')setLang('ru')}
 window.__align={objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
 })();
 </script>

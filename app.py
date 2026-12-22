@@ -2479,7 +2479,10 @@ def cam_lab_all_rows(at_cam_rows):
 def cad_align():
     """1LAB CAD Align: suprapunerea scanărilor (doar echipa internă, nu clienții). Aplicație de sine stătătoare, totul în browser."""
     with open(os.path.join(BASE_DIR, "templates", "cad", "align.html"), encoding="utf-8") as fh:
-        resp = Response(fh.read(), mimetype="text/html")
+        html = fh.read()
+    if lang_ru():   # tehnicienii cu interfața în rusă pornesc Align în rusă (se poate schimba din buton)
+        html = html.replace('<html lang="ro">', '<html lang="ro" data-ulang="ru">', 1)
+    resp = Response(html, mimetype="text/html")
     resp.headers["Cache-Control"] = "private, no-cache"
     return resp
 
