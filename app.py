@@ -81,6 +81,7 @@ PERMISSIONS = [
         ("production", "Producție: etape, scanare QR, etichete, atribuire tehnician"),
         ("work_log", "Își înregistrează manoperele (pentru salariu)"),
         ("stock", "Stoc materiale"),
+        ("cad", "1LAB CAD (suprapunere scanări)"),
     ]),
     ("Clienți", [
         ("crm", "Clinici (CRM)"),
@@ -106,7 +107,7 @@ OWNER_ONLY_PERMS = {"salaries", "reports", "finance", "dashboard", "accounting"}
 ROLE_DEFAULT_PERMS = {
     "tech": ["production", "work_log", "stock"],
     "reception": ["case_create", "production", "crm"],
-    "admin": [k for k in PERM_KEYS if k != "work_log"],
+    "admin": [k for k in PERM_KEYS if k not in ("work_log", "cad")],  # 1LAB CAD doar cui îl dă proprietarul
     "doctor": [],
 }
 
@@ -672,6 +673,20 @@ def migrate():
             cur |= {"case_create", "contacts"}
             db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
         db.execute("INSERT INTO app_meta (k, v) VALUES ('cam_staff_inbox', '1')")
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='cad_access_v1'").fetchone():
+        # 1LAB CAD: acces doar pentru proprietar (are toate drepturile) și Artiom Bondarev
+        for u in db.execute("SELECT id, name, role, perms FROM users WHERE role IN ('tech','reception','admin') AND active=1").fetchall():
+            nm = (u["name"] or "").lower()
+            if "bondarev" not in nm and "бондарев" not in nm:
+                continue
+            try:
+                cur = set(json.loads(u["perms"])) if u["perms"] else set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            except ValueError:
+                cur = set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            cur.add("cad")
+            db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('cad_access_v1', '1')")
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='inbox_tz_fix'").fetchone():
         # emailurile importate la început aveau ora serverului (UTC); le trecem pe ora Moldovei
@@ -2475,7 +2490,7 @@ def cam_lab_all_rows(at_cam_rows):
 
 
 @app.route("/cad/align")
-@roles_required(*STAFF_ROLES)
+@perm_required("cad")
 def cad_align():
     """1LAB CAD Align: suprapunerea scanărilor (doar echipa internă, nu clienții). Aplicație de sine stătătoare, totul în browser."""
     with open(os.path.join(BASE_DIR, "templates", "cad", "align.html"), encoding="utf-8") as fh:

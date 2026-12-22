@@ -87,7 +87,7 @@
         {% if can('notifications') %}<a href="{{ url_for('admin_notifications') }}" class="{{ 'on' if ep == 'admin_notifications' }}">Notificări</a>{% endif %}
         {% if is_owner() %}<a href="{{ url_for('admin_legal') }}" class="{{ 'on' if ep == 'admin_legal' }}">Confidențialitate și Termeni</a>{% endif %}
       {% endif %}
-      {% if is_lab() %}
+      {% if can('cad') %}
         <div class="sep">CAD</div>
         <a href="{{ url_for('cad_align') }}">1LAB CAD Align</a>
       {% endif %}
