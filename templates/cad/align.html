@@ -146,12 +146,13 @@ main{grid-template-columns:340px minmax(0,1fr) 320px}
 .fc .fs{display:block;font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fc.sel{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2)}
 .fc.hid img{opacity:.3}
-.fc .ck{position:absolute;top:9px;right:9px;width:19px;height:19px;border-radius:50%;background:#000a;border:1.5px solid #fff9;display:grid;place-items:center;font-size:11px;color:#fff;font-style:normal}
+.fc .th{position:relative}
+.fc .ck{position:absolute;top:5px;right:5px;width:19px;height:19px;border-radius:50%;background:#000a;border:1.5px solid #fff9;display:grid;place-items:center;font-size:11px;color:#fff;font-style:normal}
 .fc .ck.on{background:var(--acc2);border-color:var(--acc2)}
-.fc .mini{position:absolute;left:9px;top:9px;display:none;gap:2px}
+.fc .mini{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);display:none;gap:1px;padding:2px;border-radius:8px;background:#0b0c0ee6;box-shadow:0 2px 8px #0008}
 .fc:hover .mini{display:flex}
-.fc .mini button{width:22px;height:22px;border-radius:6px;background:#000b;display:grid;place-items:center;color:#ddd}
-.fc .mini button:hover{background:#000;color:#fff}.fc .mini svg{width:13px;height:13px}
+.fc .mini button{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:#cfd1d5}
+.fc .mini button:hover{background:#2a2d33;color:#fff}.fc .mini button[data-del]:hover{background:var(--acc);color:#fff}.fc .mini svg{width:13px;height:13px}
 .fc .ok{position:absolute;left:9px;bottom:42px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:7px;background:#1f3a2c;color:#9fdcbb}
 .fc.add{display:grid;place-items:center;border-style:dashed;color:var(--mute);font-size:12px;min-height:110px;text-align:center;padding:8px}
 .fc.add.wide{grid-column:1/-1;min-height:120px}
@@ -533,9 +534,9 @@ function cardHTML(o,actU){
   const sub=isR?(o.xtype&&xt?xt[1].split(' · ')[0]:o.ext.toUpperCase()):(o.rms!=null&&moved(o)?`✓ ${fmt(o.rms,3)} mm`:moved(o)?'mutat manual':o.ext.toUpperCase());
   const ck=isR?`<i class="ck ${o.use?'on':''}">${o.use?'✓':''}</i>`:`<i class="ck ${o.pick?'on':''}" data-pick="${o.id}" title="Bifează pentru a grupa">${o.pick?'✓':''}</i>`;
   const sel=isR?o.use:(!o.gid&&actU.includes(o));
-  return `<div class="fc ${sel?'sel':''} ${o.vis?'':'hid'}" data-card="${o.id}" ${isR?'':'draggable="true"'} title="${esc(o.name)}">${thumbImg(o)}
+  return `<div class="fc ${sel?'sel':''} ${o.vis?'':'hid'}" data-card="${o.id}" ${isR?'':'draggable="true"'} title="${esc(o.name)}"><div class="th">${thumbImg(o)}
   <div class="mini"><button data-eye="${o.id}" title="Arată / ascunde" aria-label="Vizibil">${svgI(o.vis?'i-eye':'i-eyeoff')}</button><button data-rst="${o.id}" title="Revino la poziția inițială" aria-label="Resetează">${svgI('i-reset')}</button><button data-del="${o.id}" title="Elimină" aria-label="Elimină">${svgI('i-x')}</button></div>
-  ${ck}<span class="fn">${esc(shortN(o))}</span><span class="fs">${esc(sub)}</span></div>`}
+  ${ck}</div><span class="fn">${esc(shortN(o))}</span><span class="fs">${esc(sub)}</span></div>`}
 function renderLists(){
   const a=act(),actU=unitOf(a),R_=refs(),T_=tgts(),U=units();
   $('#trRef').innerHTML=R_.map(o=>cardHTML(o,actU)).join('')+(R_.length?'<div class="fc add" data-a="impRef">+ Adaugă</div>':'<div class="fc add wide" data-a="impRef"><span>Trage aici fișierele din exocad<br><span class="hint">arcade · scan markeri · wax-up</span></span></div>');
