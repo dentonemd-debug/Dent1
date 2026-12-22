@@ -1346,7 +1346,7 @@ def lang_ru():
 def translate_ru(resp):
     """Tehnicienii care au ales rusa primesc paginile traduse (datele scrise de oameni rămân cum sunt)."""
     try:
-        if lang_ru() and resp.status_code < 400 and resp.mimetype == "text/html" and not resp.direct_passthrough:
+        if lang_ru() and request.endpoint != "cad_align" and resp.status_code < 400 and resp.mimetype == "text/html" and not resp.direct_passthrough:
             resp.set_data(i18n_ru.translate_html(resp.get_data(as_text=True)))
     except Exception as e:  # traducerea nu trebuie să strice pagina
         app.logger.warning("ru translate: %s", e)
@@ -2472,6 +2472,16 @@ def cam_lab_all_rows(at_cam_rows):
             r["cam_progress"] = "La 1LAB · " + (tracks_summary(case_tracks(c)) or "")
         out.append(r)
     return out
+
+
+@app.route("/cad/align")
+@roles_required(*STAFF_ROLES)
+def cad_align():
+    """1LAB CAD Align: suprapunerea scanărilor (doar echipa internă, nu clienții). Aplicație de sine stătătoare, totul în browser."""
+    with open(os.path.join(BASE_DIR, "templates", "cad", "align.html"), encoding="utf-8") as fh:
+        resp = Response(fh.read(), mimetype="text/html")
+    resp.headers["Cache-Control"] = "private, no-cache"
+    return resp
 
 
 @app.route("/cam/comenzi-1lab")
