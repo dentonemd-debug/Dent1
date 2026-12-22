@@ -131,6 +131,60 @@ details>div{display:grid;gap:8px;margin-top:8px}
 @keyframes sp{to{transform:rotate(360deg)}}
 canvas.hist{width:100%;height:90px;display:block}
 html[lang=ru] .tabs button{font-size:12px;letter-spacing:-.15px}
+/* ===== ecranul pe 4 pași ===== */
+main{grid-template-columns:340px minmax(0,1fr) 320px}
+.sec{padding:14px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+.sec.drop-over{background:#1b1215}
+.step{display:flex;align-items:center;gap:8px;font-weight:600}
+.step i{width:22px;height:22px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff;flex:none}
+.step .sh{font-weight:400;margin-left:auto;font-size:11.5px;color:var(--mute)}
+.tray{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fc{position:relative;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);padding:5px;cursor:pointer;user-select:none}
+.fc:hover{border-color:#454a53}
+.fc img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px;background:#14161a;pointer-events:none}
+.fc .fn{display:block;font-size:11px;font-weight:500;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc .fs{display:block;font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc.sel{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2)}
+.fc.hid img{opacity:.3}
+.fc .ck{position:absolute;top:9px;right:9px;width:19px;height:19px;border-radius:50%;background:#000a;border:1.5px solid #fff9;display:grid;place-items:center;font-size:11px;color:#fff;font-style:normal}
+.fc .ck.on{background:var(--acc2);border-color:var(--acc2)}
+.fc .mini{position:absolute;left:9px;top:9px;display:none;gap:2px}
+.fc:hover .mini{display:flex}
+.fc .mini button{width:22px;height:22px;border-radius:6px;background:#000b;display:grid;place-items:center;color:#ddd}
+.fc .mini button:hover{background:#000;color:#fff}.fc .mini svg{width:13px;height:13px}
+.fc .ok{position:absolute;left:9px;bottom:42px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:7px;background:#1f3a2c;color:#9fdcbb}
+.fc.add{display:grid;place-items:center;border-style:dashed;color:var(--mute);font-size:12px;min-height:110px;text-align:center;padding:8px}
+.fc.add.wide{grid-column:1/-1;min-height:120px}
+.gbox{border:1px solid var(--line2);border-radius:12px;padding:8px;display:grid;gap:8px}
+.gbox.grp{border-color:#5a1a27;background:#1b1215}
+.gbox.act{box-shadow:0 0 0 1.5px var(--acc2);border-color:var(--acc2)}
+.gbox.dragover{outline:2px dashed var(--acc2)}
+.gh2{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer}
+.gh2 b{font-size:12px}.gh2 .hint{font-size:11px}.gh2 button{margin-left:auto;color:var(--mute);font-size:11.5px}.gh2 button:hover{color:var(--ink)}
+.flow{display:grid;gap:8px}
+.box{border:1px solid var(--line2);border-radius:10px;padding:9px;display:flex;gap:9px;align-items:center;background:var(--bg0);min-height:58px}
+.box img{width:40px;height:40px;border-radius:6px;object-fit:cover;background:#14161a;flex:none}
+.box .t{display:grid;line-height:1.35;min-width:0}.box .t b{font-size:12.5px}.box .t span{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arrow{text-align:center;color:var(--mute);font-size:12px}
+.big{height:44px;font-size:14px}
+.res2{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:#13261c;border:1px solid #1f4a33}
+.res2.warn{background:#2b2312;border-color:#4d3d17}
+.res2 b{color:#9fdcbb;font-size:18px;white-space:nowrap;flex:none}
+#vp #toolPane canvas.hist{position:static;inset:auto;width:100%;height:90px}.res2.warn b{color:var(--warn)}
+.res2 span{font-size:12px;color:var(--ink2)}
+.rlist{display:grid;gap:6px;font-size:12.5px}
+.rlist div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--bg0);border:1px solid var(--line);cursor:pointer}
+.rlist div.act{border-color:var(--acc2)}
+.rlist .okc{color:var(--ok);font-weight:600;white-space:nowrap}.rlist .hint{white-space:nowrap}
+.lnk{color:var(--mute);font-size:12px;justify-self:start;padding:2px 0}.lnk:hover{color:var(--ink)}
+.tools{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:grid;gap:2px;padding:4px;z-index:3}
+#toolPane{position:absolute;left:62px;top:50%;transform:translateY(-50%);width:300px;max-height:calc(100% - 120px);overflow:auto;padding:12px;display:none;z-index:4}
+#toolPane.on{display:grid;gap:10px}
+#toolPane .tp{display:none;gap:10px}#toolPane .tp.on{display:grid}
+#toolPane h3{margin:0;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+#toolPane h3 button{color:var(--mute);font-size:14px}
+details.adv{padding:10px 14px}
+#expDlg>div{width:min(480px,94vw);max-height:90vh;overflow:auto}
 @media (max-width:1100px){main{grid-template-columns:260px minmax(0,1fr) 290px}}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -154,21 +208,19 @@ html[lang=ru] .tabs button{font-size:12px;letter-spacing:-.15px}
 <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></symbol>
 <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
 <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
+<symbol id="i-brush" viewBox="0 0 24 24"><path d="M14 4l6 6-8 8H6v-6z"/><path d="M11 7l6 6"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></symbol>
+<symbol id="i-cut" viewBox="0 0 24 24"><path d="M4 20L20 4"/><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 3"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16" opacity=".5"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
 </defs></svg>
 
 <header class="top">
   <a class="ibtn" href="/" title="Înapoi în 1lab" aria-label="Înapoi în 1lab" style="margin-left:-6px;margin-right:4px;text-decoration:none"><svg class="i"><use href="#i-back"/></svg></a><div class="logo"><i></i><b>1LAB</b><span>CAD</span><em>Align</em></div>
-  <button class="btn sm" data-a="impRef"><svg class="i"><use href="#i-up"/></svg>Referință</button>
-  <button class="btn sm" data-a="impTgt"><svg class="i"><use href="#i-up"/></svg>Țintă</button>
-  <span class="vsep"></span>
-  <button class="btn sm" data-a="projOpen" title="Deschide un proiect salvat (.1la)">Deschide proiect</button>
-  <button class="btn sm" data-a="projSave" title="Salvează scanările, pozițiile, zonele și măsurătorile într-un fișier .1la">Salvează proiect</button>
   <span class="sp"></span>
-  <button class="ibtn" data-a="undo" title="Anulează ultima aliniere (Ctrl Z)" aria-label="Anulează"><svg class="i"><use href="#i-undo"/></svg></button>
-  <span class="vsep"></span>
-  <button class="btn sm pri" data-a="autoAll">Aliniază automat toate</button>
-  <button class="btn sm" data-a="expAll"><svg class="i"><use href="#i-down"/></svg>Exportă toate</button>
+  <button class="btn sm" data-a="projOpen" title="Deschide un proiect salvat (.1la)">Deschide proiect</button>
+  <button class="btn sm" data-a="projSave" title="Salvează scanările, pozițiile, grupurile și măsurătorile într-un fișier .1la">Salvează proiect</button>
+  <button class="ibtn" data-a="undo" title="Anulează (Ctrl Z)" aria-label="Anulează"><svg class="i"><use href="#i-undo"/></svg></button>
   <button class="ibtn txt" id="bLang" title="Limba / Язык" data-noi18n>RU</button>
   <button class="ibtn" data-a="help" aria-label="Ajutor"><svg class="i"><use href="#i-help"/></svg></button>
   <input type="file" id="fRef" multiple hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm,.zip">
@@ -178,22 +230,20 @@ html[lang=ru] .tabs button{font-size:12px;letter-spacing:-.15px}
 
 <main>
 <aside id="left">
-  <section class="grp" id="gRef">
-    <div class="gh"><span class="tag ref">REFERINȚĂ</span><small id="cRef">fixe</small><button class="btn sm" data-a="impRef">+ Adaugă</button></div>
-    <div id="lRef"></div>
-    <div class="drop" data-drop="ref">Trage aici scanările de referință<br>STL · PLY · OBJ · OFF · 3MF · DCM · ZIP</div>
+  <section class="sec" data-drop="ref">
+    <div class="step"><i>1</i>Din exocad<span class="sh">bifate = bază</span></div>
+    <div class="tray" id="trRef"></div>
   </section>
-  <section class="grp" id="gTgt">
-    <div class="gh"><span class="tag tgt">ȚINTĂ</span><small id="cTgt">de adus în coordonate</small><button class="btn sm" data-a="impTgt">+ Adaugă</button></div>
-    <div id="lTgt"></div>
-    <div class="drop" data-drop="tgt">Trage aici scanările țintă</div>
-    <label class="tgl" title="Țintele au aceleași coordonate între ele: o singură transformare pentru toate">Țintele se mișcă în bloc<input type="checkbox" id="block" checked></label>
+  <section class="sec" data-drop="tgt" style="border-bottom:0">
+    <div class="step"><i>2</i>Scanări noi<span class="sh">ce aduci</span></div>
+    <div id="trTgt" style="display:grid;gap:10px"></div>
+    <div id="grpBar" style="display:grid;gap:6px"></div>
   </section>
 </aside>
 
 <section id="vp">
   <canvas id="gl" tabindex="0"></canvas><canvas id="ov"></canvas>
-  <div id="empty"><div><b>1LAB CAD Align</b><span>Încarcă scanările de referință, apoi scanările țintă.</span><span class="hint">Poți trage fișierele direct aici.</span></div></div>
+  <div id="empty"><div><b>1LAB CAD Align</b><span>1. Trage în stânga fișierele din exocad · 2. Trage scanările noi.</span><span class="hint">Poți trage fișierele și direct aici.</span></div></div>
   <div class="vbar glass">
     <button class="ibtn" data-v="front" title="Frontal · 1" aria-label="Frontal"><svg class="i"><use href="#i-front"/></svg></button>
     <button class="ibtn" data-v="top" title="Ocluzal de sus · 2" aria-label="De sus"><svg class="i"><use href="#i-top"/></svg></button>
@@ -204,9 +254,45 @@ html[lang=ru] .tabs button{font-size:12px;letter-spacing:-.15px}
     <span class="vsep"></span>
     <button class="ibtn txt" id="bOrtho" title="Proiecție ortografică 1:1 / perspectivă · O">ORTO</button>
     <button class="ibtn" data-a="fit" title="Încadrează tot · F" aria-label="Încadrează"><svg class="i"><use href="#i-fit"/></svg></button>
-    <span class="vsep"></span>
-    <button class="ibtn" id="bMove" title="Mută fișierele cu mouse-ul · M" aria-label="Mută"><svg class="i"><use href="#i-move"/></svg></button>
     <button class="ibtn txt" id="bCol" title="Culori distincte pentru fiecare fișier (altfel culori naturale)">CULORI</button>
+  </div>
+  <div class="tools glass">
+    <button class="ibtn" data-tool="dv" title="Hartă de abatere" aria-label="Hartă de abatere"><svg class="i"><use href="#i-map"/></svg></button>
+    <button class="ibtn" data-tool="cv" title="Secțiune" aria-label="Secțiune"><svg class="i"><use href="#i-cut"/></svg></button>
+    <button class="ibtn" data-tool="me" title="Măsoară" aria-label="Măsoară"><svg class="i"><use href="#i-ruler"/></svg></button>
+    <button class="ibtn" data-tool="zo" title="Zone stabile (B)" aria-label="Zone stabile"><svg class="i"><use href="#i-brush"/></svg></button>
+    <button class="ibtn" id="bMove" data-tool="mv" title="Mută manual (M)" aria-label="Mută manual"><svg class="i"><use href="#i-move"/></svg></button>
+  </div>
+  <div class="glass" id="toolPane">
+    <div class="tp" data-tp="dv"><h3>Hartă de abatere <button data-tclose aria-label="Închide">✕</button></h3>
+      <input type="checkbox" id="dvOn" hidden>
+      <div class="seg" id="sScale"><button data-s="0.05">±0,05</button><button data-s="0.1" class="on">±0,1</button><button data-s="0.2">±0,2</button><button data-s="0.5">±0,5</button></div>
+      <div class="hint">Verde = suprapunere în toleranță. Roșu = deasupra bazei, albastru = sub ea. Treci cu mouse-ul peste scanare pentru valoarea exactă.</div>
+      <div><b style="font-size:12px">Statistică</b> <span id="dvWho" class="hint"></span></div><div id="dvStats" class="hint">Activează harta.</div><canvas class="hist" id="hist" width="600" height="180"></canvas></div>
+    <div class="tp" data-tp="cv"><h3>Secțiune <button data-tclose aria-label="Închide">✕</button></h3>
+      <input type="checkbox" id="cvOn" hidden>
+      <div class="seg" id="sAxis"><button data-ax="x" class="on">Sagital</button><button data-ax="z">Frontal</button><button data-ax="y">Orizontal</button><button data-ax="v">Vedere</button></div>
+      <input type="range" id="cvPos" min="0" max="1000" value="500" aria-label="Poziția planului">
+      <div class="kv"><span>Poziție plan</span><span id="cvVal">—</span></div>
+      <label class="tgl">Ascunde partea tăiată<input type="checkbox" id="cvClip" checked></label>
+      <label class="tgl">Inversează partea<input type="checkbox" id="cvFlip"></label>
+      <label class="tgl">Doar conturul (ascunde suprafețele)<input type="checkbox" id="cvOnly"></label>
+      <button class="btn sm w" data-a="cvLook">Privește secțiunea din față (orto)</button>
+      <div class="hint">Conturul bazei e alb, al scanărilor noi colorat. Apropie cu rotița ca să vezi distanța dintre linii.</div></div>
+    <div class="tp" data-tp="me"><h3>Măsurare <button data-tclose aria-label="Închide">✕</button></h3>
+      <div class="seg" id="sMeas"><button data-me="off" class="on">Oprit</button><button data-me="pp">2 puncte</button><button data-me="pr">La referință</button></div>
+      <div class="hint">2 puncte: două clicuri. La referință: un clic pe scanare, distanța cea mai mică până la bază (+ deasupra, − dedesubt). Cu secțiunea activă, clicul se lipește de cel mai apropiat contur.</div>
+      <div id="meas" class="pairs meas"></div>
+      <button class="btn sm" data-a="measClear">Șterge măsurătorile</button></div>
+    <div class="tp" data-tp="zo"><h3>Zone stabile <span id="selInfo" class="hint"></span><button data-tclose aria-label="Închide">✕</button></h3>
+      <div class="hint">Marchează cu pensula zonele care nu s-au schimbat (palat, dinți nepreparați) sau pe cele modificate, apoi alege ce folosește suprapunerea.</div>
+      <div class="seg" id="sZone"><button data-z="off" class="on">Tot</button><button data-z="in">Doar marcate</button><button data-z="out">Fără marcate</button></div>
+      <input type="checkbox" id="brushOn" hidden>
+      <div class="seg" id="sBrushOn"><button data-bo="ref" class="on">Pe exocad</button><button data-bo="tgt">Pe scanări noi</button></div>
+      <div class="fl">Rază pensulă (mm)<input type="number" id="brushR" value="2" min="0.3" max="15" step="0.5"></div>
+      <label class="tgl">Arată zonele marcate<input type="checkbox" id="selShow" checked></label>
+      <div class="hint">Clic stânga și trage: marchezi · Shift + trage: ștergi · clic dreapta: rotești vederea.</div>
+      <button class="btn sm w" data-a="selClear">Șterge marcajul</button></div>
   </div>
   <div class="glass" id="legend"><b style="font-size:11px">Abatere mm</b><div class="lg"><div class="bar" id="lgBar"></div><div class="tk" id="lgTk"></div></div><span class="hint" style="font-size:10.5px">gri = fără suprapunere</span></div>
   <div id="tip" class="glass"></div>
@@ -214,115 +300,60 @@ html[lang=ru] .tabs button{font-size:12px;letter-spacing:-.15px}
 </section>
 
 <aside id="right">
-  <div class="tabs">
-    <button data-t="al" class="on">Aliniere</button><button data-t="dv">Exactitate</button><button data-t="cv">Secțiune</button><button data-t="ex">Export</button>
-  </div>
-  <div class="pane on" data-p="al">
-    <div class="card"><h3>Mod</h3>
-      <div class="fl w2">Aliniază față de<select id="base"><option value="ref">Referințele</option></select></div>
-      <div class="seg" id="sMode"><button data-m="auto" class="on">Automat</button><button data-m="pts">Pe puncte</button><button data-m="man">Manual</button></div>
-      <div id="mAuto" style="display:grid;gap:8px">
-        <div class="hint">Găsește singur poziția, apoi rafinează pe suprafață (ICP). Funcționează și când ținta e doar o parte din referință.</div>
-        <button class="btn pri w" data-a="autoAct">Aliniază ținta activă</button>
-        <button class="btn w" data-a="autoAll">Aliniază toate țintele</button>
-        <button class="btn w" data-a="refine">Doar rafinare (sunt deja aproape)</button>
-      </div>
-      <div id="mPts" style="display:none;gap:8px">
-        <div class="hint" id="ptsHint">Clic pe un punct pe <b style="color:#f0b46a">țintă</b>, apoi pe același punct anatomic pe <b>referință</b>. Minim 3 perechi, cât mai depărtate (ex. 16, 11, 26).</div>
-        <div class="pairs" id="pairs"></div>
-        <label class="tgl">Rafinare pe suprafață după<input type="checkbox" id="ptsRefine" checked></label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn" data-a="ptsClear">Șterge punctele</button><button class="btn pri" data-a="ptsApply" id="bPtsApply" disabled>Aliniază</button></div>
-      </div>
-      <div id="mMan" style="display:none;gap:8px">
-        <div class="hint">Trage în fereastra 3D pentru a muta ținta activă (sau tot blocul).<br>Clic stânga: deplasare · clic dreapta: rotire · Shift + stânga: rotire în planul ecranului. Rotița rămâne zoom.</div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
-          <button class="btn sm" data-rot="x">X 90°</button><button class="btn sm" data-rot="y">Y 90°</button><button class="btn sm" data-rot="z">Z 90°</button>
-        </div>
-        <button class="btn w" data-a="toRef">Adu ținta peste referință (centre)</button>
-      </div>
+  <section class="sec">
+    <div class="step"><i>3</i>Suprapune</div>
+    <div class="flow" id="flow"></div>
+    <button class="btn pri w big" data-a="autoAct">Suprapune automat</button>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" id="bPts" data-a="ptsMode">Pe 3 puncte</button><button class="btn sm" id="bMan" data-a="manMode">Manual</button></div>
+    <div id="ptsCard" class="card" style="display:none">
+      <div class="hint" id="ptsHint">Clic pe un punct pe <b style="color:#f0b46a">scanarea nouă</b>, apoi pe același punct anatomic pe <b>exocad</b>. Minim 3 perechi, cât mai depărtate (ex. 16, 11, 26).</div>
+      <div class="pairs" id="pairs"></div>
+      <label class="tgl">Rafinare pe suprafață după<input type="checkbox" id="ptsRefine" checked></label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" data-a="ptsClear">Șterge punctele</button><button class="btn sm pri" data-a="ptsApply" id="bPtsApply" disabled>Suprapune</button></div>
     </div>
-    <div class="card"><h3>Zone stabile <span id="selInfo" class="hint"></span></h3>
-      <div class="hint">Marchează cu pensula zonele care nu s-au schimbat între scanări (palat, dinți nepreparați) sau pe cele modificate, apoi alege ce folosește alinierea.</div>
-      <div class="seg" id="sZone"><button data-z="off" class="on">Tot</button><button data-z="in">Doar marcate</button><button data-z="out">Fără marcate</button></div>
-      <label class="tgl">Pensulă activă (B)<input type="checkbox" id="brushOn"></label>
-      <div class="seg" id="sBrushOn"><button data-bo="ref" class="on">Pe referință</button><button data-bo="tgt">Pe țintă</button></div>
-      <div class="fl">Rază pensulă (mm)<input type="number" id="brushR" value="2" min="0.3" max="15" step="0.5"></div>
-      <label class="tgl">Arată zonele marcate<input type="checkbox" id="selShow" checked></label>
-      <div class="hint">Clic stânga și trage: marchezi · Shift + trage: ștergi · clic dreapta: rotești vederea. O scanare fără marcaj contează întreagă.</div>
-      <button class="btn sm w" data-a="selClear">Șterge marcajul</button>
-    </div>
-    <div class="card"><h3>Rezultat <span id="resWho" class="hint"></span></h3><div id="res" class="res hint">Încă nicio aliniere.</div></div>
-    <div class="card"><h3>Referințe folosite</h3><div id="useRefs" style="display:grid;gap:6px"></div><div class="hint">Debifează scanările care nu trebuie să conteze (ex. o zonă modificată).</div></div>
-    <details class="card"><summary>Setări avansate ICP</summary><div>
-      <div class="fl">Puncte eșantion<input type="number" id="oN" value="4000" min="500" max="30000" step="500"></div>
-      <div class="fl">Iterații<input type="number" id="oIt" value="60" min="5" max="300"></div>
-      <div class="fl">Distanță max. pereche (mm)<input type="number" id="oMax" value="1.5" min="0.05" max="20" step="0.1"></div>
-      <div class="fl">Respinge cele mai slabe (%)<input type="number" id="oTrim" value="10" min="0" max="60"></div>
-    </div></details>
-  </div>
-  <div class="pane" data-p="dv">
-    <div class="card"><h3>Hartă de abatere</h3>
-      <label class="tgl">Afișează harta pe ținte<input type="checkbox" id="dvOn"></label>
-      <div class="seg" id="sScale"><button data-s="0.05">±0,05</button><button data-s="0.1" class="on">±0,1</button><button data-s="0.2">±0,2</button><button data-s="0.5">±0,5</button></div>
-      <div class="hint">Verde = suprapunere în toleranță. Roșu = ținta deasupra referinței, albastru = sub ea. Treci cu mouse-ul peste țintă pentru valoarea exactă.</div>
-    </div>
-    <div class="card"><h3>Statistică <span id="dvWho" class="hint"></span></h3><div id="dvStats" class="hint">Activează harta.</div><canvas class="hist" id="hist" width="600" height="180"></canvas></div>
-  </div>
-  <div class="pane" data-p="cv">
-    <div class="card"><h3>Secțiune</h3>
-      <label class="tgl">Activează secțiunea<input type="checkbox" id="cvOn"></label>
-      <div class="seg" id="sAxis"><button data-ax="x" class="on">Sagital</button><button data-ax="z">Frontal</button><button data-ax="y">Orizontal</button><button data-ax="v">Vedere</button></div>
-      <input type="range" id="cvPos" min="0" max="1000" value="500" aria-label="Poziția planului">
-      <div class="kv"><span>Poziție plan</span><span id="cvVal">—</span></div>
-      <label class="tgl">Ascunde partea tăiată<input type="checkbox" id="cvClip" checked></label>
-      <label class="tgl">Inversează partea<input type="checkbox" id="cvFlip"></label>
-      <label class="tgl">Doar conturul (ascunde suprafețele)<input type="checkbox" id="cvOnly"></label>
-      <button class="btn w" data-a="cvLook">Privește secțiunea din față (orto)</button>
-      <div class="hint">Conturul referinței e alb, al țintelor portocaliu. Apropie cu rotița ca să vezi distanța dintre linii.</div>
-    </div>
-    <div class="card"><h3>Măsurare</h3>
-      <div class="seg" id="sMeas"><button data-me="off" class="on">Oprit</button><button data-me="pp">2 puncte</button><button data-me="pr">La referință</button></div>
-      <div class="hint">2 puncte: două clicuri. La referință: un clic pe țintă, distanța cea mai mică până la referință (+ deasupra, − dedesubt). Cu secțiunea activă, clicul se lipește de cel mai apropiat contur.</div>
-      <div id="meas" class="pairs meas"></div>
-      <button class="btn sm" data-a="measClear">Șterge măsurătorile</button>
-    </div>
-  </div>
-  <div class="pane" data-p="ex">
-    <div class="card"><h3>Denumire pentru exocad</h3>
-      <div class="fl w2">Nume caz / pacient<input type="text" id="exCase" placeholder="ex. 2026-12-22_Popescu"></div>
-      <div class="hint">Alege ce e fiecare scanare. Fișierele devin Caz_Tip (ex. Popescu_UpperJaw.stl), într-un folder cu numele cazului, gata de încărcat în proiectul exocad.</div>
-      <div id="exTypes" style="display:grid;gap:6px"></div>
-      <label class="tgl">Folder cu numele cazului<input type="checkbox" id="exFolder" checked></label>
-      <label class="tgl">Pune și referințele în export (neschimbate)<input type="checkbox" id="exRefs"></label>
-    </div>
-    <div class="card"><h3>Export ținte aliniate</h3>
-      <div class="fl w2">Format<select id="exFmt"><option value="orig">Ca originalul</option><option value="stl">STL binar</option><option value="ply">PLY binar (cu culori)</option><option value="obj">OBJ</option></select></div>
-      <div class="fl">Sufix nume<input type="text" id="exSuf" value="_aligned" style="background:var(--bg0);border:1px solid var(--line);border-radius:6px;color:var(--ink);padding:4px 6px;font:inherit;font-size:12.5px"></div>
-      <label class="tgl">Include matricele de transformare (.txt)<input type="checkbox" id="exMat" checked></label>
-      <button class="btn pri w" data-a="expAct"><svg class="i"><use href="#i-down"/></svg>Exportă ținta activă</button>
-      <button class="btn w" data-a="expAll"><svg class="i"><use href="#i-down"/></svg>Exportă toate (.zip)</button>
-      <div class="hint">Fișierele exportate au coordonatele noi, ale referinței. Le imporți în exocad peste proiectul existent, fără să-l reiei.</div>
-    </div>
-  </div>
+    <div id="res"></div>
+  </section>
+  <section class="sec" style="border-bottom:0">
+    <div class="step"><i>4</i>Exportă</div>
+    <div class="rlist" id="units"></div>
+    <button class="btn pri w" data-a="expOpen"><svg class="i"><use href="#i-down"/></svg>Exportă ce e aliniat</button>
+    <button class="lnk" data-a="autoAll">Suprapune tot, pe rând</button>
+  </section>
+  <details class="adv"><summary>Setări avansate</summary><div>
+    <button class="btn sm w" data-a="refine">Doar rafinare (sunt deja aproape)</button>
+    <div class="fl">Puncte eșantion<input type="number" id="oN" value="4000" min="500" max="30000" step="500"></div>
+    <div class="fl">Iterații<input type="number" id="oIt" value="60" min="5" max="300"></div>
+    <div class="fl">Distanță max. pereche (mm)<input type="number" id="oMax" value="1.5" min="0.05" max="20" step="0.1"></div>
+    <div class="fl">Respinge cele mai slabe (%)<input type="number" id="oTrim" value="10" min="0" max="60"></div>
+  </div></details>
 </aside>
 </main>
 <footer class="status" id="status"><span id="stL">Nicio scanare</span><span id="stC"></span><span class="r" id="stR">mm</span></footer>
 <div id="toast" role="status"></div>
 <div class="busy" id="busy"><div class="glass"><span class="spin"></span><span id="busyT">Se lucrează…</span></div></div>
 <div class="modal" id="chooser"><div class="glass"><h2>Unde adaug fișierele?</h2><div class="hint" id="chN"></div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-ch="ref">Referință</button><button class="btn pri" data-ch="tgt">Țintă</button></div></div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-ch="ref">Din exocad</button><button class="btn pri" data-ch="tgt">Scanări noi</button></div></div></div>
+<div class="modal" id="expDlg"><div class="glass"><h2>Exportă pentru exocad</h2>
+  <div class="fl w2">Nume caz<input type="text" id="exCase" placeholder="ex. 2026-12-22_Popescu"></div>
+  <div id="exTypes" style="display:grid;gap:6px"></div>
+  <label class="tgl">Folder cu numele cazului în ZIP<input type="checkbox" id="exFolder" checked></label>
+  <label class="tgl">Pune și fișierele din exocad (neschimbate)<input type="checkbox" id="exRefs"></label>
+  <details><summary>Opțiuni</summary><div>
+    <div class="fl w2">Format<select id="exFmt"><option value="orig">Ca originalul</option><option value="stl">STL binar</option><option value="ply">PLY binar (cu culori)</option><option value="obj">OBJ</option></select></div>
+    <div class="fl w2">Sufix (fără nume de caz)<input type="text" id="exSuf" value="_aligned"></div>
+    <label class="tgl">Include matricele de transformare (.txt)<input type="checkbox" id="exMat" checked></label>
+  </div></details>
+  <div class="hint">Fișierele ies în coordonatele proiectului exocad: le încarci peste proiectul existent, fără să-l reiei.</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-a="expClose">Anulează</button><button class="btn pri" data-a="expGo" id="bExpGo">Exportă</button></div>
+</div></div>
 <div class="modal" id="help"><div class="glass" style="width:min(560px,92vw)"><h2>1LAB CAD Align — mod de lucru</h2>
   <div class="hint" id="helpBody" style="font-size:13px;line-height:1.7;color:var(--ink2)">
-  <b>1.</b> Încarcă scanările de <b>referință</b> (cele în coordonatele proiectului exocad).<br>
-  <b>2.</b> Încarcă scanările <b>țintă</b> (în alte coordonate). Dacă sunt exportate împreună, lasă „Țintele se mișcă în bloc”.<br>
-  <b>3.</b> Apasă <b>Aliniază automat</b>. Dacă nu nimerește, folosește <b>Pe puncte</b> (3 perechi) sau <b>Manual</b>, apoi rafinează.<br>
-  <b>4.</b> Verifică în <b>Exactitate</b> (hartă și statistică) și în <b>Secțiune</b>.<br>
-  <b>5.</b> <b>Exportă</b> țintele cu coordonatele noi.<br><br>
-  <b>Zone stabile:</b> marchează cu pensula zonele nemodificate și alege „Doar marcate”, ca alinierea să ignore preparațiile, gingia sau lucrările noi.<br>
-  <b>Țintă pe țintă:</b> la „Aliniază față de” poți alege o țintă deja aliniată (ex. scanări în etape).<br>
-  <b>Proiect:</b> „Salvează proiect” păstrează tot (scanări, poziții, zone, măsurători) într-un fișier .1la.<br><br>
-  <b>Mută (M):</b> apuci orice fișier cu mouse-ul și îl muți sau îl rotești; săgețile îl mută cu 0,1 mm, Q/E îl rotesc cu 1°.<br>
-  Taste: 1–5, 0 vederi · F încadrează · O orto/perspectivă · B pensulă · M mută · Ctrl Z anulează · Esc ieșire din mod.<br>
+  <b>1. Din exocad:</b> trage fișierele proiectului (arcade, scan markeri, wax-up). Cele bifate sunt baza peste care se suprapune.<br>
+  <b>2. Scanări noi:</b> trage noua mușcătură. Fișierele aduse împreună intră într-un <b>grup</b> și se mișcă împreună. Le poți separa, bifa și grupa altfel, sau trage dintr-un grup în altul.<br>
+  <b>3. Suprapune:</b> alege un grup sau o scanare și apasă <b>Suprapune automat</b>. Dacă nu nimerește: <b>Pe 3 puncte</b> sau <b>Manual</b>.<br>
+  <b>4. Exportă:</b> fișierele aliniate ies cu coordonatele proiectului exocad.<br><br>
+  Unelte (stânga, pe imagine): hartă de abatere, secțiune, măsurare, zone stabile, mutare manuală.<br>
+  Taste: 1–5, 0 vederi · F încadrează · O orto · M mută · B pensulă · săgeți 0,1 mm · Q/E 1° · Ctrl Z anulează · Esc ieșire.<br>
   DCM: se citesc doar fișierele necriptate. DCM-urile criptate (3Shape) se exportă ca STL/PLY din aplicația scanerului.</div>
   <button class="btn pri" data-a="help">Am înțeles</button></div></div>
 
@@ -461,8 +492,8 @@ function makeObj(d,name,grp){
   else{pts=true;mesh=new THREE.Points(g,new THREE.PointsMaterial({color,size:2,sizeAttenuation:false}))}
   if(grp==='tgt'){const m=mesh.material;m.polygonOffset=true;m.polygonOffsetFactor=-1;m.polygonOffsetUnits=-4}/* ținta aliniată se vede curat peste referință */
   mesh.matrixAutoUpdate=false;scene.add(mesh);
-  const o={id:++uid,name,grp,mesh,geom:g,color,pcolor,linCol,hasCol,useCol:hasCol,vis:true,op:1,use:true,pts,M:new M4(),M0:new M4(),rms:null,inl:null,ver:0,ext:(name.match(EXT)||['','stl'])[1].toLowerCase(),tris:d.idx?d.idx.length/3:0,nv:n,origCol:d.col?d.col.slice():null,sel:null,selN:0,selVer:0,xtype:''};
-  mesh.userData.o=o;objs.push(o);applyMat(o);return o;
+  const o={id:++uid,name,grp,mesh,geom:g,color,pcolor,linCol,hasCol,useCol:hasCol,vis:true,op:1,use:true,pts,M:new M4(),M0:new M4(),rms:null,inl:null,ver:0,ext:(name.match(EXT)||['','stl'])[1].toLowerCase(),tris:d.idx?d.idx.length/3:0,nv:n,gid:null,pick:false,thumb:null,origCol:d.col?d.col.slice():null,sel:null,selN:0,selVer:0,xtype:''};
+  mesh.userData.o=o;objs.push(o);applyMat(o);o.xtype=guessXT(name);makeThumb(o);return o;
 }
 const devActive=o=>o.grp==='tgt'&&dvOn()&&!!o.dev,selShown=o=>o.selN>0&&$('#selShow').checked;
 function applyMat(o){const m=o.mesh.material,vc=o.useCol||devActive(o)||selShown(o);m.color.set(vc?'#ffffff':dispCol(o)).convertSRGBToLinear();m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
@@ -473,39 +504,59 @@ async function addFiles(files,grp){
   const pj=files.find(f=>/\.1la$/i.test(f.name));if(pj){await openProjectFile(pj);return}
   for(const f of files){const buf=await f.arrayBuffer();if(/\.zip$/i.test(f.name)){for(const e of await unzip(buf))if(EXT.test(e.name))list.push({name:e.name.split('/').pop(),buf:e.data})}else if(EXT.test(f.name))list.push({name:f.name,buf})}
   if(!list.length){toast('Niciun fișier acceptat (STL, PLY, OBJ, OFF, 3MF, DCM, ZIP)');return}
-  const first=!objs.length;let added=0;
+  const first=!objs.length;let added=0;const newO=[];
   await busy(`Se încarcă ${list.length} fișier(e)…`,async()=>{
-    for(const it of list){try{const d=await readAny(it.name,it.buf);if(!d.pos.length)throw new Error('fișier gol');const o=makeObj(d,it.name,grp);added++;if(grp==='tgt'&&!actId)actId=o.id;if(d.note)toast(d.note,5000)}
+    for(const it of list){try{const d=await readAny(it.name,it.buf);if(!d.pos.length)throw new Error('fișier gol');const o=makeObj(d,it.name,grp);added++;newO.push(o);if(d.note)toast(d.note,5000)}
       catch(e){toast(`${it.name}: ${e.message||'nu s-a putut citi'}`,5000)}await sleep(5)}
   });
+  if(grp==='tgt'&&newO.length){if(newO.length>1){const g=nextGid();newO.forEach(o=>o.gid=g)}actId=newO[0].id}
   idxCache={};renderLists();if(first||added)fitAll();if(dvOn())computeDev();if(cvOn())updateSection();
-  if(added)toast(`${added} scanare(i) adăugată(e) la ${grp==='ref'?'referință':'țintă'}`);
+  if(added)toast(`${added} fișier(e) adăugat(e) ${grp==='ref'?'din exocad':'la scanări noi'}`);
 }
 function removeObj(o){scene.remove(o.mesh);o.geom.dispose();o.mesh.material.dispose();objs.splice(objs.indexOf(o),1);if(actId===o.id)actId=(tgts()[0]||{}).id||null;idxCache={};clearPairs();renderLists();updateSection();if(dvOn())computeDev()}
 
 /* ================= liste ================= */
 const svgI=id=>`<svg class="i"><use href="#${id}"/></svg>`;
-function rowHTML(o){
-  const meta=`${o.ext.toUpperCase()} · ${o.pts?o.nv.toLocaleString('ro')+' puncte':o.tris.toLocaleString('ro')+' triunghiuri'}`;
-  const r=o.grp==='tgt'&&o.rms!=null?`<span class="rms ${o.inl<.6||o.rms>.08?'w':''}" title="RMS după aliniere">${fmt(o.rms,3)}</span>`:'';
-  const zt=o.selN?` <span class="tagz" title="Are zone marcate">zone</span>`:'';
-  return `<div class="row ${o.id===actId?'act':''}" data-id="${o.id}"><span class="dot ${o.useCol?'sc':''}" style="--c:${dispCol(o)}" data-col="${o.id}" title="${o.hasCol?'Clic: culoarea scanării / culoare fixă':'Culoare'}"></span>
-  <button class="ibtn" data-eye="${o.id}" aria-label="Vizibil" style="width:26px;height:26px">${svgI(o.vis?'i-eye':'i-eyeoff')}</button>
-  <div class="nm"><b title="${esc(o.name)}">${esc(o.name)}</b><span>${meta} ${r}${zt}</span></div>
-  <div class="ops"><input class="op" type="range" min="0.1" max="1" step="0.05" value="${o.op}" data-op="${o.id}" style="--p:${(o.op-.1)/.9*100}%" aria-label="Transparență">
-  <button class="ibtn" data-rst="${o.id}" title="Revino la poziția inițială" aria-label="Resetează">${svgI('i-reset')}</button>
-  <button class="ibtn" data-del="${o.id}" title="Elimină" aria-label="Elimină">${svgI('i-x')}</button></div></div>`;
-}
+/* ===== grupuri, carduri, pașii 3–4 ===== */
+function unitOf(o){return o&&o.gid?tgts().filter(x=>x.gid===o.gid):(o?[o]:[])}
+function units(){const U=[],seen=new Set();for(const o of tgts())if(o.gid&&!seen.has(o.gid)){seen.add(o.gid);U.push({key:'g'+o.gid,gid:o.gid,L:tgts().filter(x=>x.gid===o.gid)})}
+  U.sort((a,b)=>a.gid.localeCompare(b.gid));for(const o of tgts())if(!o.gid)U.push({key:'o'+o.id,L:[o]});return U}
+const moved=o=>!o.M.equals(o.M0);
+function nextGid(){const used=new Set(tgts().map(o=>o.gid));for(const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')if(!used.has(c))return c;return 'G'+uid}
+const unitTitle=L=>L[0].gid?`Grupul ${L[0].gid}`:L[0].name.replace(/\.[^.]+$/,'');
+const shortN=o=>o.name.replace(/\.[^.]+$/,'');
+function guessXT(n){n=n.toLowerCase();const up=/upper|maxil|superior|\bsus\b/.test(n),lo=/lower|mandib|inferior|\bjos\b/.test(n),j=up?'UpperJaw':lo?'LowerJaw':'';
+  if(/scan.?body|marker/.test(n))return j?j+'-ScanBody':'';if(/ging/.test(n))return j?j+'-Gingiva':'';if(/wax/.test(n))return j?j+'-WaxUp':'';if(/pre.?op|situ/.test(n))return j?j+'-PreOp':'';if(/bite|ocluz|occlu|antag/.test(n))return 'Bite';return j}
+const thumbImg=o=>o&&o.thumb?`<img src="${o.thumb}" alt="">`:'<img alt="">';
+function cardHTML(o,actU){
+  const isR=o.grp==='ref',xt=XT.find(x=>x[0]===o.xtype);
+  const sub=isR?(o.xtype&&xt?xt[1].split(' · ')[0]:o.ext.toUpperCase()):(o.rms!=null&&moved(o)?`✓ ${fmt(o.rms,3)} mm`:moved(o)?'mutat manual':o.ext.toUpperCase());
+  const ck=isR?`<i class="ck ${o.use?'on':''}">${o.use?'✓':''}</i>`:`<i class="ck ${o.pick?'on':''}" data-pick="${o.id}" title="Bifează pentru a grupa">${o.pick?'✓':''}</i>`;
+  const sel=isR?o.use:(!o.gid&&actU.includes(o));
+  return `<div class="fc ${sel?'sel':''} ${o.vis?'':'hid'}" data-card="${o.id}" ${isR?'':'draggable="true"'} title="${esc(o.name)}">${thumbImg(o)}
+  <div class="mini"><button data-eye="${o.id}" title="Arată / ascunde" aria-label="Vizibil">${svgI(o.vis?'i-eye':'i-eyeoff')}</button><button data-rst="${o.id}" title="Revino la poziția inițială" aria-label="Resetează">${svgI('i-reset')}</button><button data-del="${o.id}" title="Elimină" aria-label="Elimină">${svgI('i-x')}</button></div>
+  ${ck}<span class="fn">${esc(shortN(o))}</span><span class="fs">${esc(sub)}</span></div>`}
 function renderLists(){
-  $('#lRef').innerHTML=refs().map(rowHTML).join('');$('#lTgt').innerHTML=tgts().map(rowHTML).join('');
-  $('#cRef').textContent=refs().length?`${refs().length} fixe`:'fixe';$('#cTgt').textContent=tgts().length?`${tgts().length} de aliniat`:'de adus în coordonate';
-  $('#useRefs').innerHTML=refs().length?refs().map(o=>`<label class="tgl">${esc(o.name)}<input type="checkbox" data-use="${o.id}" ${o.use?'checked':''}></label>`).join(''):'<span class="hint">Nicio referință încă.</span>';
+  const a=act(),actU=unitOf(a),R_=refs(),T_=tgts(),U=units();
+  $('#trRef').innerHTML=R_.map(o=>cardHTML(o,actU)).join('')+(R_.length?'<div class="fc add" data-a="impRef">+ Adaugă</div>':'<div class="fc add wide" data-a="impRef"><span>Trage aici fișierele din exocad<br><span class="hint">arcade · scan markeri · wax-up</span></span></div>');
+  let h='';
+  for(const u of U)if(u.gid)h+=`<div class="gbox grp ${actU[0]&&actU[0].gid===u.gid?'act':''}" data-gdrop="${u.gid}"><div class="gh2" data-unit="${u.key}"><b>Grupul ${u.gid}</b><span class="hint">se mișcă împreună</span><button data-ungroup="${u.gid}">Separă</button></div><div class="tray">${u.L.map(o=>cardHTML(o,actU)).join('')}</div></div>`;
+  const singles=T_.filter(o=>!o.gid);
+  if(T_.length)h+=`<div class="gbox" data-gdrop=""><div class="gh2"><b>Singure</b><span class="hint">fiecare se suprapune separat</span></div><div class="tray">${singles.map(o=>cardHTML(o,actU)).join('')}<div class="fc add" data-a="impTgt">+ Adaugă</div></div></div>`;
+  else h='<div class="tray"><div class="fc add wide" data-a="impTgt"><span>Trage aici noua mușcătură<br><span class="hint">sau alte scanări noi</span></span></div></div>';
+  $('#trTgt').innerHTML=h;
+  const P=T_.filter(o=>o.pick);
+  $('#grpBar').innerHTML=P.length>=2?`<button class="btn sm pri" data-a="groupPick">Grupează (${P.length})</button><button class="lnk" data-a="unpick">Debifează</button>`:P.length===1?`<button class="lnk" data-a="unpick">Debifează</button>`:(T_.length>=2?'<span class="hint">Bifează 2+ scanări (cercul din colț) ca să le grupezi, sau trage o scanare dintr-un grup în altul.</span>':'');
+  const B=R_.filter(o=>o.use);
+  $('#flow').innerHTML=(actU.length?`<div class="box">${thumbImg(actU[0])}<div class="t"><b>${esc(unitTitle(actU))}</b><span>${actU.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Alege ce muți</b><span>un grup sau o scanare din stânga</span></div></div>')
+    +'<div class="arrow">↓ peste</div>'
+    +(B.length?`<div class="box">${thumbImg(B[0])}<div class="t"><b>${B.length===1?'Un fișier exocad':B.length+' fișiere exocad'}</b><span>${B.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Bifează fișiere din exocad</b><span>baza peste care se suprapune</span></div></div>');
+  $('#units').innerHTML=U.map(u=>{const r=u.L[0];const st=r.rms!=null&&moved(r)?`<span class="okc">✓ ${fmt(r.rms,3)} mm</span>`:moved(r)?'<span class="okc">✓ manual</span>':'<span class="hint">nealiniat</span>';
+    return `<div class="${u.L.includes(a)?'act':''}" data-unit="${u.key}"><span>${esc(unitTitle(u.L))}</span>${st}</div>`}).join('')||'<span class="hint">Nimic încă.</span>';
   $('#empty').style.display=objs.length?'none':'grid';
-  const bs=$('#base'),bv=bs.value;bs.innerHTML='<option value="ref">Referințele</option>'+tgts().map(o=>`<option value="${o.id}">Ținta: ${esc(o.name)}</option>`).join('');bs.value=[...bs.options].some(x=>x.value===bv)?bv:'ref';
-  $('#exTypes').innerHTML=objs.map(o=>`<div class="fl w2"><span title="${esc(o.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${o.grp==='ref'?'Ref.':'Țintă'} · ${esc(o.name)}</span><select data-xt="${o.id}">${XT.map(([v,l])=>`<option value="${v}" ${o.xtype===v?'selected':''}>${l}</option>`).join('')}</select></div>`).join('')||'<span class="hint">Nicio scanare.</span>';
-  const pc=L=>{let a=0,b=0;for(const o of L){a+=o.selN;b+=o.nv}return a?Math.max(1,Math.round(a/b*100))+'%':'—'};$('#selInfo').textContent=objs.some(o=>o.selN)?`ref. ${pc(baseObjsAll())} · ținte ${pc(tgts().filter(o=>o.id!==baseId()))}`:'';
-  renderMeas();
-  const a=act();$('#stL').textContent=`${refs().length} referință · ${tgts().length} țintă`+(a?` · activă: ${a.name}`:'');
+  $('#stL').textContent=`${R_.length} exocad · ${T_.length} scanări noi`;
+  {const pc=L=>{let x=0,y=0;for(const o of L){x+=o.selN;y+=o.nv}return x?Math.max(1,Math.round(x/y*100))+'%':'—'};$('#selInfo').textContent=objs.some(o=>o.selN)?`exocad ${pc(R_)} · noi ${pc(T_)}`:''}
+  renderMeas();showRes();
 }
 const byId=id=>objs.find(o=>o.id===+id);
 document.addEventListener('click',e=>{
@@ -515,6 +566,12 @@ document.addEventListener('click',e=>{
   if((el=t.closest('[data-rst]'))){const o=byId(el.dataset.rst);pushUndo();setM(o,o.M0);o.rms=null;renderLists();afterMove();return}
   if((el=t.closest('[data-col]'))){const o=byId(el.dataset.col);if(o.hasCol)o.useCol=!o.useCol;else{o.pcolor=PAL[(PAL.indexOf(o.pcolor)+1)%PAL.length];if(!distinct)setDistinct(true)}
     if(dvOn()&&o.grp==='tgt')computeDev();else refreshCol(o);renderLists();updateSection();return}
+  if((el=t.closest('[data-pick]'))){const o=byId(el.dataset.pick);o.pick=!o.pick;renderLists();return}
+  if((el=t.closest('[data-ungroup]'))){const g=el.dataset.ungroup;tgts().forEach(o=>{if(o.gid===g)o.gid=null});renderLists();return}
+  if((el=t.closest('[data-tclose]'))){if(curTool&&toolOn(curTool))toolClick(curTool);else{curTool=null;syncTools()}return}
+  if((el=t.closest('[data-tool]'))){toolClick(el.dataset.tool);return}
+  if((el=t.closest('[data-card]'))){const o=byId(el.dataset.card);if(!o)return;if(o.grp==='ref'){o.use=!o.use;idxCache={};if(dvOn())computeDev();updateSection()}else{actId=o.id;clearPairs()}renderLists();if(dvOn())showDevStats();return}
+  if((el=t.closest('[data-unit]'))){const k=el.dataset.unit,u=units().find(x=>x.key===k);if(u){actId=u.L[0].id;clearPairs();renderLists();if(dvOn())showDevStats()}return}
   if((el=t.closest('.row'))&&!t.closest('input')){const o=byId(el.dataset.id);if(o.grp==='tgt'){actId=o.id;renderLists();showRes(o);if(dvOn())showDevStats()}return}
   if((el=t.closest('[data-a]'))){ACT[el.dataset.a]&&ACT[el.dataset.a]();return}
   if((el=t.closest('[data-v]'))){setView(el.dataset.v);return}
@@ -535,7 +592,8 @@ document.addEventListener('input',e=>{const t=e.target;
 });
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.use){byId(t.dataset.use).use=t.checked;idxCache={};if(dvOn())computeDev()}
-  if(t.dataset.xt){byId(t.dataset.xt).xtype=t.value}
+  if(t.dataset.xt){byId(t.dataset.xt).xtype=t.value;renderLists()}
+  if(t.id==='exRefs')renderExp();
   if(t.id==='base'){idxCache={};clearPairs();if(dvOn())computeDev();updateSection();renderLists()}
   if(t.id==='selShow')objs.forEach(refreshCol);
   if(t.id==='fProj'&&t.files[0]){openProjectFile(t.files[0]);t.value=''}
@@ -544,8 +602,13 @@ document.addEventListener('change',e=>{const t=e.target;
 });
 /* drag & drop */
 let pendingDrop=[];
-$$('[data-drop]').forEach(z=>{z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});z.addEventListener('dragleave',()=>z.classList.remove('over'));
-  z.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();z.classList.remove('over');addFiles([...e.dataTransfer.files],z.dataset.drop)})});
+document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.fc[draggable]');if(!c)return;e.dataTransfer.setData('text/x-align',c.dataset.card);e.dataTransfer.effectAllowed='move'});
+const clrDrag=()=>{$$('.gbox.dragover').forEach(x=>x.classList.remove('dragover'));$$('.drop-over').forEach(x=>x.classList.remove('drop-over'))};
+$$('[data-drop]').forEach(z=>{z.addEventListener('dragover',e=>{e.preventDefault();clrDrag();if(e.dataTransfer.types.includes('text/x-align')){const gb=e.target.closest('[data-gdrop]');if(gb)gb.classList.add('dragover')}else z.classList.add('drop-over')});
+  z.addEventListener('dragleave',e=>{if(!z.contains(e.relatedTarget))clrDrag()});
+  z.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();clrDrag();const id=e.dataTransfer.getData('text/x-align');
+    if(id){const gb=e.target.closest('[data-gdrop]'),o=byId(id);if(gb&&o&&o.grp==='tgt'){o.gid=gb.dataset.gdrop||null;actId=o.id;renderLists()}return}
+    addFiles([...e.dataTransfer.files],z.dataset.drop)})});
 vp.addEventListener('dragover',e=>e.preventDefault());
 vp.addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files];if(!f.length)return;const pj=f.find(x=>/\.1la$/i.test(x.name));if(pj){openProjectFile(pj);return}if(!refs().length){addFiles(f,'ref');return}pendingDrop=f;$('#chN').textContent=f.map(x=>x.name).join(', ');$('#chooser').classList.add('on')});
 $('#fRef').onchange=e=>{addFiles([...e.target.files],'ref');e.target.value=''};$('#fTgt').onchange=e=>{addFiles([...e.target.files],'tgt');e.target.value=''};
@@ -581,7 +644,7 @@ class KD{constructor(P){this.P=P;const n=P.length/3;this.n=n;const id=new Uint32
     if(dd<this.bd){this.bd=dd;this.bi=i}const ax=d%3,df=(ax===0?this.qx:ax===1?this.qy:this.qz)-P[i*3+ax];
     if(df<0){this.s(lo,k,d+1);if(df*df<this.bd)this.s(k+1,hi,d+1)}else{this.s(k+1,hi,d+1);if(df*df<this.bd)this.s(lo,k,d+1)}}}
 /* baza alinierii: referințele bifate sau o altă țintă */
-const baseId=()=>{const v=$('#base').value;return v==='ref'?null:+v},baseIsRef=()=>baseId()===null;
+const baseId=()=>null,baseIsRef=()=>true;
 function baseObjs(){const b=baseId();return b===null?refs().filter(o=>o.use):[byId(b)].filter(Boolean)}
 function baseObjsAll(){const b=baseId();return b===null?refs():[byId(b)].filter(Boolean)}
 const zoneMode=()=>($('#sZone .on')||{dataset:{z:'off'}}).dataset.z;
@@ -684,7 +747,7 @@ async function globalAlign(S,opt,progress){
 }
 function optsFromUI(){return {N:+$('#oN').value||4000,it:+$('#oIt').value||60,maxD:+$('#oMax').value||1.5,trim:(+$('#oTrim').value||0)/100,minD:.12}}
 /* ținte implicate: blocul sau doar ținta */
-function moveSet(o){return $('#block').checked&&baseIsRef()?tgts():[o]}
+function moveSet(o){return unitOf(o)}
 let undo=[];
 function pushUndo(){undo.push(objs.map(o=>[o.id,o.M.clone(),o.rms,o.inl]));if(undo.length>30)undo.shift()}
 async function alignTargets(list,mode){
@@ -711,21 +774,19 @@ async function alignTargets(list,mode){
 }
 let lastRes=null;
 function showRes(){
-  const r=lastRes;if(!r){$('#res').innerHTML='Încă nicio aliniere.';return}
-  const ok=r.frac>.6&&r.rms<.08;
-  $('#resWho').textContent=r.n>1?`${r.n} ținte în bloc`:r.names[0];
-  $('#res').innerHTML=`<div class="kv"><span>Eroare RMS (punct-suprafață)</span><span class="${r.rms<.05?'good':r.rms<.1?'':'bad'}">${fmt(r.rms,3)} mm</span>
-  <span>Puncte suprapuse (&lt;0,25 mm)</span><span class="${r.frac>.6?'good':'bad'}">${Math.round(r.frac*100)}%</span><span>Față de</span><span>${esc(r.base||'referințe')}</span><span>Zone</span><span>${{off:'toată suprafața',in:'doar marcate',out:'fără cele marcate'}[r.zone||'off']}</span><span>Metodă</span><span>${r.how}</span><span>Timp</span><span>${(r.ms/1000).toFixed(1)} s</span></div>
-  <div class="${ok?'good':'bad'}" style="margin-top:6px">${ok?'Suprapunere bună. Verifică harta și secțiunea.':'Verifică: poate ținta acoperă o zonă diferită sau trebuie aliniată pe puncte.'}</div>`;
+  const U=unitOf(act()),o=U[0];if(!o||o.rms==null||!moved(o)){$('#res').innerHTML='';return}
+  const ok=o.inl>.6&&o.rms<.08;
+  $('#res').innerHTML=`<div class="res2 ${ok?'':'warn'}"><b>${fmt(o.rms,3)} mm</b><span>${ok?`Suprapus · ${Math.round(o.inl*100)}% din suprafață sub 0,25 mm`:'Verifică harta: poate acoperă altă zonă. Încearcă și Pe 3 puncte.'}</span></div>`;
 }
 function afterMove(){renderLists();if(dvOn())computeDev();if(cvOn())updateSection();redrawPairs()}
 
 /* ================= pe puncte ================= */
 let mode='auto',pairs=[],pickNext='tgt';
-function setMode(m){mode=m;if(m!=='auto'&&typeof measMode!=='undefined'&&measMode!=='off')setMeas('off');$$('#sMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('#mAuto').style.display=m==='auto'?'grid':'none';$('#mPts').style.display=m==='pts'?'grid':'none';$('#mMan').style.display=m==='man'?'grid':'none';
-  const mb=$('#modeBar');if(m==='pts'){mb.style.display='block';pickMsg()}else if(m==='man'){mb.style.display='block';mb.textContent='Mod manual: trage pentru a muta ținta · clic dreapta = rotire · Esc ieșire'}else mb.style.display='none';
-  ctl.enabled=true}
-function pickMsg(){$('#modeBar').textContent=pickNext==='tgt'?`Punctul ${pairs.length+1}: clic pe ȚINTĂ`:`Punctul ${pairs.length}: clic pe același loc pe REFERINȚĂ`}
+function setMode(m){if(m==='man'){setMoveTool(!moveTool);return}
+  mode=m;if(m!=='auto'&&measMode!=='off')setMeas('off');if(m==='pts'&&moveTool)setMoveTool(false);
+  $('#ptsCard').style.display=m==='pts'?'grid':'none';$('#bPts').classList.toggle('on',m==='pts');
+  const mb=$('#modeBar');if(m==='pts'){mb.style.display='block';pickMsg()}else if(!moveTool&&measMode==='off')mb.style.display='none';ctl.enabled=true}
+function pickMsg(){$('#modeBar').textContent=pickNext==='tgt'?`Punctul ${pairs.length+1}: clic pe SCANAREA NOUĂ`:`Punctul ${pairs.length}: clic pe același loc pe EXOCAD`}
 function clearPairs(){pairs=[];pickNext='tgt';redrawPairs();if(mode==='pts')pickMsg()}
 function redrawPairs(){
   while(markG.children.length){const c=markG.children.pop();c.geometry.dispose();c.material.dispose()}
@@ -770,7 +831,7 @@ function startDrag(e,L){lastL=L;drag={x:e.clientX,y:e.clientY,btn:e.button,shift
 let moveTool=false,lastL=null;
 function setMoveTool(on){moveTool=on;$('#bMove').classList.toggle('on',on);const mb=$('#modeBar');
   if(on){$('#brushOn').checked=false;setMeas('off');mb.style.display='block';mb.textContent='Mută: trage un fișier cu clic stânga · clic dreapta îl rotește · Shift + stânga: rotire în planul ecranului · săgeți 0,1 mm (Shift 1 mm) · Q/E rotire 1° · M ieșire'}
-  else if(mode==='auto'&&measMode==='off')mb.style.display='none';else if(mode!=='auto')setMode(mode)}
+  else if(mode==='auto'&&measMode==='off')mb.style.display='none';else if(mode!=='auto')setMode(mode);$('#bMan').classList.toggle('on',on);syncTools()}
 function nudge(L,T){pushUndo();const c=centroidOf(L);for(const o of L)setM(o,T(c).clone().multiply(o.M));afterMove()}
 function setDistinct(on){distinct=on;$('#bCol').classList.toggle('on',on);objs.forEach(refreshCol);renderLists();updateSection()}
 $('#bMove').onclick=()=>setMoveTool(!moveTool);$('#bCol').onclick=()=>setDistinct(!distinct);
@@ -825,7 +886,7 @@ function selClear(){const grp=$('#sBrushOn .on').dataset.bo,L=grp==='ref'?baseOb
 /* ================= măsurători ================= */
 let measMode='off',meas=[],measPend=null;
 function setMeas(m){measMode=m;measPend=null;if(m!=='off'&&moveTool)setMoveTool(false);$$('#sMeas button').forEach(b=>b.classList.toggle('on',b.dataset.me===m));if(m!=='off'){$('#brushOn').checked=false;if(mode!=='auto')setMode('auto')}
-  const mb=$('#modeBar');if(m==='pp'){mb.style.display='block';mb.textContent='Măsurare: clic pe primul punct, apoi pe al doilea · Esc ieșire'}else if(m==='pr'){mb.style.display='block';mb.textContent='Măsurare: clic pe un punct al țintei; distanța până la referință · Esc ieșire'}else if(mode==='auto')mb.style.display='none'}
+  const mb=$('#modeBar');if(m==='pp'){mb.style.display='block';mb.textContent='Măsurare: clic pe primul punct, apoi pe al doilea · Esc ieșire'}else if(m==='pr'){mb.style.display='block';mb.textContent='Măsurare: clic pe un punct al țintei; distanța până la referință · Esc ieșire'}else if(mode==='auto'&&!moveTool)mb.style.display='none';syncTools()}
 function projM(){cam.updateMatrixWorld();return new M4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements}
 function toScr(m,x,y,z){const w=m[3]*x+m[7]*y+m[11]*z+m[15];return [((m[0]*x+m[4]*y+m[8]*z+m[12])/w+1)*ov.width/2,(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)*ov.height/2]}
 function snapSeg(e,filt){const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,m=projM();let best=null,bd=144;
@@ -936,13 +997,13 @@ const folder=()=>$('#exFolder').checked&&caseName()?caseName()+'/':'';
 const today=()=>new Date().toISOString().slice(0,10);
 async function exportAct(){const o=act();if(!o){toast('Alege o țintă');return}await busy('Export…',async()=>{const f=exportOne(o,new Set()),pre=folder();
   if($('#exMat').checked||pre){const F=[{name:pre+f.name,data:f.data}];if($('#exMat').checked)F.push({name:pre+'transformare.txt',data:new TextEncoder().encode(matTxt([o]))});save(`${caseName()||'1LAB_Align_'+o.name.replace(/\.[^.]+$/,'')}.zip`,zip(F))}else save(f.name,f.data)});toast('Export pornit')}
-async function exportAll(){const T=tgts();if(!T.length){toast('Nicio țintă de exportat');return}const L=T.concat($('#exRefs').checked?refs():[]);
+async function exportAll(T){T=T||tgts().filter(moved);if(!T.length){toast('Nimic aliniat încă');return}const L=T.concat($('#exRefs').checked?refs():[]);
   await busy('Export…',async()=>{const used=new Set(),pre=folder(),files=L.map(o=>{const f=exportOne(o,used);return {name:pre+f.name,data:f.data}});
   if($('#exMat').checked)files.push({name:pre+'transformari.txt',data:new TextEncoder().encode(matTxt(T))});
   save(`${caseName()||'1LAB_Align'}_${today()}.zip`,zip(files))});toast(`${L.length} fișiere exportate`)}
 /* ================= proiect ================= */
 const XT=[['','— nume original —'],['UpperJaw','Maxilar · UpperJaw'],['LowerJaw','Mandibulă · LowerJaw'],['UpperJaw-PreOp','Maxilar situație / pre-op'],['LowerJaw-PreOp','Mandibulă situație / pre-op'],['UpperJaw-ScanBody','Maxilar cu scan body'],['LowerJaw-ScanBody','Mandibulă cu scan body'],['UpperJaw-Gingiva','Gingie maxilar'],['LowerJaw-Gingiva','Gingie mandibulă'],['UpperJaw-WaxUp','Wax-up maxilar'],['LowerJaw-WaxUp','Wax-up mandibulă'],['Bite','Ocluzie (bite)'],['Restoration','Lucrare / proteză']];
-const SET_IDS=['block','oN','oIt','oMax','oTrim','brushR','selShow','exCase','exFolder','exRefs','exFmt','exSuf','exMat'];
+const SET_IDS=['oN','oIt','oMax','oTrim','brushR','selShow','exCase','exFolder','exRefs','exFmt','exSuf','exMat'];
 function getSettings(){const st={};for(const id of SET_IDS){const el=$('#'+id);st[id]=el.type==='checkbox'?el.checked:el.value}st.zone=zoneMode();st.devScale=devScale;return st}
 function applySettings(st){if(!st)return;for(const id of SET_IDS)if(id in st){const el=$('#'+id);if(el.type==='checkbox')el.checked=!!st[id];else el.value=st[id]}
   if(st.zone)$$('#sZone button').forEach(b=>b.classList.toggle('on',b.dataset.z===st.zone));if(st.devScale){devScale=+st.devScale;$$('#sScale button').forEach(b=>b.classList.toggle('on',+b.dataset.s===devScale));drawLegend()}}
@@ -955,7 +1016,7 @@ async function saveProject(){if(!objs.length){toast('Nimic de salvat');return}
       if(g.index){F.idx=`o${i}.idx`;files.push({name:F.idx,data:u8(Uint32Array.from(g.index.array))})}
       if(o.origCol){F.col=`o${i}.col`;files.push({name:F.col,data:u8(o.origCol)})}
       if(o.selN){F.sel=`o${i}.sel`;files.push({name:F.sel,data:o.sel})}
-      meta.objs.push({name:o.name,grp:o.grp,color:o.color,pcolor:o.pcolor,op:o.op,vis:o.vis,use:o.use,useCol:o.useCol,ext:o.ext,M:o.M.toArray(),M0:o.M0.toArray(),rms:o.rms,inl:o.inl,xtype:o.xtype,base:o.id===bid,act:o.id===actId,files:F})});
+      meta.objs.push({gid:o.gid,name:o.name,grp:o.grp,color:o.color,pcolor:o.pcolor,op:o.op,vis:o.vis,use:o.use,useCol:o.useCol,ext:o.ext,M:o.M.toArray(),M0:o.M0.toArray(),rms:o.rms,inl:o.inl,xtype:o.xtype,base:o.id===bid,act:o.id===actId,files:F})});
     files.unshift({name:'project.json',data:new TextEncoder().encode(JSON.stringify(meta))});
     save(`${caseName()||'Proiect'}_Align_${today()}.1la`,await zipC(files))});toast('Proiect salvat')}
 async function openProjectFile(file){try{await loadProject(await file.arrayBuffer())}catch(e){toast(e.message||'Proiectul nu s-a putut deschide',5000)}}
@@ -967,23 +1028,59 @@ async function loadProject(buf){
     while(objs.length)removeObj(objs[0]);meas=[];measPend=null;undo=[];let bid=null,aid=null;
     for(const m of meta.objs){const f=m.files,col=f.col?new Float32Array(F[f.col]):null;
       const o=makeObj({pos:new Float32Array(F[f.pos]),idx:f.idx?new Uint32Array(F[f.idx]):null,col},m.name,m.grp);
-      Object.assign(o,{pcolor:m.pcolor||o.pcolor,op:m.op??1,vis:m.vis!==false,use:m.use!==false,useCol:!!(m.useCol&&col),rms:m.rms,inl:m.inl,xtype:m.xtype||'',ext:m.ext||o.ext});
+      Object.assign(o,{gid:m.gid||null,pcolor:m.pcolor||o.pcolor,op:m.op??1,vis:m.vis!==false,use:m.use!==false,useCol:!!(m.useCol&&col),rms:m.rms,inl:m.inl,xtype:m.xtype||'',ext:m.ext||o.ext});
       o.M0.fromArray(m.M0);setM(o,new M4().fromArray(m.M));
       if(f.sel){o.sel=new Uint8Array(F[f.sel]);let n=0;for(let i=0;i<o.nv;i++)n+=o.sel[i];o.selN=n;o.selVer++}
       if(m.base)bid=o.id;if(m.act)aid=o.id;await sleep(0)}
+    if(meta.settings&&meta.settings.block&&tgts().length>1&&!tgts().some(o=>o.gid))tgts().forEach(o=>o.gid='A');/* proiecte vechi: „în bloc” */
     applySettings(meta.settings);actId=aid||(tgts()[0]||{}).id||null;lastRes=meta.lastRes||null;
-    renderLists();$('#base').value=bid?String(bid):'ref';idxCache={};
+    idxCache={};
     meas=(meta.meas||[]).map(m=>({a:new V3().fromArray(m.a),b:new V3().fromArray(m.b),t:m.t,d:m.d}));
     objs.forEach(refreshCol);renderLists();fitAll();showRes();if(dvOn())computeDev();updateSection()});
   toast(`Proiect deschis: ${objs.length} scanări`)}
 
 /* ================= acțiuni ================= */
+/* ===== uneltele de pe imagine ===== */
+let curTool=null;
+function toolOn(t){return t==='dv'?dvOn():t==='cv'?cvOn():t==='me'?measMode!=='off':t==='zo'?brushOn():t==='mv'?moveTool:false}
+function syncTools(){if(curTool&&!toolOn(curTool))curTool=null;$$('[data-tool]').forEach(b=>b.classList.toggle('on',toolOn(b.dataset.tool)));
+  $('#toolPane').classList.toggle('on',!!curTool&&curTool!=='mv');$$('#toolPane .tp').forEach(p=>p.classList.toggle('on',p.dataset.tp===curTool))}
+function setChk(id,on){const el=$('#'+id);if(el.checked!==on){el.checked=on;el.dispatchEvent(new Event('change',{bubbles:true}))}}
+function toolClick(t){
+  if(t==='mv'){curTool=null;setMoveTool(!moveTool);return}
+  if(toolOn(t)&&curTool===t){if(t==='dv')setChk('dvOn',false);if(t==='cv')setChk('cvOn',false);if(t==='me')setMeas('off');if(t==='zo')$('#brushOn').checked=false;curTool=null}
+  else{curTool=t;if(t==='dv')setChk('dvOn',true);if(t==='cv')setChk('cvOn',true);if(t==='me'&&measMode==='off')setMeas('pp');if(t==='zo'){if(moveTool)setMoveTool(false);if(measMode!=='off')setMeas('off');curTool='zo';$('#brushOn').checked=true}}
+  syncTools()}
+function renderExp(){const L=tgts().filter(moved).concat($('#exRefs').checked?refs():[]);
+  $('#exTypes').innerHTML=L.map(o=>`<div class="fl w2"><span title="${esc(o.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.name)}</span><select data-xt="${o.id}">${XT.map(([v,l])=>`<option value="${v}" ${o.xtype===v?'selected':''}>${l}</option>`).join('')}</select></div>`).join('')||'<span class="hint">Nimic de exportat.</span>';
+  $('#bExpGo').textContent=`Exportă ${L.length} fișiere`}
+/* ===== miniaturi (randate o dată, cu aceeași lumină) ===== */
+let RT=null;const TS=320;
+function makeThumb(o){try{
+  if(!RT){RT=new THREE.WebGLRenderTarget(TS,TS);RT.texture.encoding=THREE.sRGBEncoding}
+  const sc=new THREE.Scene();sc.add(new THREE.HemisphereLight(new THREE.Color(0xffffff),new THREE.Color(0x445566).convertSRGBToLinear(),1.1/Math.PI));
+  const g=o.geom;g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(new V3()),sz=b.getSize(new V3()),ax=[sz.x,sz.y,sz.z],k=ax.indexOf(Math.min(...ax)),dir=new V3();dir.setComponent(k,1);
+  const nr=g.attributes.normal;if(nr){let sm=0;const a=nr.array;for(let i=k;i<a.length;i+=30)sm+=a[i];if(sm<0)dir.negate()}
+  const big=[0,1,2].filter(i=>i!==k).sort((i,j)=>ax[j]-ax[i]),up=new V3();up.setComponent(big[1],1);const r=Math.max(ax[big[0]],ax[big[1]])/2*1.06||1;
+  const cm=new THREE.OrthographicCamera(-r,r,r,-r,-1e5,1e5);cm.position.copy(c).addScaledVector(dir,Math.max(...ax)+10);cm.up.copy(up);cm.lookAt(c);
+  const l=new THREE.DirectionalLight(0xffffff,1.4/Math.PI);l.position.set(30,40,60);l.target.position.set(0,0,-1);cm.add(l,l.target);sc.add(cm);
+  const vc=!!(o.linCol&&o.useCol),mat=o.pts?new THREE.PointsMaterial({color:new THREE.Color(o.color).convertSRGBToLinear(),size:2,sizeAttenuation:false}):new THREE.MeshStandardMaterial({color:vc?new THREE.Color(1,1,1):new THREE.Color(o.color).convertSRGBToLinear(),vertexColors:vc,roughness:.55,metalness:.05,side:THREE.DoubleSide});
+  const m=o.pts?new THREE.Points(g,mat):new THREE.Mesh(g,mat);sc.add(m);
+  const pc=R.getClearColor(new THREE.Color()),pa=R.getClearAlpha();R.setRenderTarget(RT);R.setClearColor(0x14161a,1);R.clear();R.render(sc,cm);
+  const px=new Uint8Array(TS*TS*4);R.readRenderTargetPixels(RT,0,0,TS,TS,px);R.setRenderTarget(null);R.setClearColor(pc,pa);mat.dispose();
+  const c1=document.createElement('canvas');c1.width=c1.height=TS;const g1=c1.getContext('2d'),im=g1.createImageData(TS,TS);for(let y=0;y<TS;y++)im.data.set(px.subarray((TS-1-y)*TS*4,(TS-y)*TS*4),y*TS*4);g1.putImageData(im,0,0);
+  const c2=document.createElement('canvas');c2.width=c2.height=TS/2;const g2=c2.getContext('2d');g2.imageSmoothingQuality='high';g2.drawImage(c1,0,0,TS/2,TS/2);o.thumb=c2.toDataURL('image/jpeg',.86)}catch(e){o.thumb=null}}
 const ACT={
   impRef:()=>$('#fRef').click(),impTgt:()=>$('#fTgt').click(),
   autoAct:()=>{const o=act();if(!o){toast('Alege o țintă');return}return alignTargets(moveSet(o),'auto')},
-  autoAll:async()=>{const L=tgts();if(!L.length){toast('Încarcă o țintă');return}if($('#block').checked&&baseIsRef())return alignTargets(L,'auto');for(const o of L){if(o.id===baseId())continue;actId=o.id;await alignTargets([o],'auto')}},
+  autoAll:async()=>{const U=units();if(!U.length){toast('Încarcă o scanare nouă');return}for(const u of U){actId=u.L[0].id;renderLists();await alignTargets(u.L,'auto')}},
+  ptsMode:()=>setMode(mode==='pts'?'auto':'pts'),manMode:()=>setMode('man'),
+  groupPick:()=>{const P=tgts().filter(o=>o.pick);if(P.length<2){toast('Bifează cel puțin 2 scanări');return}const g=nextGid();P.forEach(o=>{o.gid=g;o.pick=false});actId=P[0].id;renderLists();toast(`Grupul ${g} creat`)},
+  unpick:()=>{tgts().forEach(o=>o.pick=false);renderLists()},
+  expOpen:()=>{if(!tgts().some(moved)){toast('Nimic aliniat încă');return}renderExp();$('#expDlg').classList.add('on')},
+  expClose:()=>$('#expDlg').classList.remove('on'),expGo:()=>{$('#expDlg').classList.remove('on');exportAll(tgts().filter(moved))},
   refine:()=>{const o=act();if(!o){toast('Alege o țintă');return}return alignTargets(moveSet(o),'refine')},
-  ptsClear:clearPairs,ptsApply:applyPairs,toRef,cvLook,
+  ptsClear:clearPairs,ptsApply:applyPairs,cvLook,
   undo:()=>{const s=undo.pop();if(!s){toast('Nimic de anulat');return}for(const [id,M,rms,inl] of s){const o=byId(id);if(o){setM(o,M);o.rms=rms;o.inl=inl}}afterMove();toast('Anulat')},
   expAct:exportAct,expAll:exportAll,fit:fitAll,help:()=>$('#help').classList.toggle('on'),
   projSave:saveProject,projOpen:()=>$('#fProj').click(),selClear,measClear:()=>{meas=[];measPend=null;renderMeas()},
@@ -998,7 +1095,7 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
       nudge(L,c=>new M4().makeTranslation(c.x,c.y,c.z).multiply(new M4().makeRotationAxis(f,a)).multiply(new M4().makeTranslation(-c.x,-c.y,-c.z)));return}}
   if(k==='m'){setMoveTool(!moveTool);return}
   const v={'1':'front','2':'top','3':'bottom','4':'right','5':'left','0':'iso'}[e.key];if(v){setView(v);return}
-  if(k==='f')fitAll();else if(k==='o')setOrtho(!ortho);else if(k==='b'){const b=$('#brushOn');b.checked=!b.checked;if(b.checked)setMeas('off')}else if(e.key==='Escape'){setMoveTool(false);setMeas('off');$('#brushOn').checked=false;setMode('auto');$('#help').classList.remove('on');$('#chooser').classList.remove('on')}});
+  if(k==='f')fitAll();else if(k==='o')setOrtho(!ortho);else if(k==='b'){toolClick('zo')}else if(e.key==='Escape'){setMoveTool(false);setMeas('off');$('#brushOn').checked=false;setMode('auto');curTool=null;syncTools();$('#help').classList.remove('on');$('#chooser').classList.remove('on');$('#expDlg').classList.remove('on')}});
 
 /* ================= limba: RO / RU ================= */
 const RU={
@@ -1050,7 +1147,25 @@ const RU={
 'Maxilar situație / pre-op':'Верхняя, ситуация / до препарирования','Mandibulă situație / pre-op':'Нижняя, ситуация / до препарирования','Maxilar cu scan body':'Верхняя со скан-боди','Mandibulă cu scan body':'Нижняя со скан-боди','Gingie maxilar':'Десна верхняя','Gingie mandibulă':'Десна нижняя',
 'Wax-up maxilar':'Wax-up верхний','Wax-up mandibulă':'Wax-up нижний','Ocluzie (bite)':'Прикус (bite)','Lucrare / proteză':'Работа / протез','Nimic de salvat':'Нечего сохранять','Se salvează proiectul…':'Проект сохраняется…','Proiect salvat':'Проект сохранён',
 'Proiectul nu s-a putut deschide':'Не удалось открыть проект','Fișierul nu e un proiect 1LAB Align':'Файл не является проектом 1LAB Align','Se deschide proiectul…':'Проект открывается…','Deschizi proiectul? Scanările deschise acum se închid.':'Открыть проект? Открытые сейчас сканы будут закрыты.',
-'Nimic de anulat':'Нечего отменять','Mută fișierele cu mouse-ul · M':'Двигать файлы мышью · M','Mută':'Двигать','CULORI':'ЦВЕТА','Culori distincte pentru fiecare fișier (altfel culori naturale)':'Разные цвета для каждого файла (иначе естественные цвета)',
+'Nimic de anulat':'Нечего отменять','Din exocad':'Из exocad','bifate = bază':'отмеченные = база','Scanări noi':'Новые сканы','ce aduci':'что совмещаем','Suprapune':'Совместить','Suprapune automat':'Совместить автоматически','Pe 3 puncte':'По 3 точкам',
+'Exportă':'Экспорт','Exportă ce e aliniat':'Экспортировать совмещённое','Suprapune tot, pe rând':'Совместить всё по очереди','Setări avansate':'Расширенные настройки',
+'1. Trage în stânga fișierele din exocad · 2. Trage scanările noi.':'1. Перетащите слева файлы из exocad · 2. Перетащите новые сканы.','Poți trage fișierele și direct aici.':'Файлы можно перетащить и прямо сюда.',
+'Măsoară':'Измерить','Zone stabile (B)':'Стабильные зоны (B)','Mută manual (M)':'Двигать вручную (M)','Mută manual':'Двигать вручную','Închide':'Закрыть',
+'Verde = suprapunere în toleranță. Roșu = deasupra bazei, albastru = sub ea. Treci cu mouse-ul peste scanare pentru valoarea exactă.':'Зелёный = в допуске. Красный = выше базы, синий = ниже. Наведите мышь на скан, чтобы увидеть точное значение.',
+'Conturul bazei e alb, al scanărilor noi colorat. Apropie cu rotița ca să vezi distanța dintre linii.':'Контур базы белый, новых сканов — цветной. Приблизьте колесом, чтобы увидеть расстояние между линиями.',
+'2 puncte: două clicuri. La referință: un clic pe scanare, distanța cea mai mică până la bază (+ deasupra, − dedesubt). Cu secțiunea activă, clicul se lipește de cel mai apropiat contur.':'2 точки: два клика. До эталона: клик по скану — кратчайшее расстояние до базы (+ выше, − ниже). При включённом сечении клик прилипает к ближайшему контуру.',
+'Marchează cu pensula zonele care nu s-au schimbat (palat, dinți nepreparați) sau pe cele modificate, apoi alege ce folosește suprapunerea.':'Отметьте кистью зоны, которые не изменились (нёбо, непрепарированные зубы), или изменённые, затем выберите, что учитывать при совмещении.',
+'Pe exocad':'На exocad','Pe scanări noi':'На новых сканах','Clic stânga și trage: marchezi · Shift + trage: ștergi · clic dreapta: rotești vederea.':'Левая кнопка + тянуть: отметить · Shift + тянуть: стереть · правая кнопка: вращать вид.',
+'Exportă pentru exocad':'Экспорт для exocad','Nume caz':'Кейс','Folder cu numele cazului în ZIP':'Папка с именем кейса в ZIP','Pune și fișierele din exocad (neschimbate)':'Добавить и файлы из exocad (без изменений)','Opțiuni':'Параметры','Sufix (fără nume de caz)':'Суффикс (без имени кейса)',
+'Fișierele ies în coordonatele proiectului exocad: le încarci peste proiectul existent, fără să-l reiei.':'Файлы выходят в координатах проекта exocad: загрузите их в существующий проект, не начиная его заново.',
+'Salvează scanările, pozițiile, grupurile și măsurătorile într-un fișier .1la':'Сохранить сканы, положения, группы и измерения в файл .1la','Anulează (Ctrl Z)':'Отменить (Ctrl Z)',
+'Arată / ascunde':'Показать / скрыть','Bifează pentru a grupa':'Отметить для группировки','se mișcă împreună':'двигаются вместе','Separă':'Разделить','Singure':'Отдельные','fiecare se suprapune separat':'каждый совмещается отдельно',
+'Alege ce muți':'Выберите, что двигать','un grup sau o scanare din stânga':'группу или скан слева','↓ peste':'↓ на','Bifează fișiere din exocad':'Отметьте файлы из exocad','baza peste care se suprapune':'база для совмещения','Un fișier exocad':'Один файл exocad',
+'nealiniat':'не совмещён','mutat manual':'сдвинут вручную','✓ manual':'✓ вручную','Nimic încă.':'Пока ничего.','Nimic aliniat încă':'Пока ничего не совмещено','Nimic de exportat.':'Нечего экспортировать.','Bifează cel puțin 2 scanări':'Отметьте минимум 2 скана','Încarcă o scanare nouă':'Загрузите новый скан',
+'Trage aici fișierele din exocad':'Перетащите сюда файлы из exocad','arcade · scan markeri · wax-up':'дуги · скан-маркеры · wax-up','Trage aici noua mușcătură':'Перетащите сюда новый прикус','sau alte scanări noi':'или другие новые сканы',
+'Bifează 2+ scanări (cercul din colț) ca să le grupezi, sau trage o scanare dintr-un grup în altul.':'Отметьте 2+ скана (кружок в углу), чтобы сгруппировать, или перетащите скан из одной группы в другую.',
+'Maxilar':'Верхняя челюсть','Mandibulă':'Нижняя челюсть','Verifică harta: poate acoperă altă zonă. Încearcă și Pe 3 puncte.':'Проверьте карту: возможно, скан покрывает другую зону. Попробуйте «По 3 точкам».','Debifează':'Снять отметки','Din exocad ':'Из exocad',
+'Mută fișierele cu mouse-ul · M':'Двигать файлы мышью · M','Mută':'Двигать','CULORI':'ЦВЕТА','Culori distincte pentru fiecare fișier (altfel culori naturale)':'Разные цвета для каждого файла (иначе естественные цвета)',
 'Mută: trage un fișier cu clic stânga · clic dreapta îl rotește · Shift + stânga: rotire în planul ecranului · săgeți 0,1 mm (Shift 1 mm) · Q/E rotire 1° · M ieșire':'Перемещение: тяните файл левой кнопкой · правая кнопка вращает · Shift + левая: вращение в плоскости экрана · стрелки 0,1 мм (Shift 1 мм) · Q/E поворот 1° · M выход','Anulat':'Отменено','Limba / Язык':'Limba / Язык'};
 const RUX=[
  [/^Se încarcă (\d+) fișier\(e\)…$/,'Загрузка файлов: $1…'],
@@ -1065,6 +1180,11 @@ const RUX=[
  [/^Punctul (\d+): clic pe ȚINTĂ$/,'Точка $1: клик по ЦЕЛИ'],[/^Punctul (\d+): clic pe același loc pe REFERINȚĂ$/,'Точка $1: клик по тому же месту на ЭТАЛОНЕ'],
  [/^(\d+)% din țintă$/,'$1% цели'],[/^(\d+) fișiere exportate$/,'Экспортировано файлов: $1'],[/^Proiect deschis: (\d+) scanări$/,'Проект открыт: $1 сканов'],
  [/^Δx (.+) Δy (.+) Δz (.+)$/,'Δx $1 Δy $2 Δz $3'],
+ [/^Grupul (\S+)$/,'Группа $1'],[/^Grupul (\S+) creat$/,'Группа $1 создана'],[/^Grupează \((\d+)\)$/,'Сгруппировать ($1)'],[/^(\d+) fișiere exocad$/,'Файлов exocad: $1'],
+ [/^(\d+) exocad · (\d+) scanări noi$/,'$1 exocad · $2 новых сканов'],[/^Exportă (\d+) fișiere$/,'Экспортировать файлов: $1'],
+ [/^(\d+) fișier\(e\) adăugat\(e\) din exocad$/,'Добавлено из exocad: $1'],[/^(\d+) fișier\(e\) adăugat\(e\) la scanări noi$/,'Добавлено новых сканов: $1'],
+ [/^Suprapus · (\d+)% din suprafață sub 0,25 mm$/,'Совмещено · $1% поверхности в пределах 0,25 мм'],[/^exocad (\S+) · noi (\S+)$/,'exocad $1 · новые $2'],
+ [/^Punctul (\d+): clic pe SCANAREA NOUĂ$/,'Точка $1: клик по НОВОМУ СКАНУ'],[/^Punctul (\d+): clic pe același loc pe EXOCAD$/,'Точка $1: клик по тому же месту на EXOCAD'],
 ];
 let LANG='ro';const ORIG=new WeakMap(),SKIP=/^(SCRIPT|STYLE|symbol|svg|use|path)$/;
 function trS(s){if(LANG!=='ru'||!s)return s;const t=s.trim();if(!t)return s;let r=RU[t];
@@ -1077,17 +1197,13 @@ function trNode(n){
   for(const a of ['title','aria-label','placeholder']){const v=n.getAttribute(a);if(v){const r=trS(v);if(r!==v){const o=ORIG.get(n)||{};if(!(a in o))o[a]=v;ORIG.set(n,o);n.setAttribute(a,r)}}}
   for(const c of n.childNodes)trNode(c)}
 const BLOCK_RU={
- ptsHint:'Клик по точке на <b style="color:#f0b46a">цели</b>, затем по той же анатомической точке на <b>эталоне</b>. Минимум 3 пары, как можно дальше друг от друга (напр. 16, 11, 26).',
- helpBody:`<b>1.</b> Загрузите <b>эталонные</b> сканы (в координатах проекта exocad).<br>
-  <b>2.</b> Загрузите <b>целевые</b> сканы (в других координатах). Если они экспортированы вместе, оставьте «Цели двигаются блоком».<br>
-  <b>3.</b> Нажмите <b>Совместить автоматически</b>. Если не получилось — используйте <b>По точкам</b> (3 пары) или <b>Вручную</b>, затем уточните.<br>
-  <b>4.</b> Проверьте во вкладке <b>Точность</b> (карта и статистика) и в <b>Сечении</b>.<br>
-  <b>5.</b> <b>Экспортируйте</b> цели в новых координатах.<br><br>
-  <b>Стабильные зоны:</b> отметьте кистью неизменённые зоны и выберите «Только отмеченные», чтобы совмещение не учитывало препарирование, десну или новые работы.<br>
-  <b>Цель на цель:</b> в «Совмещать с» можно выбрать уже совмещённую цель (напр. сканы по этапам).<br>
-  <b>Проект:</b> «Сохранить проект» сохраняет всё (сканы, положения, зоны, измерения) в файл .1la.<br><br>
-  <b>Двигать (M):</b> возьмите любой файл мышью и двигайте или вращайте его; стрелки сдвигают на 0,1 мм, Q/E поворачивают на 1°.<br>
-  Клавиши: 1–5, 0 виды · F показать всё · O орто/перспектива · B кисть · M двигать · Ctrl Z отменить · Esc выход из режима.<br>
+ ptsHint:'Клик по точке на <b style="color:#f0b46a">новом скане</b>, затем по той же анатомической точке на <b>exocad</b>. Минимум 3 пары, как можно дальше друг от друга (напр. 16, 11, 26).',
+ helpBody:`<b>1. Из exocad:</b> перетащите файлы проекта (дуги, скан-маркеры, wax-up). Отмеченные — база, на которую совмещаем.<br>
+  <b>2. Новые сканы:</b> перетащите новый прикус. Файлы, добавленные вместе, попадают в одну <b>группу</b> и двигаются вместе. Группу можно разделить, отметить сканы и сгруппировать иначе или перетащить скан из одной группы в другую.<br>
+  <b>3. Совместить:</b> выберите группу или скан и нажмите <b>Совместить автоматически</b>. Если не получилось — <b>По 3 точкам</b> или <b>Вручную</b>.<br>
+  <b>4. Экспорт:</b> совмещённые файлы выходят в координатах проекта exocad.<br><br>
+  Инструменты (слева, на изображении): карта отклонений, сечение, измерение, стабильные зоны, ручное перемещение.<br>
+  Клавиши: 1–5, 0 виды · F показать всё · O орто · M двигать · B кисть · стрелки 0,1 мм · Q/E 1° · Ctrl Z отменить · Esc выход.<br>
   DCM: читаются только незашифрованные файлы. Зашифрованные DCM (3Shape) экспортируйте как STL/PLY из программы сканера.`};
 const BLOCK_RO={};
 function setLang(l){
