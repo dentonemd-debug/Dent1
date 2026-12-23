@@ -1290,6 +1290,11 @@ def boot_pg():
                         storage.push_file(f["case_id"], f["stored_name"], path)
         migrate()
         db.commit()
+        try:   # TEMP diagnostic: cine e proprietar / administrator
+            print("dbg-own", json.dumps([dict(name=u["name"], role=u["role"], owner=bool(u["is_owner"]), active=bool(u["active"]))
+                  for u in q("SELECT name, role, is_owner, active FROM users WHERE role='admin' OR is_owner=1")], ensure_ascii=False), flush=True)
+        except Exception as e:  # noqa: BLE001
+            db.rollback()
         try:
             digital_model_backfill()
             scan_skip_backfill()

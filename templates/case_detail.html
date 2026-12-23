@@ -344,7 +344,7 @@
         {% if is_lab() and c.division != 'cam' %}<dt>Tehnician</dt><dd>{{ c.tech_name or 'Neatribuit' }}</dd>{% endif %}
         <dt>Creat</dt><dd>{{ c.created_at|dt }}</dd>
         {% if c.work_price_cad is not none %}<dt>Variantă</dt><dd>{{ VARIANTS[c.variant] }}</dd>{% endif %}
-        {% if g.user.role == 'doctor' or can('case_prices') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
+        {% if (g.user.role == 'doctor' and c.division != 'lab') or can('case_prices') %}<dt>Preț</dt><dd>{{ c.price_total|money(c.currency) }}</dd>{% endif %}
       </dl>
       {% if items|length > 1 %}
       <div class="legend" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">

@@ -90,7 +90,7 @@
           <span class="item-dot"></span>
           <select data-f="work_type_id"><option value="">— alege lucrarea —</option>
             {% for cat, its in work_types|groupby('category') %}<optgroup label="{{ cat or 'Altele' }}">
-            {% for w in its %}{% set e = prices.get(w.id) or {'price': w.price, 'price_cad': w.price_cad} %}<option value="{{ w.id }}" data-cad="{{ 1 if w.price_cad is not none else 0 }}" data-unit="{{ w.unit }}" data-cur="{{ w.currency }}">{{ w.name }} — {% if e.price_cad is not none %}STL {{ e.price|money(w.currency) }} / CAD {{ e.price_cad|money(w.currency) }}{% else %}{{ e.price|money(w.currency) }}{% endif %}</option>{% endfor %}
+            {% for w in its %}{% set e = prices.get(w.id) or {'price': w.price, 'price_cad': w.price_cad} %}<option value="{{ w.id }}" data-cad="{{ 1 if w.price_cad is not none else 0 }}" data-unit="{{ w.unit }}" data-cur="{{ w.currency }}">{{ w.name }}{% if w.division != 'lab' %} — {% if e.price_cad is not none %}STL {{ e.price|money(w.currency) }} / CAD {{ e.price_cad|money(w.currency) }}{% else %}{{ e.price|money(w.currency) }}{% endif %}{% endif %}</option>{% endfor %}
             </optgroup>{% endfor %}
           </select>
           <select data-f="variant" class="item-var" hidden><option value="cad">Design: laboratorul</option><option value="stl">Design: eu (STL)</option></select>
