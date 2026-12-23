@@ -138,6 +138,12 @@ main{grid-template-columns:340px minmax(0,1fr) 320px}
 .step{display:flex;align-items:center;gap:8px;font-weight:600}
 .step i{width:22px;height:22px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff;flex:none}
 .step .sh{font-weight:400;margin-left:auto;font-size:11.5px;color:var(--mute)}
+.drop2{border:1.5px dashed #4a3a40;border-radius:10px;padding:14px;text-align:center;color:var(--ink2);font-size:12px;background:#1b1215;cursor:pointer}
+.drop2:hover{border-color:var(--acc2)}
+.drop2 b{display:block;color:var(--ink);font-size:12.5px;margin-bottom:3px}
+.artbadge{position:absolute;left:14px;top:14px;padding:6px 10px;font-size:11px;font-weight:700;letter-spacing:.08em;color:#ffd6dd;z-index:3;display:none}
+.opt{font-weight:400;font-size:11px;color:var(--mute);margin-left:6px}
+.box .x{margin-left:auto;color:var(--mute);padding:4px}.box .x:hover{color:var(--ink)}
 .swapw{position:relative;height:0;z-index:2}
 .swapb{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:var(--bg3);border:1px solid #3a3e46;display:grid;place-items:center;color:var(--ink2);box-shadow:0 2px 10px #0008}
 .swapb:hover{background:var(--bg4);color:#fff;border-color:var(--acc2)}
@@ -231,6 +237,7 @@ details.adv{padding:10px 14px}
   <input type="file" id="fRef" multiple hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm,.zip">
   <input type="file" id="fTgt" multiple hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm,.zip">
   <input type="file" id="fProj" hidden accept=".1la">
+  <input type="file" id="fArt" hidden accept=".stl,.ply,.obj,.off,.3mf,.dcm">
 </header>
 
 <main>
@@ -301,6 +308,7 @@ details.adv{padding:10px 14px}
       <button class="btn sm w" data-a="selClear">Șterge marcajul</button></div>
   </div>
   <div class="glass" id="legend"><b style="font-size:11px">Abatere mm</b><div class="lg"><div class="bar" id="lgBar"></div><div class="tk" id="lgTk"></div></div><span class="hint" style="font-size:10.5px">gri = fără suprapunere</span></div>
+  <div class="glass artbadge" id="artBadge">ARTICULATOR ARTEX CR</div>
   <div id="tip" class="glass"></div>
   <div id="modeBar" class="glass"></div>
 </section>
@@ -319,10 +327,14 @@ details.adv{padding:10px 14px}
     </div>
     <div id="res"></div>
   </section>
+  <section class="sec" id="artSec" data-drop="art">
+    <div class="step"><i>4</i>Articulator Artex CR<span class="opt">opțional</span></div>
+    <div id="artBody" style="display:grid;gap:10px"></div>
+  </section>
   <section class="sec" style="border-bottom:0">
-    <div class="step"><i>4</i>Exportă</div>
+    <div class="step"><i>5</i>Exportă</div>
     <div class="rlist" id="units"></div>
-    <button class="btn pri w" data-a="expOpen"><svg class="i"><use href="#i-down"/></svg>Exportă ce e aliniat</button>
+    <button class="btn pri w" data-a="expOpen"><svg class="i"><use href="#i-down"/></svg><span id="bExpT">Exportă ce e aliniat</span></button>
     <button class="lnk" data-a="autoAll">Suprapune tot, pe rând</button>
   </section>
   <details class="adv"><summary>Setări avansate</summary><div>
@@ -359,7 +371,8 @@ details.adv{padding:10px 14px}
   <b>⇅</b> între cele două liste le schimbă între ele (referința devine țintă și invers).<br>
   <b>2. Țintă:</b> trage noua mușcătură. Fișierele aduse împreună intră într-un <b>grup</b> și se mișcă împreună. Le poți separa, bifa și grupa altfel, sau trage dintr-un grup în altul.<br>
   <b>3. Suprapune:</b> alege un grup sau o scanare și apasă <b>Suprapune automat</b>. Dacă nu nimerește: <b>Pe 3 puncte</b> sau <b>Manual</b>.<br>
-  <b>4. Exportă:</b> fișierele aliniate ies cu coordonatele proiectului exocad.<br><br>
+  <b>4. Articulator Artex CR (opțional):</b> trage maxilarul scanat pe plăcuța Splitex (exportat cu „Transfer”) și apasă <b>Pune tot în articulator</b>: tot setul se mută în coordonatele articulatorului.<br>
+  <b>5. Exportă:</b> fișierele aliniate ies cu coordonatele proiectului exocad.<br><br>
   Unelte (stânga, pe imagine): hartă de abatere, secțiune, măsurare, zone stabile, mutare manuală.<br>
   Taste: 1–5, 0 vederi · F încadrează · O orto · M mută · B pensulă · săgeți 0,1 mm · Q/E 1° · Ctrl Z anulează · Esc ieșire.<br>
   DCM: se citesc doar fișierele necriptate. DCM-urile criptate (3Shape) se exportă ca STL/PLY din aplicația scanerului.</div>
@@ -476,7 +489,10 @@ let cam=pcam,ortho=false;
 /* lumină și culori ca în vizualizatorul 3D din 1lab */
 for(const c of [pcam,ocam]){scene.add(c);const l=new THREE.DirectionalLight(0xffffff,1.4/Math.PI);l.position.set(30,40,60);l.target.position.set(0,0,-1);c.add(l,l.target)}
 scene.add(new THREE.HemisphereLight(new THREE.Color(0xffffff),new THREE.Color(0x445566).convertSRGBToLinear(),1.1/Math.PI));
-const ctl=new THREE.OrbitControls(pcam,cv);ctl.enableDamping=true;ctl.dampingFactor=.14;ctl.rotateSpeed=.8;ctl.screenSpacePanning=true;
+let ctl=null,zUp=false;function makeCtl(){const t=ctl?ctl.target.clone():null;if(ctl&&ctl.dispose)ctl.dispose();ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.dampingFactor=.14;ctl.rotateSpeed=.8;ctl.screenSpacePanning=true;if(t){ctl.target.copy(t);ctl.update()}}
+makeCtl();
+/* sistemul articulatorului (exocad) are axa Z în sus: camera se orientează după el */
+function setUpAxis(z){if(z===zUp)return;zUp=z;const up=z?new V3(0,0,1):new V3(0,1,0);pcam.up.copy(up);ocam.up.copy(up);makeCtl()}
 const markG=new THREE.Group(),secG=new THREE.Group();scene.add(markG,secG);
 const clipPlane=new THREE.Plane(new V3(1,0,0),0);
 function resize(){const r=vp.getBoundingClientRect();R.setSize(r.width,r.height,false);ov.width=r.width;ov.height=r.height;pcam.aspect=r.width/Math.max(1,r.height);pcam.updateProjectionMatrix();setOrthoFrustum()}
@@ -484,7 +500,7 @@ function setOrthoFrustum(){const r=vp.getBoundingClientRect(),a=r.width/Math.max
 new ResizeObserver(resize).observe(vp);
 
 /* ================= obiecte ================= */
-const NAT={ref:'#e8dccb',tgt:'#d8d8d8'},PAL=['#f2c94c','#56ccf2','#ff6b6b','#6fcf97','#bb6bd9','#f2994a','#2d9cdb','#eb5757','#27ae60','#9b51e0','#e0b04a','#4fd1c5','#f687b3','#a3e635','#60a5fa','#fb923c','#c084fc','#34d399','#facc15','#38bdf8'];
+const NAT={ref:'#e8dccb',tgt:'#d8d8d8',art:'#cdbfae'},PAL=['#f2c94c','#56ccf2','#ff6b6b','#6fcf97','#bb6bd9','#f2994a','#2d9cdb','#eb5757','#27ae60','#9b51e0','#e0b04a','#4fd1c5','#f687b3','#a3e635','#60a5fa','#fb923c','#c084fc','#34d399','#facc15','#38bdf8'];
 let distinct=false;const dispCol=o=>distinct?o.pcolor:o.color;
 const s2l=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);function linArr(a){const r=new Float32Array(a.length);for(let i=0;i<a.length;i++)r[i]=s2l(a[i]);return r}
 const objs=[];let actId=null,uid=0;
@@ -504,13 +520,16 @@ function makeObj(d,name,grp){
   const o={id:++uid,name,grp,mesh,geom:g,color,pcolor,linCol,hasCol,useCol:hasCol,vis:true,op:1,use:true,pts,M:new M4(),M0:new M4(),rms:null,inl:null,ver:0,ext:(name.match(EXT)||['','stl'])[1].toLowerCase(),tris:d.idx?d.idx.length/3:0,nv:n,gid:null,pick:false,thumb:null,origCol:d.col?d.col.slice():null,sel:null,selN:0,selVer:0,xtype:''};
   mesh.userData.o=o;objs.push(o);applyMat(o);o.xtype=guessXT(name);makeThumb(o);return o;
 }
-const devActive=o=>o.grp==='tgt'&&dvOn()&&!!o.dev,selShown=o=>o.selN>0&&$('#selShow').checked;
+let artCheck=false;/* harta față de reperul din articulator, pe tot setul */
+const devSet=()=>artCheck&&artObj?[...refs(),...tgts()]:tgts();
+const devActive=o=>(o.grp==='tgt'||(artCheck&&o.grp==='ref'))&&dvOn()&&!!o.dev,selShown=o=>o.selN>0&&$('#selShow').checked;
 function applyMat(o){const m=o.mesh.material,vc=o.useCol||devActive(o)||selShown(o);m.color.set(vc?'#ffffff':dispCol(o)).convertSRGBToLinear();m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
   m.clippingPlanes=cvOn()&&$('#cvClip').checked?[clipPlane]:[];m.needsUpdate=true;o.mesh.visible=o.vis&&!(cvOn()&&$('#cvOnly').checked)}
 function setM(o,M){o.M.copy(M);o.mesh.matrix.copy(M);o.mesh.matrixWorldNeedsUpdate=true;o.ver++}
 async function addFiles(files,grp){
   const list=[];
   const pj=files.find(f=>/\.1la$/i.test(f.name));if(pj){await openProjectFile(pj);return}
+  if(grp==='art'){await addArt(files);return}
   for(const f of files){const buf=await f.arrayBuffer();if(/\.zip$/i.test(f.name)){for(const e of await unzip(buf))if(EXT.test(e.name))list.push({name:e.name.split('/').pop(),buf:e.data})}else if(EXT.test(f.name))list.push({name:f.name,buf})}
   if(!list.length){toast('Niciun fișier acceptat (STL, PLY, OBJ, OFF, 3MF, DCM, ZIP)');return}
   const first=!objs.length;let added=0;const newO=[];
@@ -539,7 +558,7 @@ function guessXT(n){n=n.toLowerCase();const up=/upper|maxil|superior|\bsus\b/.te
 const thumbImg=o=>o&&o.thumb?`<img src="${o.thumb}" alt="">`:'<img alt="">';
 function cardHTML(o,actU){
   const isR=o.grp==='ref',xt=XT.find(x=>x[0]===o.xtype);
-  const sub=isR?(o.xtype&&xt?xt[1].split(' · ')[0]:o.ext.toUpperCase()):(o.rms!=null&&moved(o)?`✓ ${fmt(o.rms,3)} mm`:moved(o)?'mutat manual':o.ext.toUpperCase());
+  const sub=artRes&&moved(o)?'✓ în articulator':isR?(o.xtype&&xt?xt[1].split(' · ')[0]:o.ext.toUpperCase()):(o.rms!=null&&moved(o)?`✓ ${fmt(o.rms,3)} mm`:moved(o)?'mutat manual':o.ext.toUpperCase());
   const ck=isR?`<i class="ck ${o.use?'on':''}">${o.use?'✓':''}</i>`:`<i class="ck ${o.pick?'on':''}" data-pick="${o.id}" title="Bifează pentru a grupa">${o.pick?'✓':''}</i>`;
   const sel=isR?o.use:(!o.gid&&actU.includes(o));
   return `<div class="fc ${sel?'sel':''} ${o.vis?'':'hid'}" data-card="${o.id}" ${isR?'':'draggable="true"'} title="${esc(o.name)}"><div class="th">${thumbImg(o)}
@@ -560,10 +579,11 @@ function renderLists(){
   $('#flow').innerHTML=(actU.length?`<div class="box">${thumbImg(actU[0])}<div class="t"><b>${esc(unitTitle(actU))}</b><span>${actU.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Alege ce muți</b><span>un grup sau o scanare din stânga</span></div></div>')
     +'<div class="arrow">↓ peste</div>'
     +(B.length?`<div class="box">${thumbImg(B[0])}<div class="t"><b>${B.length===1?'O referință':B.length+' referințe'}</b><span>${B.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Bifează referințele</b><span>baza peste care se suprapune</span></div></div>');
-  $('#units').innerHTML=U.map(u=>{const r=u.L[0];const st=r.rms!=null&&moved(r)?`<span class="okc">✓ ${fmt(r.rms,3)} mm</span>`:moved(r)?'<span class="okc">✓ manual</span>':'<span class="hint">nealiniat</span>';
-    return `<div class="${u.L.includes(a)?'act':''}" data-unit="${u.key}"><span>${esc(unitTitle(u.L))}</span>${st}</div>`}).join('')||'<span class="hint">Nimic încă.</span>';
+  $('#units').innerHTML=U.map(u=>{const r=u.L[0];const st=artRes?'<span class="okc">✓ în articulator</span>':r.rms!=null&&moved(r)?`<span class="okc">✓ ${fmt(r.rms,3)} mm</span>`:moved(r)?'<span class="okc">✓ manual</span>':'<span class="hint">nealiniat</span>';
+    return `<div class="${u.L.includes(a)?'act':''}" data-unit="${u.key}"><span>${esc(unitTitle(u.L))}</span>${st}</div>`}).join('')+(artRes&&R_.length?`<div><span>Referințele (${R_.length})</span><span class="okc">✓ în articulator</span></div>`:'')||'<span class="hint">Nimic încă.</span>';
+  $('#bExpT').textContent=artRes?'Exportă tot setul (în articulator)':'Exportă ce e aliniat';renderArt();
   $('#empty').style.display=objs.length?'none':'grid';
-  $('#stL').textContent=`${R_.length} referință · ${T_.length} țintă`;
+  $('#stL').textContent=`${R_.length} referință · ${T_.length} țintă`+(artRes?' · în articulator Artex CR':'');
   {const pc=L=>{let x=0,y=0;for(const o of L){x+=o.selN;y+=o.nv}return x?Math.max(1,Math.round(x/y*100))+'%':'—'};$('#selInfo').textContent=objs.some(o=>o.selN)?`ref. ${pc(R_)} · ținte ${pc(T_)}`:''}
   renderMeas();showRes();
 }
@@ -606,7 +626,8 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='base'){idxCache={};clearPairs();if(dvOn())computeDev();updateSection();renderLists()}
   if(t.id==='selShow')objs.forEach(refreshCol);
   if(t.id==='fProj'&&t.files[0]){openProjectFile(t.files[0]);t.value=''}
-  if(t.id==='dvOn'){if(t.checked)computeDev();else{tgts().forEach(refreshCol);$('#legend').classList.remove('on');$('#dvStats').textContent='Activează harta.';clearHist()}}
+  if(t.id==='fArt'&&t.files[0]){addArt([...t.files]);t.value=''}
+  if(t.id==='dvOn'){if(t.checked)computeDev();else{artCheck=false;tgts().forEach(refreshCol);refs().forEach(o=>{o.dev=null;refreshCol(o)});renderArt();$('#legend').classList.remove('on');$('#dvStats').textContent='Activează harta.';clearHist()}}
   if(t.id==='cvOn'||t.id==='cvClip'||t.id==='cvFlip'||t.id==='cvOnly'){if(t.id==='cvOn'&&t.checked)setupSectionRange();objs.forEach(applyMat);updateSection()}
 });
 /* drag & drop */
@@ -633,7 +654,7 @@ function placeCam(c,r,dir=null,up=null){
   ocam.userData.h=r*1.05;ocam.zoom=1;setOrthoFrustum();ocam.updateProjectionMatrix();ctl.update();
 }
 function setView(v){const b=bounds(objs);if(b.isEmpty())return;const c=b.getCenter(new V3()),r=b.getSize(new V3()).length()/2;
-  const D={front:[0,0,1,0,1,0],top:[0,1,0,0,0,-1],bottom:[0,-1,0,0,0,1],right:[-1,0,0,0,1,0],left:[1,0,0,0,1,0],iso:[.5,.55,.9,0,1,0]}[v];
+  const D=(zUp?{front:[0,-1,0,0,0,1],top:[0,0,1,0,1,0],bottom:[0,0,-1,0,-1,0],right:[-1,0,0,0,0,1],left:[1,0,0,0,0,1],iso:[.55,-.8,.4,0,0,1]}:{front:[0,0,1,0,1,0],top:[0,1,0,0,0,-1],bottom:[0,-1,0,0,0,1],right:[-1,0,0,0,1,0],left:[1,0,0,0,1,0],iso:[.5,.55,.9,0,1,0]})[v];
   placeCam(c,r,new V3(D[0],D[1],D[2]).normalize(),new V3(D[3],D[4],D[5]))}
 function setOrtho(on){ortho=on;const from=cam,to=on?ocam:pcam;
   if(on){ocam.userData.h=pcam.position.distanceTo(ctl.target)*Math.tan(pcam.fov*Math.PI/360);ocam.zoom=1}
@@ -657,7 +678,8 @@ class KD{constructor(P){this.P=P;const n=P.length/3;this.n=n;const id=new Uint32
     if(df<0){this.s(lo,k,d+1);if(df*df<this.bd)this.s(k+1,hi,d+1)}else{this.s(k+1,hi,d+1);if(df*df<this.bd)this.s(lo,k,d+1)}}}
 /* baza alinierii: referințele bifate sau o altă țintă */
 const baseId=()=>null,baseIsRef=()=>true;
-function baseObjs(){const b=baseId();return b===null?refs().filter(o=>o.use):[byId(b)].filter(Boolean)}
+let baseOverride=null;
+function baseObjs(){if(baseOverride)return baseOverride;const b=baseId();return b===null?refs().filter(o=>o.use):[byId(b)].filter(Boolean)}
 function baseObjsAll(){const b=baseId();return b===null?refs():[byId(b)].filter(Boolean)}
 const zoneMode=()=>($('#sZone .on')||{dataset:{z:'off'}}).dataset.z;
 function keepMask(o){const z=zoneMode();if(z==='off'||!o.sel||!o.selN)return null;return z==='in'?1:0}
@@ -930,7 +952,7 @@ cv.addEventListener('pointerup',e=>{
 });
 let hvT=0;
 function hover(e){const tip=$('#tip');if(!dvOn()||drag){tip.style.display='none';return}const now=performance.now();if(now-hvT<40)return;hvT=now;
-  const h=hit(tgts(),e);if(!h||!h.face){tip.style.display='none';return}const o=h.object.userData.o,dev=o.dev;if(!dev){tip.style.display='none';return}
+  const h=hit(devSet(),e);if(!h||!h.face){tip.style.display='none';return}const o=h.object.userData.o,dev=o.dev;if(!dev){tip.style.display='none';return}
   const f=h.face,ids=[f.a,f.b,f.c],lp=h.point.clone().applyMatrix4(o.M.clone().invert()),p=o.geom.attributes.position;let bi=ids[0],bd=1e9;for(const i of ids){const d=lp.distanceToSquared(new V3(p.getX(i),p.getY(i),p.getZ(i)));if(d<bd){bd=d;bi=i}}
   const v=dev[bi],r=vp.getBoundingClientRect();tip.style.display='block';tip.style.left=(e.clientX-r.left+14)+'px';tip.style.top=(e.clientY-r.top+10)+'px';
   tip.textContent=isNaN(v)?'fără suprapunere':(v>=0?'+':'')+fmt(v,3)+' mm';$('#stC').textContent=tip.textContent}
@@ -984,9 +1006,10 @@ function drawMeas(g){if(!meas.length&&!measPend)return;const m=projM();g.font='6
   if(measPend)dot(measPend,'#ffd24a')}
 function drawBrush(g){if(!brushOn()||!lastMouse)return;const r=(+$('#brushR').value||2)/worldPerPx();g.strokeStyle='#2ecbbd';g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.arc(lastMouse[0],lastMouse[1],Math.max(3,r),0,7);g.stroke();g.setLineDash([])}
 function computeDev(){
-  const ri=getRefIdx(false);if(!ri){$('#dvStats').textContent='Fără referință.';return}
+  const useArt=artCheck&&artObj;if(useArt)baseOverride=[artObj];let ri;try{ri=getRefIdx(false)}finally{if(useArt)baseOverride=null}if(!ri){$('#dvStats').textContent='Fără referință.';return}
+  if(!useArt)for(const o of refs())if(o.dev){o.dev=null;refreshCol(o)}
   const kd=ri.kd,P=ri.P,N=ri.N,cut=Math.max(1,devScale*6),c2=cut*cut,v=new V3();
-  for(const o of tgts()){if(o.id===baseId()){o.dev=null;refreshCol(o);continue}const p=o.geom.attributes.position.array,col=o.geom.attributes.color,dev=o.dev&&o.dev.length===o.nv?o.dev:new Float32Array(o.nv);
+  for(const o of devSet()){if(o.id===baseId()){o.dev=null;refreshCol(o);continue}const p=o.geom.attributes.position.array,col=o.geom.attributes.color,dev=o.dev&&o.dev.length===o.nv?o.dev:new Float32Array(o.nv);
     for(let i=0;i<o.nv;i++){v.set(p[i*3],p[i*3+1],p[i*3+2]).applyMatrix4(o.M);const j=kd.nn(v.x,v.y,v.z,c2);
       if(j<0){dev[i]=NaN}else{const dx=v.x-P[j*3],dy=v.y-P[j*3+1],dz=v.z-P[j*3+2];dev[i]=N?dx*N[j*3]+dy*N[j*3+1]+dz*N[j*3+2]:Math.sqrt(kd.bd)}
       const cc=devColor(dev[i],devScale);col.array[i*3]=s2l(cc[0]);col.array[i*3+1]=s2l(cc[1]);col.array[i*3+2]=s2l(cc[2])}
@@ -994,7 +1017,7 @@ function computeDev(){
   $('#legend').classList.add('on');drawLegend();showDevStats();
 }
 function showDevStats(){
-  const L=tgts().filter(o=>o.dev);if(!L.length)return;const a=act()&&act().dev?[act()]:L;$('#dvWho').textContent=a.length===1?a[0].name:'toate țintele';
+  const L=devSet().filter(o=>o.dev);if(!L.length)return;const a=!artCheck&&act()&&act().dev?[act()]:L;$('#dvWho').textContent=artCheck?'tot setul față de reper':a.length===1?a[0].name:'toate țintele';
   let n=0,ov=0,s2=0,sa=0,s=0,c05=0,c10=0,c20=0,mx=0;const H=new Float64Array(60),S=devScale*3;
   for(const o of a)for(const d of o.dev){n++;if(isNaN(d))continue;ov++;s+=d;s2+=d*d;const ad=Math.abs(d);sa+=ad;if(ad<=.05)c05++;if(ad<=.1)c10++;if(ad<=.2)c20++;if(ad>mx)mx=ad;
     const b=Math.floor((d+S)/(2*S)*60);if(b>=0&&b<60)H[b]++}
@@ -1068,7 +1091,7 @@ const folder=()=>$('#exFolder').checked&&caseName()?caseName()+'/':'';
 const today=()=>new Date().toISOString().slice(0,10);
 async function exportAct(){const o=act();if(!o){toast('Alege o țintă');return}await busy('Export…',async()=>{const f=exportOne(o,new Set()),pre=folder();
   if($('#exMat').checked||pre){const F=[{name:pre+f.name,data:f.data}];if($('#exMat').checked)F.push({name:pre+'transformare.txt',data:new TextEncoder().encode(matTxt([o]))});save(`${caseName()||'1LAB_Align_'+o.name.replace(/\.[^.]+$/,'')}.zip`,zip(F))}else save(f.name,f.data)});toast('Export pornit')}
-async function exportAll(T){T=T||tgts().filter(moved);if(!T.length){toast('Nimic aliniat încă');return}const L=T.concat($('#exRefs').checked?refs():[]);
+async function exportAll(T){T=T||tgts().filter(moved);if(!T.length&&!artRes){toast('Nimic aliniat încă');return}const L=T.concat(artRes||$('#exRefs').checked?refs():[]);
   await busy('Export…',async()=>{const used=new Set(),pre=folder(),files=L.map(o=>{const f=exportOne(o,used);return {name:pre+f.name,data:f.data}});
   if($('#exMat').checked)files.push({name:pre+'transformari.txt',data:new TextEncoder().encode(matTxt(T))});
   save(`${caseName()||'1LAB_Align'}_${today()}.zip`,zip(files))});toast(`${L.length} fișiere exportate`)}
@@ -1082,7 +1105,7 @@ async function zipC(files){const out=[];for(const f of files){const d=f.data;if(
 const u8=a=>new Uint8Array(a.buffer,a.byteOffset,a.byteLength);
 async function saveProject(){if(!objs.length){toast('Nimic de salvat');return}
   await busy('Se salvează proiectul…',async()=>{const bid=baseId(),files=[],meta={app:'1LAB CAD Align',v:1,saved:new Date().toISOString(),settings:getSettings(),objs:[],
-      meas:meas.map(m=>({a:m.a.toArray(),b:m.b.toArray(),t:m.t,d:m.d})),lastRes};
+      meas:meas.map(m=>({a:m.a.toArray(),b:m.b.toArray(),t:m.t,d:m.d})),lastRes,artRes};
     objs.forEach((o,i)=>{const g=o.geom,F={pos:`o${i}.pos`};files.push({name:F.pos,data:u8(g.attributes.position.array)});
       if(g.index){F.idx=`o${i}.idx`;files.push({name:F.idx,data:u8(Uint32Array.from(g.index.array))})}
       if(o.origCol){F.col=`o${i}.col`;files.push({name:F.col,data:u8(o.origCol)})}
@@ -1104,13 +1127,44 @@ async function loadProject(buf){
       if(f.sel){o.sel=new Uint8Array(F[f.sel]);let n=0;for(let i=0;i<o.nv;i++)n+=o.sel[i];o.selN=n;o.selVer++}
       if(m.base)bid=o.id;if(m.act)aid=o.id;await sleep(0)}
     if(meta.settings&&meta.settings.block&&tgts().length>1&&!tgts().some(o=>o.gid))tgts().forEach(o=>o.gid='A');/* proiecte vechi: „în bloc” */
-    applySettings(meta.settings);actId=aid||(tgts()[0]||{}).id||null;lastRes=meta.lastRes||null;
+    applySettings(meta.settings);actId=aid||(tgts()[0]||{}).id||null;lastRes=meta.lastRes||null;artRes=meta.artRes||null;artObj=objs.find(o=>o.grp==='art')||null;artPrev=null;if(artObj)setUpAxis(true);
     idxCache={};
     meas=(meta.meas||[]).map(m=>({a:new V3().fromArray(m.a),b:new V3().fromArray(m.b),t:m.t,d:m.d}));
     objs.forEach(refreshCol);renderLists();fitAll();showRes();if(dvOn())computeDev();updateSection()});
   toast(`Proiect deschis: ${objs.length} scanări`)}
 
 /* ================= acțiuni ================= */
+/* ===== articulator Artex CR: tot setul se mută în coordonatele scanării de pe plăcuța Splitex ===== */
+let artObj=null,artRes=null,artPrev=null;
+function removeArtObj(){if(!artObj)return;const o=artObj;artObj=null;scene.remove(o.mesh);o.geom.dispose();o.mesh.material.dispose();objs.splice(objs.indexOf(o),1);idxCache={};updateSection()}
+async function addArt(files){const f=files[0];if(!f)return;if(artRes){toast('Scoate întâi setul din articulator');return}
+  await busy('Se încarcă scanarea de pe plăcuță…',async()=>{try{const d=await readAny(f.name,await f.arrayBuffer());if(!d.pos.length)throw new Error('fișier gol');removeArtObj();artObj=makeObj(d,f.name,'art');artObj.use=false}catch(e){toast(`${f.name}: ${e.message||'nu s-a putut citi'}`,5000)}});
+  if(artObj){setUpAxis(true);renderLists();setView('iso')}}
+function renderArt(){const el=$('#artBody');if(!el)return;$('#artBadge').style.display=artRes?'block':'none';
+  if(!artObj){el.innerHTML='<div class="drop2" data-a="impArt"><b>Trage aici maxilarul scanat pe plăcuța Splitex</b>exportat de scaner cu „Transfer” (în coordonatele articulatorului)</div><button class="btn pri w big" disabled>Pune tot în articulator</button>';return}
+  const box=`<div class="box">${thumbImg(artObj)}<div class="t"><b>Maxilar pe plăcuța Splitex</b><span>reper fix · ${esc(shortN(artObj))}</span></div><button class="x" data-a="artRemove" title="Elimină reperul" aria-label="Elimină reperul">✕</button></div>`;
+  if(!artRes){el.innerHTML=box+'<button class="btn pri w big" data-a="artGo">Pune tot în articulator</button><div class="hint">Tot ce e aliniat (referințe și ținte) se mută odată, după dinții maxilarului. Scanarea de pe plăcuță rămâne neatinsă, ca reper.</div>';return}
+  const ok=artRes.frac>.6&&artRes.rms<.08;
+  el.innerHTML=box+`<div class="res2 ${ok?'':'warn'}"><b>${fmt(artRes.rms,3)} mm</b><span>${ok?`Tot setul e în articulator · ${artRes.n} fișiere mutate`:'Verifică: maxilarul din set poate să nu fie același cu cel de pe plăcuță.'}</span></div>`
+    +`<button class="btn w ${artCheck&&dvOn()?'pri':''}" data-a="artCheck">${artCheck&&dvOn()?'Verificare pornită: harta pe tot setul':'Verifică pe reper (hartă de abatere)'}</button>`
+    +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" data-a="artVis">${artObj.vis?'Ascunde reperul':'Arată reperul'}</button><button class="btn sm" data-a="artUndo">Scoate din articulator</button></div>`}
+async function toArticulator(){
+  const A=artObj,L=[...refs(),...tgts()];if(!A){toast('Trage întâi scanarea de pe plăcuța Splitex');return}if(!L.length){toast('Nu ai nimic de mutat în articulator');return}
+  pushUndo();const prev=L.map(o=>[o.id,o.M.clone()]);const t0=performance.now();let res=null;
+  baseOverride=[A];idxCache={};
+  try{await busy('Aducere în articulator…',async()=>{
+    const opt=optsFromUI();if(!getRefIdx())throw new Error('Scanarea de pe plăcuță nu are puncte folosibile');
+    const up=o=>/^UpperJaw/.test(o.xtype||'')?2:0,mem=[...L].sort((a,b)=>up(b)-up(a)||(b.grp==='ref')-(a.grp==='ref')||b.nv-a.nv).slice(0,4);let best=null;
+    for(let mi=0;mi<mem.length;mi++){const m=mem[mi],Sm=sampleWorld([m],opt.N);if(Sm.length<60)continue;
+      const pre=icp(Sm,{...opt,it:30}),sc=score(xform(Sm,pre.M));let g;
+      if(sc.frac>.7)g={M:pre.M,val:sc.frac,frac:sc.frac};else g=await globalAlign(Sm,opt,p=>$('#busyT').textContent=`Aducere în articulator… ${Math.round((mi*100+p)/mem.length)}%`,[m]);
+      if(g&&(!best||g.val>best.val))best={...g,S:Sm};if(best&&best.frac>.9)break}
+    if(!best)throw new Error('Nu am găsit potrivirea');
+    let M=best.M,S=best.S;const r=icp(xform(S,M),{...opt,maxD:Math.min(opt.maxD,1)});M=r.M.clone().multiply(M);const fin=icp(xform(S,M),{...opt,it:15,maxD:.5});M=fin.M.clone().multiply(M);const sc=score(xform(S,M));
+    for(const o of L)setM(o,M.clone().multiply(o.M));res={rms:fin.rms,frac:sc.frac,n:L.length,ms:performance.now()-t0}})}
+  catch(e){toast(e.message||'Nu s-a putut',5000)}
+  finally{baseOverride=null;idxCache={}}
+  if(res){artRes=res;artPrev=prev;setUpAxis(true);afterMove();setView('front')}}
 /* ===== uneltele de pe imagine ===== */
 let curTool=null;
 function toolOn(t){return t==='dv'?dvOn():t==='cv'?cvOn():t==='me'?measMode!=='off':t==='zo'?brushOn():t==='mv'?moveTool:false}
@@ -1122,7 +1176,8 @@ function toolClick(t){
   if(toolOn(t)&&curTool===t){if(t==='dv')setChk('dvOn',false);if(t==='cv')setChk('cvOn',false);if(t==='me')setMeas('off');if(t==='zo')$('#brushOn').checked=false;curTool=null}
   else{curTool=t;if(t==='dv')setChk('dvOn',true);if(t==='cv')setChk('cvOn',true);if(t==='me'&&measMode==='off')setMeas('pp');if(t==='zo'){if(moveTool)setMoveTool(false);if(measMode!=='off')setMeas('off');curTool='zo';$('#brushOn').checked=true}}
   syncTools()}
-function renderExp(){const L=tgts().filter(moved).concat($('#exRefs').checked?refs():[]);
+const expSet=()=>artRes?[...tgts(),...refs()]:tgts().filter(moved).concat($('#exRefs').checked?refs():[]);
+function renderExp(){const L=expSet();
   $('#exTypes').innerHTML=L.map(o=>`<div class="fl w2"><span title="${esc(o.name)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.name)}</span><select data-xt="${o.id}">${XT.map(([v,l])=>`<option value="${v}" ${o.xtype===v?'selected':''}>${l}</option>`).join('')}</select></div>`).join('')||'<span class="hint">Nimic de exportat.</span>';
   $('#bExpGo').textContent=`Exportă ${L.length} fișiere`}
 /* ===== miniaturi (randate o dată, cu aceeași lumină) ===== */
@@ -1154,9 +1209,14 @@ const ACT={
     for(const o of objs){o.color=NAT[o.grp];const m=o.mesh.material;m.polygonOffset=o.grp==='tgt';m.polygonOffsetFactor=o.grp==='tgt'?-1:0;m.polygonOffsetUnits=o.grp==='tgt'?-4:0;o.dev=null;refreshCol(o);makeThumb(o)}
     objs.sort((a,b)=>(a.grp===b.grp?0:a.grp==='ref'?-1:1));actId=(tgts()[0]||{}).id||null;idxCache={};clearPairs();undo=[];
     renderLists();if(dvOn())computeDev();updateSection();toast('Referința și ținta au fost schimbate între ele')},
+  impArt:()=>$('#fArt').click(),
+  artCheck:()=>{artCheck=!(artCheck&&dvOn());if(artCheck){curTool='dv';if(dvOn())computeDev();else setChk('dvOn',true);syncTools()}else{for(const o of refs()){o.dev=null;refreshCol(o)}if(dvOn())computeDev()}renderLists()},artGo:()=>toArticulator(),
+  artVis:()=>{if(!artObj)return;artObj.vis=!artObj.vis;applyMat(artObj);renderLists();updateSection()},
+  artUndo:()=>{artCheck=false;for(const o of refs()){o.dev=null;refreshCol(o)}if(artPrev)for(const [id,M] of artPrev){const o=byId(id);if(o)setM(o,M)}artPrev=null;artRes=null;removeArtObj();setUpAxis(false);afterMove();fitAll();toast('Scos din articulator')},
+  artRemove:()=>{if(artRes){ACT.artUndo();return}removeArtObj();setUpAxis(false);renderLists();fitAll()},
   unpick:()=>{tgts().forEach(o=>o.pick=false);renderLists()},
-  expOpen:()=>{if(!tgts().some(moved)){toast('Nimic aliniat încă');return}renderExp();$('#expDlg').classList.add('on')},
-  expClose:()=>$('#expDlg').classList.remove('on'),expGo:()=>{$('#expDlg').classList.remove('on');exportAll(tgts().filter(moved))},
+  expOpen:()=>{if(!artRes&&!tgts().some(moved)){toast('Nimic aliniat încă');return}renderExp();$('#expDlg').classList.add('on')},
+  expClose:()=>$('#expDlg').classList.remove('on'),expGo:()=>{$('#expDlg').classList.remove('on');exportAll(artRes?tgts():tgts().filter(moved))},
   refine:()=>{const o=act();if(!o){toast('Alege o țintă');return}return alignTargets(moveSet(o),'refine')},
   ptsClear:clearPairs,ptsApply:applyPairs,cvLook,
   undo:()=>{const s=undo.pop();if(!s){toast('Nimic de anulat');return}for(const [id,M,rms,inl] of s){const o=byId(id);if(o){setM(o,M);o.rms=rms;o.inl=inl}}afterMove();toast('Anulat')},
@@ -1225,7 +1285,13 @@ const RU={
 'Maxilar situație / pre-op':'Верхняя, ситуация / до препарирования','Mandibulă situație / pre-op':'Нижняя, ситуация / до препарирования','Maxilar cu scan body':'Верхняя со скан-боди','Mandibulă cu scan body':'Нижняя со скан-боди','Gingie maxilar':'Десна верхняя','Gingie mandibulă':'Десна нижняя',
 'Wax-up maxilar':'Wax-up верхний','Wax-up mandibulă':'Wax-up нижний','Ocluzie (bite)':'Прикус (bite)','Lucrare / proteză':'Работа / протез','Nimic de salvat':'Нечего сохранять','Se salvează proiectul…':'Проект сохраняется…','Proiect salvat':'Проект сохранён',
 'Proiectul nu s-a putut deschide':'Не удалось открыть проект','Fișierul nu e un proiect 1LAB Align':'Файл не является проектом 1LAB Align','Se deschide proiectul…':'Проект открывается…','Deschizi proiectul? Scanările deschise acum se închid.':'Открыть проект? Открытые сейчас сканы будут закрыты.',
-'Nimic de anulat':'Нечего отменять','Ignoră suprafețele plane (socluri, plăcuțe)':'Игнорировать плоские поверхности (цоколи, пластины)','Referință':'Эталон','Țintă':'Цель','ex. din exocad · bifate = bază':'напр. из exocad · отмеченные = база','ex. noua mușcătură · ce aduci':'напр. новый прикус · что совмещаем',
+'Nimic de anulat':'Нечего отменять','Verifică pe reper (hartă de abatere)':'Проверить по ориентиру (карта отклонений)','Verificare pornită: harta pe tot setul':'Проверка включена: карта на всём наборе','tot setul față de reper':'весь набор относительно ориентира','Articulator Artex CR':'Артикулятор Artex CR','opțional':'необязательно','Trage aici maxilarul scanat pe plăcuța Splitex':'Перетащите сюда верхнюю челюсть, отсканированную на пластине Splitex',
+'exportat de scaner cu „Transfer” (în coordonatele articulatorului)':'экспорт сканера с «Transfer» (в координатах артикулятора)','Pune tot în articulator':'Перенести всё в артикулятор','Maxilar pe plăcuța Splitex':'Верхняя челюсть на пластине Splitex',
+'Tot ce e aliniat (referințe și ținte) se mută odată, după dinții maxilarului. Scanarea de pe plăcuță rămâne neatinsă, ca reper.':'Всё совмещённое (эталоны и цели) переносится вместе по зубам верхней челюсти. Скан на пластине остаётся неподвижным как ориентир.',
+'Ascunde reperul':'Скрыть ориентир','Arată reperul':'Показать ориентир','Scoate din articulator':'Убрать из артикулятора','Elimină reperul':'Удалить ориентир','Exportă tot setul (în articulator)':'Экспортировать весь набор (в артикуляторе)',
+'✓ în articulator':'✓ в артикуляторе','ARTICULATOR ARTEX CR':'АРТИКУЛЯТОР ARTEX CR','Aducere în articulator…':'Перенос в артикулятор…','Se încarcă scanarea de pe plăcuță…':'Загрузка скана на пластине…','Scos din articulator':'Убрано из артикулятора',
+'Trage întâi scanarea de pe plăcuța Splitex':'Сначала перетащите скан на пластине Splitex','Nu ai nimic de mutat în articulator':'Нечего переносить в артикулятор','Scoate întâi setul din articulator':'Сначала уберите набор из артикулятора',
+'Verifică: maxilarul din set poate să nu fie același cu cel de pe plăcuță.':'Проверьте: верхняя челюсть в наборе может не совпадать с той, что на пластине.','Nu am găsit potrivirea':'Совпадение не найдено','Scanarea de pe plăcuță nu are puncte folosibile':'В скане на пластине нет пригодных точек','Ignoră suprafețele plane (socluri, plăcuțe)':'Игнорировать плоские поверхности (цоколи, пластины)','Referință':'Эталон','Țintă':'Цель','ex. din exocad · bifate = bază':'напр. из exocad · отмеченные = база','ex. noua mușcătură · ce aduci':'напр. новый прикус · что совмещаем',
 'Schimbă între ele referința și ținta':'Поменять местами эталон и цель','1. Trage în stânga referința (ex. fișierele din exocad) · 2. Trage ținta (ex. noua mușcătură).':'1. Перетащите слева эталон (напр. файлы из exocad) · 2. Перетащите цель (напр. новый прикус).',
 'Pe referință':'На эталоне','Pe țintă':'На цели','Pune și referințele (neschimbate)':'Добавить и эталоны (без изменений)','Trage aici referința':'Перетащите сюда эталон','ex. fișierele din exocad: arcade · scan markeri · wax-up':'напр. файлы из exocad: дуги · скан-маркеры · wax-up',
 'Trage aici ținta':'Перетащите сюда цель','ex. noua mușcătură sau alte scanări noi':'напр. новый прикус или другие новые сканы','O referință':'Один эталон','Bifează referințele':'Отметьте эталоны','Nimic de schimbat':'Нечего менять','Referința și ținta au fost schimbate între ele':'Эталон и цель поменялись местами','Din exocad':'Из exocad','bifate = bază':'отмеченные = база','Scanări noi':'Новые сканы','ce aduci':'что совмещаем','Suprapune':'Совместить','Suprapune automat':'Совместить автоматически','Pe 3 puncte':'По 3 точкам',
@@ -1262,6 +1328,7 @@ const RUX=[
  [/^(\d+)% din țintă$/,'$1% цели'],[/^(\d+) fișiere exportate$/,'Экспортировано файлов: $1'],[/^Proiect deschis: (\d+) scanări$/,'Проект открыт: $1 сканов'],
  [/^Δx (.+) Δy (.+) Δz (.+)$/,'Δx $1 Δy $2 Δz $3'],
  [/^(\d+) referințe$/,'Эталонов: $1'],[/^(\d+) referință · (\d+) țintă$/,'$1 эт. · $2 цел.'],[/^(\d+) fișier\(e\) adăugat\(e\) la referință$/,'Добавлено к эталону: $1'],[/^(\d+) fișier\(e\) adăugat\(e\) la țintă$/,'Добавлено к цели: $1'],[/^ref\. (\S+) · ținte (\S+)$/,'эт. $1 · цели $2'],[/^Punctul (\d+): clic pe ȚINTĂ$/,'Точка $1: клик по ЦЕЛИ'],[/^Punctul (\d+): clic pe același loc pe REFERINȚĂ$/,'Точка $1: клик по тому же месту на ЭТАЛОНЕ'],
+ [/^Referințele \((\d+)\)$/,'Эталоны ($1)'],[/^Tot setul e în articulator · (\d+) fișiere mutate$/,'Весь набор в артикуляторе · перенесено файлов: $1'],[/^Aducere în articulator… (\d+)%$/,'Перенос в артикулятор… $1%'],[/^reper fix · (.+)$/,'неподвижный ориентир · $1'],[/^(\d+) referință · (\d+) țintă · în articulator Artex CR$/,'$1 эт. · $2 цел. · в артикуляторе Artex CR'],
  [/^Grupul (\S+)$/,'Группа $1'],[/^Grupul (\S+) creat$/,'Группа $1 создана'],[/^Grupează \((\d+)\)$/,'Сгруппировать ($1)'],[/^(\d+) fișiere exocad$/,'Файлов exocad: $1'],
  [/^(\d+) exocad · (\d+) scanări noi$/,'$1 exocad · $2 новых сканов'],[/^Exportă (\d+) fișiere$/,'Экспортировать файлов: $1'],
  [/^(\d+) fișier\(e\) adăugat\(e\) din exocad$/,'Добавлено из exocad: $1'],[/^(\d+) fișier\(e\) adăugat\(e\) la scanări noi$/,'Добавлено новых сканов: $1'],
@@ -1284,7 +1351,8 @@ const BLOCK_RU={
   <b>⇅</b> между списками меняет их местами (эталон становится целью и наоборот).<br>
   <b>2. Цель:</b> перетащите новый прикус. Файлы, добавленные вместе, попадают в одну <b>группу</b> и двигаются вместе. Группу можно разделить, отметить сканы и сгруппировать иначе или перетащить скан из одной группы в другую.<br>
   <b>3. Совместить:</b> выберите группу или скан и нажмите <b>Совместить автоматически</b>. Если не получилось — <b>По 3 точкам</b> или <b>Вручную</b>.<br>
-  <b>4. Экспорт:</b> совмещённые файлы выходят в координатах проекта exocad.<br><br>
+  <b>4. Артикулятор Artex CR (необязательно):</b> перетащите верхнюю челюсть, отсканированную на пластине Splitex (экспорт с «Transfer»), и нажмите <b>Перенести всё в артикулятор</b>: весь набор переносится в координаты артикулятора.<br>
+  <b>5. Экспорт:</b> совмещённые файлы выходят в координатах проекта exocad.<br><br>
   Инструменты (слева, на изображении): карта отклонений, сечение, измерение, стабильные зоны, ручное перемещение.<br>
   Клавиши: 1–5, 0 виды · F показать всё · O орто · M двигать · B кисть · стрелки 0,1 мм · Q/E 1° · Ctrl Z отменить · Esc выход.<br>
   DCM: читаются только незашифрованные файлы. Зашифрованные DCM (3Shape) экспортируйте как STL/PLY из программы сканера.`};
