@@ -646,14 +646,14 @@ $('#fRef').onchange=e=>{addFiles([...e.target.files],'ref');e.target.value=''};$
 /* ================= cameră & vederi ================= */
 function bounds(list){const b=new THREE.Box3();for(const o of list){if(!o.vis)continue;o.geom.computeBoundingBox();b.union(o.geom.boundingBox.clone().applyMatrix4(o.M))}return b}
 let viewDir=new V3(0,0,1),viewUp=new V3(0,1,0);
-function fitAll(){const b=bounds(objs.length?objs:[]);if(b.isEmpty())return;const c=b.getCenter(new V3()),r=b.getSize(new V3()).length()/2;placeCam(c,r)}
+function fitAll(){const b=bounds(objs.length?objs:[]).union(artexBox());if(b.isEmpty())return;const c=b.getCenter(new V3()),r=b.getSize(new V3()).length()/2;placeCam(c,r)}
 function placeCam(c,r,dir=null,up=null){
   dir=dir||cam.position.clone().sub(ctl.target).normalize();if(!isFinite(dir.x)||dir.lengthSq()<.5)dir=new V3(.35,.45,1).normalize();
   const d=r/Math.sin(pcam.fov*Math.PI/360)*1.05;ctl.target.copy(c);
   for(const k of [pcam,ocam]){k.position.copy(c).addScaledVector(dir,d);if(up)k.up.copy(up);k.lookAt(c)}
   ocam.userData.h=r*1.05;ocam.zoom=1;setOrthoFrustum();ocam.updateProjectionMatrix();ctl.update();
 }
-function setView(v){const b=bounds(objs);if(b.isEmpty())return;const c=b.getCenter(new V3()),r=b.getSize(new V3()).length()/2;
+function setView(v){const b=bounds(objs).union(artexBox());if(b.isEmpty())return;const c=b.getCenter(new V3()),r=b.getSize(new V3()).length()/2;
   const D=(zUp?{front:[0,-1,0,0,0,1],top:[0,0,1,0,1,0],bottom:[0,0,-1,0,-1,0],right:[-1,0,0,0,0,1],left:[1,0,0,0,0,1],iso:[.55,-.8,.4,0,0,1]}:{front:[0,0,1,0,1,0],top:[0,1,0,0,0,-1],bottom:[0,-1,0,0,0,1],right:[-1,0,0,0,1,0],left:[1,0,0,0,1,0],iso:[.5,.55,.9,0,1,0]})[v];
   placeCam(c,r,new V3(D[0],D[1],D[2]).normalize(),new V3(D[3],D[4],D[5]))}
 function setOrtho(on){ortho=on;const from=cam,to=on?ocam:pcam;
@@ -1127,7 +1127,7 @@ async function loadProject(buf){
       if(f.sel){o.sel=new Uint8Array(F[f.sel]);let n=0;for(let i=0;i<o.nv;i++)n+=o.sel[i];o.selN=n;o.selVer++}
       if(m.base)bid=o.id;if(m.act)aid=o.id;await sleep(0)}
     if(meta.settings&&meta.settings.block&&tgts().length>1&&!tgts().some(o=>o.gid))tgts().forEach(o=>o.gid='A');/* proiecte vechi: „în bloc” */
-    applySettings(meta.settings);actId=aid||(tgts()[0]||{}).id||null;lastRes=meta.lastRes||null;artRes=meta.artRes||null;artObj=objs.find(o=>o.grp==='art')||null;artPrev=null;if(artObj)setUpAxis(true);
+    applySettings(meta.settings);actId=aid||(tgts()[0]||{}).id||null;lastRes=meta.lastRes||null;artRes=meta.artRes||null;artObj=objs.find(o=>o.grp==='art')||null;artPrev=null;if(artObj)setUpAxis(true);if(artObj&&artRes)setArtex(true);
     idxCache={};
     meas=(meta.meas||[]).map(m=>({a:new V3().fromArray(m.a),b:new V3().fromArray(m.b),t:m.t,d:m.d}));
     objs.forEach(refreshCol);renderLists();fitAll();showRes();if(dvOn())computeDev();updateSection()});
@@ -1136,7 +1136,29 @@ async function loadProject(buf){
 /* ================= acțiuni ================= */
 /* ===== articulator Artex CR: tot setul se mută în coordonatele scanării de pe plăcuța Splitex ===== */
 let artObj=null,artRes=null,artPrev=null;
-function removeArtObj(){if(!artObj)return;const o=artObj;artObj=null;scene.remove(o.mesh);o.geom.dispose();o.mesh.material.dispose();objs.splice(objs.indexOf(o),1);idxCache={};updateSection()}
+/* modelul 3D al articulatorului Artex CR (126 mm, Bonwill 110 mm), în coordonatele exportului „Transfer” */
+let artex=null,artexOn=false,artexLoading=null,artexSig='';
+async function loadArtex(){if(artex)return artex;if(artexLoading)return artexLoading;
+  artexLoading=(async()=>{const r=await fetch('/static/cad/artex_cr.bin');if(!r.ok)throw new Error('modelul articulatorului nu s-a încărcat');
+    const buf=await new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(),dv=new DataView(buf);
+    if(String.fromCharCode(...new Uint8Array(buf,0,4))!=='ART1')throw new Error('model invalid');
+    const G=new THREE.Group();G.matrixAutoUpdate=false;let p=8;const n=dv.getUint32(4,true);
+    for(let k=0;k<n;k++){const c=new Uint8Array(buf,p,3),nv=dv.getUint32(p+4,true),ni=dv.getUint32(p+8,true);p+=12;
+      const q=new Int16Array(buf.slice(p,p+nv*6));p+=nv*6;const ix=new Uint32Array(buf.slice(p,p+ni*4));p+=ni*4;
+      const pos=new Float32Array(nv*3);for(let i=0;i<q.length;i++)pos[i]=q[i]/50;
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setIndex(new THREE.BufferAttribute(ix,1));g.computeVertexNormals();g.computeBoundingBox();
+      const col=new THREE.Color(c[0]/255,c[1]/255,c[2]/255).convertSRGBToLinear(),dark=c[0]<80&&c[1]<80;
+      const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:col,roughness:dark?.62:.38,metalness:dark?.05:.25,side:THREE.DoubleSide}));m.matrixAutoUpdate=false;m.renderOrder=-1;G.add(m)}
+    scene.add(G);artex=G;artexSig='';return G})();
+  try{return await artexLoading}catch(e){artexLoading=null;throw e}}
+function artexShown(){return !!(artex&&artexOn&&artObj)}
+function syncArtex(){if(!artex)return;const show=artexShown()&&!(cvOn()&&$('#cvOnly').checked),clip=cvOn()&&$('#cvClip').checked;
+  const sig=show+'|'+clip+'|'+(artObj?artObj.ver+':'+artObj.M.elements.join(','):'');if(sig===artexSig)return;artexSig=sig;
+  artex.visible=show;if(artObj){artex.matrix.copy(artObj.M);artex.matrixWorldNeedsUpdate=true}
+  for(const m of artex.children){m.material.clippingPlanes=clip?[clipPlane]:[];m.material.needsUpdate=true}}
+function artexBox(){const b=new THREE.Box3();if(!artexShown())return b;for(const m of artex.children)b.union(m.geometry.boundingBox);return b.applyMatrix4(artObj.M)}
+async function setArtex(on){artexOn=on;if(on){try{await loadArtex()}catch(e){artexOn=false;toast(e.message||'Articulatorul nu s-a putut încărca',5000)}}artexSig='';syncArtex();renderArt()}
+function removeArtObj(){artexOn=false;artexSig='';if(artex)artex.visible=false;if(!artObj)return;const o=artObj;artObj=null;scene.remove(o.mesh);o.geom.dispose();o.mesh.material.dispose();objs.splice(objs.indexOf(o),1);idxCache={};updateSection()}
 async function addArt(files){const f=files[0];if(!f)return;if(artRes){toast('Scoate întâi setul din articulator');return}
   await busy('Se încarcă scanarea de pe plăcuță…',async()=>{try{const d=await readAny(f.name,await f.arrayBuffer());if(!d.pos.length)throw new Error('fișier gol');removeArtObj();artObj=makeObj(d,f.name,'art');artObj.use=false}catch(e){toast(`${f.name}: ${e.message||'nu s-a putut citi'}`,5000)}});
   if(artObj){setUpAxis(true);renderLists();setView('iso')}}
@@ -1147,6 +1169,7 @@ function renderArt(){const el=$('#artBody');if(!el)return;$('#artBadge').style.d
   const ok=artRes.frac>.6&&artRes.rms<.08;
   el.innerHTML=box+`<div class="res2 ${ok?'':'warn'}"><b>${fmt(artRes.rms,3)} mm</b><span>${ok?`Tot setul e în articulator · ${artRes.n} fișiere mutate`:'Verifică: maxilarul din set poate să nu fie același cu cel de pe plăcuță.'}</span></div>`
     +`<button class="btn w ${artCheck&&dvOn()?'pri':''}" data-a="artCheck">${artCheck&&dvOn()?'Verificare pornită: harta pe tot setul':'Verifică pe reper (hartă de abatere)'}</button>`
+    +`<button class="btn w ${artexOn?'pri':''}" data-a="artexTog">${artexOn?'Ascunde articulatorul':'Arată articulatorul'}</button>`
     +`<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" data-a="artVis">${artObj.vis?'Ascunde reperul':'Arată reperul'}</button><button class="btn sm" data-a="artUndo">Scoate din articulator</button></div>`}
 async function toArticulator(){
   const A=artObj,L=[...refs(),...tgts()];if(!A){toast('Trage întâi scanarea de pe plăcuța Splitex');return}if(!L.length){toast('Nu ai nimic de mutat în articulator');return}
@@ -1164,7 +1187,7 @@ async function toArticulator(){
     for(const o of L)setM(o,M.clone().multiply(o.M));res={rms:fin.rms,frac:sc.frac,n:L.length,ms:performance.now()-t0}})}
   catch(e){toast(e.message||'Nu s-a putut',5000)}
   finally{baseOverride=null;idxCache={}}
-  if(res){artRes=res;artPrev=prev;setUpAxis(true);afterMove();setView('front')}}
+  if(res){artRes=res;artPrev=prev;setUpAxis(true);afterMove();await setArtex(true);setView('iso')}}
 /* ===== uneltele de pe imagine ===== */
 let curTool=null;
 function toolOn(t){return t==='dv'?dvOn():t==='cv'?cvOn():t==='me'?measMode!=='off':t==='zo'?brushOn():t==='mv'?moveTool:false}
@@ -1211,6 +1234,7 @@ const ACT={
     renderLists();if(dvOn())computeDev();updateSection();toast('Referința și ținta au fost schimbate între ele')},
   impArt:()=>$('#fArt').click(),
   artCheck:()=>{artCheck=!(artCheck&&dvOn());if(artCheck){curTool='dv';if(dvOn())computeDev();else setChk('dvOn',true);syncTools()}else{for(const o of refs()){o.dev=null;refreshCol(o)}if(dvOn())computeDev()}renderLists()},artGo:()=>toArticulator(),
+  artexTog:async()=>{await setArtex(!artexOn);if(artexOn)setView('iso')},
   artVis:()=>{if(!artObj)return;artObj.vis=!artObj.vis;applyMat(artObj);renderLists();updateSection()},
   artUndo:()=>{artCheck=false;for(const o of refs()){o.dev=null;refreshCol(o)}if(artPrev)for(const [id,M] of artPrev){const o=byId(id);if(o)setM(o,M)}artPrev=null;artRes=null;removeArtObj();setUpAxis(false);afterMove();fitAll();toast('Scos din articulator')},
   artRemove:()=>{if(artRes){ACT.artUndo();return}removeArtObj();setUpAxis(false);renderLists();fitAll()},
@@ -1288,7 +1312,7 @@ const RU={
 'Nimic de anulat':'Нечего отменять','Verifică pe reper (hartă de abatere)':'Проверить по ориентиру (карта отклонений)','Verificare pornită: harta pe tot setul':'Проверка включена: карта на всём наборе','tot setul față de reper':'весь набор относительно ориентира','Articulator Artex CR':'Артикулятор Artex CR','opțional':'необязательно','Trage aici maxilarul scanat pe plăcuța Splitex':'Перетащите сюда верхнюю челюсть, отсканированную на пластине Splitex',
 'exportat de scaner cu „Transfer” (în coordonatele articulatorului)':'экспорт сканера с «Transfer» (в координатах артикулятора)','Pune tot în articulator':'Перенести всё в артикулятор','Maxilar pe plăcuța Splitex':'Верхняя челюсть на пластине Splitex',
 'Tot ce e aliniat (referințe și ținte) se mută odată, după dinții maxilarului. Scanarea de pe plăcuță rămâne neatinsă, ca reper.':'Всё совмещённое (эталоны и цели) переносится вместе по зубам верхней челюсти. Скан на пластине остаётся неподвижным как ориентир.',
-'Ascunde reperul':'Скрыть ориентир','Arată reperul':'Показать ориентир','Scoate din articulator':'Убрать из артикулятора','Elimină reperul':'Удалить ориентир','Exportă tot setul (în articulator)':'Экспортировать весь набор (в артикуляторе)',
+'Ascunde reperul':'Скрыть ориентир','Arată articulatorul':'Показать артикулятор','Ascunde articulatorul':'Скрыть артикулятор','Articulatorul nu s-a putut încărca':'Не удалось загрузить артикулятор','modelul articulatorului nu s-a încărcat':'модель артикулятора не загрузилась','Arată reperul':'Показать ориентир','Scoate din articulator':'Убрать из артикулятора','Elimină reperul':'Удалить ориентир','Exportă tot setul (în articulator)':'Экспортировать весь набор (в артикуляторе)',
 '✓ în articulator':'✓ в артикуляторе','ARTICULATOR ARTEX CR':'АРТИКУЛЯТОР ARTEX CR','Aducere în articulator…':'Перенос в артикулятор…','Se încarcă scanarea de pe plăcuță…':'Загрузка скана на пластине…','Scos din articulator':'Убрано из артикулятора',
 'Trage întâi scanarea de pe plăcuța Splitex':'Сначала перетащите скан на пластине Splitex','Nu ai nimic de mutat în articulator':'Нечего переносить в артикулятор','Scoate întâi setul din articulator':'Сначала уберите набор из артикулятора',
 'Verifică: maxilarul din set poate să nu fie același cu cel de pe plăcuță.':'Проверьте: верхняя челюсть в наборе может не совпадать с той, что на пластине.','Nu am găsit potrivirea':'Совпадение не найдено','Scanarea de pe plăcuță nu are puncte folosibile':'В скане на пластине нет пригодных точек','Ignoră suprafețele plane (socluri, plăcuțe)':'Игнорировать плоские поверхности (цоколи, пластины)','Referință':'Эталон','Țintă':'Цель','ex. din exocad · bifate = bază':'напр. из exocad · отмеченные = база','ex. noua mușcătură · ce aduci':'напр. новый прикус · что совмещаем',
@@ -1377,7 +1401,7 @@ function overlay(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.heigh
   if(mode!=='pts'||!pairs.length)return;g.font='600 12px Inter,sans-serif';g.textAlign='center';
   pairs.forEach((p,i)=>{const o=byId(p.tid);if(!o)return;for(const [w,c] of [[p.t.clone().applyMatrix4(o.M),'#f0a45a'],[p.r,'#ffffff']]){if(!w)continue;const s=w.clone().project(cam);if(s.z>1)continue;const x=(s.x+1)/2*ov.width,y=(1-s.y)/2*ov.height;
     g.fillStyle='#000c';g.beginPath();g.arc(x+12,y-12,9,0,7);g.fill();g.fillStyle=c;g.fillText(i+1,x+12,y-8)}})}
-R.setAnimationLoop(()=>{if(busyNow)return;/* cât timp calculează nu redesenăm scena */if(dirtyCol.size){for(const o of dirtyCol)refreshCol(o);dirtyCol.clear()}ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
+R.setAnimationLoop(()=>{if(busyNow)return;/* cât timp calculează nu redesenăm scena */if(dirtyCol.size){for(const o of dirtyCol)refreshCol(o);dirtyCol.clear()}syncArtex();ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
 resize();renderLists();drawLegend();redrawPairs();setMode('auto');
 {let l=null;try{l=localStorage.getItem('align_lang')}catch(e){}if((l||(document.documentElement.dataset.ulang==='ru'?'ru':'ro'))==='ru')setLang('ru')}
 window.__align={objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
