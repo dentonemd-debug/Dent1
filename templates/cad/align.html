@@ -331,6 +331,7 @@ details.adv{padding:10px 14px}
     <div class="fl">Iterații<input type="number" id="oIt" value="60" min="5" max="300"></div>
     <div class="fl">Distanță max. pereche (mm)<input type="number" id="oMax" value="1.5" min="0.05" max="20" step="0.1"></div>
     <div class="fl">Respinge cele mai slabe (%)<input type="number" id="oTrim" value="10" min="0" max="60"></div>
+    <label class="tgl">Ignoră suprafețele plane (socluri, plăcuțe)<input type="checkbox" id="oFlat" checked></label>
   </div></details>
 </aside>
 </main>
@@ -372,7 +373,8 @@ const fmt=(v,d=3)=>(+v).toFixed(d).replace('.',',');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let tt=0;function toast(m,ms=2800){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),ms)}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function busy(msg,fn){$('#busyT').textContent=msg;$('#busy').classList.add('on');await sleep(30);try{return await fn()}finally{$('#busy').classList.remove('on')}}
+let busyNow=false;
+async function busy(msg,fn){$('#busyT').textContent=msg;$('#busy').classList.add('on');await sleep(30);busyNow=true;try{return await fn()}finally{busyNow=false;$('#busy').classList.remove('on')}}
 
 /* ================= citire fișiere ================= */
 function weld(soup){
@@ -646,6 +648,9 @@ class KD{constructor(P){this.P=P;const n=P.length/3;this.n=n;const id=new Uint32
   b(lo,hi,d){if(hi-lo<2)return;const ax=d%3,P=this.P,id=this.id,k=(lo+hi)>>1;let l=lo,r=hi-1;
     while(r>l){const piv=P[id[(l+r)>>1]*3+ax];let i=l,j=r;while(i<=j){while(P[id[i]*3+ax]<piv)i++;while(P[id[j]*3+ax]>piv)j--;if(i<=j){const t=id[i];id[i]=id[j];id[j]=t;i++;j--}}if(k<=j)r=j;else if(k>=i)l=i;else break}
     this.b(lo,k,d+1);this.b(k+1,hi,d+1)}
+  rad(x,y,z,r2,out){this.qx=x;this.qy=y;this.qz=z;this.r2=r2;this.out=out;this.sr(0,this.n,0);return out}
+  sr(lo,hi,d){if(lo>=hi)return;const k=(lo+hi)>>1,i=this.id[k],P=this.P,dx=P[i*3]-this.qx,dy=P[i*3+1]-this.qy,dz=P[i*3+2]-this.qz;if(dx*dx+dy*dy+dz*dz<=this.r2)this.out.push(i);
+    const ax=d%3,df=(ax===0?this.qx:ax===1?this.qy:this.qz)-P[i*3+ax];if(df<0){this.sr(lo,k,d+1);if(df*df<=this.r2)this.sr(k+1,hi,d+1)}else{this.sr(k+1,hi,d+1);if(df*df<=this.r2)this.sr(lo,k,d+1)}}
   nn(x,y,z,maxD2=Infinity){this.bd=maxD2;this.bi=-1;this.qx=x;this.qy=y;this.qz=z;this.s(0,this.n,0);return this.bi}
   s(lo,hi,d){if(lo>=hi)return;const k=(lo+hi)>>1,i=this.id[k],P=this.P,dx=P[i*3]-this.qx,dy=P[i*3+1]-this.qy,dz=P[i*3+2]-this.qz,dd=dx*dx+dy*dy+dz*dz;
     if(dd<this.bd){this.bd=dd;this.bi=i}const ax=d%3,df=(ax===0?this.qx:ax===1?this.qy:this.qz)-P[i*3+ax];
@@ -656,16 +661,26 @@ function baseObjs(){const b=baseId();return b===null?refs().filter(o=>o.use):[by
 function baseObjsAll(){const b=baseId();return b===null?refs():[byId(b)].filter(Boolean)}
 const zoneMode=()=>($('#sZone .on')||{dataset:{z:'off'}}).dataset.z;
 function keepMask(o){const z=zoneMode();if(z==='off'||!o.sel||!o.selN)return null;return z==='in'?1:0}
+/* suprafețe mari și perfect plane (socluri, plăcuțe, articulator): nu țin de anatomie, deci nu le folosim la potrivire */
+const flatOn=()=>{const el=$('#oFlat');return el?el.checked:true};
+function flatMask(o){if(o.flat!==undefined)return o.flat;const nr=o.geom.attributes.normal;if(!nr||o.nv<5000){o.flat=null;return null}
+  const p=o.geom.attributes.position.array,a=nr.array,key=new Int32Array(o.nv),cnt=new Map(),B=Math.PI/36;
+  for(let i=0;i<o.nv;i++){let x=a[i*3],y=a[i*3+1],z=a[i*3+2];const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
+    const th=Math.floor(Math.acos(Math.max(-1,Math.min(1,z)))/B),ph=Math.floor((Math.atan2(y,x)+Math.PI)/B),d=Math.floor((x*p[i*3]+y*p[i*3+1]+z*p[i*3+2])/.3);
+    const k=(th*73+ph)*4096+(((d%4096)+4096)%4096);key[i]=k;cnt.set(k,(cnt.get(k)||0)+1)}
+  const thr=Math.max(1500,o.nv*.002),f=new Uint8Array(o.nv);let nf=0;for(let i=0;i<o.nv;i++)if(cnt.get(key[i])>=thr){f[i]=1;nf++}
+  o.flat=nf>o.nv*.02&&nf<o.nv*.9?f:null;return o.flat}
+function useMask(o){const z=keepMask(o),f=flatOn()?flatMask(o):null;if(z===null&&!f)return null;const u=new Uint8Array(o.nv);for(let i=0;i<o.nv;i++)u[i]=(z===null||o.sel[i]===z)&&!(f&&f[i])?1:0;return u}
 let idxCache={};
 function getRefIdx(masked=true){
   const L=baseObjs();if(!L.length)return null;const z=zoneMode();
-  const key=(masked?z:'f')+'|'+L.map(o=>o.id+':'+o.ver+':'+(masked?o.selVer:0)).join(',');
+  const key=(masked?z+(flatOn()?'p':''):'f')+'|'+L.map(o=>o.id+':'+o.ver+':'+(masked?o.selVer:0)).join(',');
   if(idxCache[key])return idxCache[key];if(Object.keys(idxCache).length>5)idxCache={};
-  let n=0;const KM=L.map(o=>{const m=masked?keepMask(o):null;if(m===null){n+=o.nv;return null}for(let i=0;i<o.nv;i++)if(o.sel[i]===m)n++;return m});
+  let n=0;const KM=L.map(o=>{const m=masked?useMask(o):null;if(!m){n+=o.nv;return null}for(let i=0;i<o.nv;i++)n+=m[i];return m});
   if(!n)return null;
   const P=new Float32Array(n*3),N=new Float32Array(n*3),nm=new THREE.Matrix3();let k=0,allN=true;
   L.forEach((o,li)=>{const p=o.geom.attributes.position.array,nr=o.geom.attributes.normal,m=KM[li],e=o.M.elements;if(!nr)allN=false;nm.getNormalMatrix(o.M);const ne=nm.elements,na=nr?nr.array:null;
-    for(let i=0;i<o.nv;i++){if(m!==null&&o.sel[i]!==m)continue;const x=p[i*3],y=p[i*3+1],z=p[i*3+2];
+    for(let i=0;i<o.nv;i++){if(m&&!m[i])continue;const x=p[i*3],y=p[i*3+1],z=p[i*3+2];
       P[k*3]=e[0]*x+e[4]*y+e[8]*z+e[12];P[k*3+1]=e[1]*x+e[5]*y+e[9]*z+e[13];P[k*3+2]=e[2]*x+e[6]*y+e[10]*z+e[14];
       if(na){const a=na[i*3],b=na[i*3+1],c=na[i*3+2];N[k*3]=ne[0]*a+ne[3]*b+ne[6]*c;N[k*3+1]=ne[1]*a+ne[4]*b+ne[7]*c;N[k*3+2]=ne[2]*a+ne[5]*b+ne[8]*c}k++}});
   return idxCache[key]={kd:new KD(P),P,N:allN?N:null,n}}
@@ -690,7 +705,7 @@ function solve6(A,b){const n=6,m=A.map((r,i)=>[...r,b[i]]);for(let c=0;c<n;c++){
 
 /* ================= eșantionare ================= */
 function sampleWorld(list,N){
-  const keep=list.map(o=>{const m=keepMask(o);if(m===null)return null;const ix=[];for(let i=0;i<o.nv;i++)if(o.sel[i]===m)ix.push(i);return ix});
+  const keep=list.map(o=>{const m=useMask(o);if(!m)return null;const ix=[];for(let i=0;i<o.nv;i++)if(m[i])ix.push(i);return ix});
   let tot=0;list.forEach((o,i)=>tot+=keep[i]?keep[i].length:o.nv);if(!tot)return new Float32Array(0);const out=[];const v=new V3();
   list.forEach((o,li)=>{const K=keep[li],cnt=K?K.length:o.nv;if(!cnt)return;const p=o.geom.attributes.position.array,k=Math.max(1,Math.round(N*cnt/tot)),st=cnt/k;let r=Math.random()*st;
     for(let j=0;j<k;j++){const q=Math.min(cnt-1,Math.floor(r)),i=K?K[q]:q;v.set(p[i*3],p[i*3+1],p[i*3+2]).applyMatrix4(o.M);out.push(v.x,v.y,v.z);r+=st}});
@@ -729,7 +744,48 @@ function score(S,opt,thr=.25){/* fracția de puncte sub prag și media celor mai
   d.sort();let s=0;const m=Math.max(1,Math.floor(n*.6));for(let i=0;i<m;i++)s+=d[i];return {frac:good/n,mean:s/m}}
 function pca(S){const n=S.length/3,c=[0,0,0];for(let i=0;i<n;i++)for(let k=0;k<3;k++)c[k]+=S[i*3+k]/n;const C=[[0,0,0],[0,0,0],[0,0,0]];
   for(let i=0;i<n;i++)for(let r=0;r<3;r++)for(let q=0;q<3;q++)C[r][q]+=(S[i*3+r]-c[r])*(S[i*3+q]-c[q])/n;const e=jacobi(C,3);return {c:new V3(...c),ax:e.map(x=>new V3(...x.vec).normalize()),val:e.map(x=>x.val)}}
-async function globalAlign(S,opt,progress){
+/* ===== potrivire după forma locală (FPFH + RANSAC): nu depinde de orientarea generală sau de soclu ===== */
+function voxelDown(P,N,vs){const seen=new Set(),oP=[],oN=[];for(let i=0;i<P.length/3;i++){const k=(Math.floor(P[i*3]/vs)+4096)*67108864+(Math.floor(P[i*3+1]/vs)+4096)*8192+(Math.floor(P[i*3+2]/vs)+4096);if(seen.has(k))continue;seen.add(k);
+  const nx=N[i*3],ny=N[i*3+1],nz=N[i*3+2],l=Math.hypot(nx,ny,nz);if(!(l>0))continue;oP.push(P[i*3],P[i*3+1],P[i*3+2]);oN.push(nx/l,ny/l,nz/l)}return {P:new Float32Array(oP),N:new Float32Array(oN)}}
+function cloudOf(list){/* puncte + normale în lume, fără zonele excluse și fără suprafețele plane */
+  const oP=[],oN=[],nm=new THREE.Matrix3();for(const o of list){const nr=o.geom.attributes.normal;if(!nr)return null;const m=useMask(o),p=o.geom.attributes.position.array,a=nr.array,e=o.M.elements;nm.getNormalMatrix(o.M);const ne=nm.elements;
+    for(let i=0;i<o.nv;i++){if(m&&!m[i])continue;const x=p[i*3],y=p[i*3+1],z=p[i*3+2],u=a[i*3],v=a[i*3+1],w=a[i*3+2];
+      oP.push(e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]);oN.push(ne[0]*u+ne[3]*v+ne[6]*w,ne[1]*u+ne[4]*v+ne[7]*w,ne[2]*u+ne[5]*v+ne[8]*w)}}
+  return {P:new Float32Array(oP),N:new Float32Array(oN)}}
+function fpfh(C,r){const P=C.P,N=C.N,n=P.length/3,kd=new KD(P),S=new Float32Array(n*33),NB=new Array(n),r2=r*r;
+  for(let i=0;i<n;i++){const L=kd.rad(P[i*3],P[i*3+1],P[i*3+2],r2,[]);NB[i]=L;const ux=N[i*3],uy=N[i*3+1],uz=N[i*3+2];let c=0;
+    for(const j of L){if(j===i)continue;let dx=P[j*3]-P[i*3],dy=P[j*3+1]-P[i*3+1],dz=P[j*3+2]-P[i*3+2];const d=Math.hypot(dx,dy,dz);if(d<1e-6)continue;dx/=d;dy/=d;dz/=d;
+      let vx=uy*dz-uz*dy,vy=uz*dx-ux*dz,vz=ux*dy-uy*dx;const vl=Math.hypot(vx,vy,vz);if(vl<1e-6)continue;vx/=vl;vy/=vl;vz/=vl;const wx=uy*vz-uz*vy,wy=uz*vx-ux*vz,wz=ux*vy-uy*vx;
+      const tx=N[j*3],ty=N[j*3+1],tz=N[j*3+2],al=vx*tx+vy*ty+vz*tz,ph=ux*dx+uy*dy+uz*dz,th=Math.atan2(wx*tx+wy*ty+wz*tz,ux*tx+uy*ty+uz*tz);
+      const b=x=>Math.min(10,Math.max(0,Math.floor((x+1)*5.5)));S[i*33+b(al)]++;S[i*33+11+b(ph)]++;S[i*33+22+Math.min(10,Math.max(0,Math.floor((th+Math.PI)/(2*Math.PI)*11)))]++;c++}
+    if(c)for(let q=0;q<33;q++)S[i*33+q]/=c}
+  const F=new Float32Array(n*33);
+  for(let i=0;i<n;i++){for(let q=0;q<33;q++)F[i*33+q]=S[i*33+q];const L=NB[i];let k=0;
+    for(const j of L){if(j===i)continue;const d=Math.hypot(P[j*3]-P[i*3],P[j*3+1]-P[i*3+1],P[j*3+2]-P[i*3+2]);if(d<1e-6)continue;const w=1/d;k++;for(let q=0;q<33;q++)F[i*33+q]+=S[j*33+q]*w/L.length}
+    let t=0;for(let q=0;q<33;q++)t+=F[i*33+q];if(t>0)for(let q=0;q<33;q++)F[i*33+q]/=t}
+  return F}
+async function featureCands(tgtObjs,maxH=8){
+  const ri=getRefIdx();if(!ri||!ri.N||!tgtObjs)return [];const T=cloudOf(tgtObjs);if(!T||T.P.length<300)return [];
+  const box=new THREE.Box3();for(let i=0;i<ri.n;i+=7)box.expandByPoint(new V3(ri.P[i*3],ri.P[i*3+1],ri.P[i*3+2]));const sz=box.getSize(new V3()).length();
+  const vs=Math.max(.8,Math.min(2,sz/140)),rf=vs*3;
+  const A=voxelDown(ri.P,ri.N,vs),B=voxelDown(T.P,T.N,vs);if(A.P.length<100||B.P.length<100)return [];
+  const FA=fpfh(A,rf);await sleep(0);const FB=fpfh(B,rf);await sleep(0);
+  const na=A.P.length/3,nb=B.P.length/3,K=Math.min(nb,900),pick=[];for(let i=0;i<K;i++)pick.push(Math.floor(i*nb/K));
+  const corr=[];for(const i of pick){let bd=1e9,bj=-1;const o=i*33;for(let j=0;j<na;j++){let d=0;const p=j*33;for(let q=0;q<33;q++){const x=FB[o+q]-FA[p+q];d+=x*x;if(d>bd)break}if(d<bd){bd=d;bj=j}}if(bj>=0)corr.push([i,bj])}
+  await sleep(0);
+  const BP=B.P,AP=A.P,nc=corr.length,hyps=[],tol=Math.max(1,vs*1.2);
+  for(let it=0;it<40000&&nc>=3;it++){const c0=corr[(Math.random()*nc)|0],c1=corr[(Math.random()*nc)|0],c2=corr[(Math.random()*nc)|0];if(c0===c1||c1===c2||c0===c2)continue;
+    const ok=(a,b)=>{const ds=Math.hypot(BP[a[0]*3]-BP[b[0]*3],BP[a[0]*3+1]-BP[b[0]*3+1],BP[a[0]*3+2]-BP[b[0]*3+2]),dt=Math.hypot(AP[a[1]*3]-AP[b[1]*3],AP[a[1]*3+1]-AP[b[1]*3+1],AP[a[1]*3+2]-AP[b[1]*3+2]);return ds>4&&Math.abs(ds-dt)<.12*ds};
+    if(!ok(c0,c1)||!ok(c1,c2)||!ok(c0,c2))continue;
+    const sa=new Float32Array(9),sb=new Float32Array(9);[c0,c1,c2].forEach((c,q)=>{sa.set(BP.subarray(c[0]*3,c[0]*3+3),q*3);sb.set(AP.subarray(c[1]*3,c[1]*3+3),q*3)});
+    const M=horn(sa,sb),e=M.elements;let inl=0;
+    for(const [i,j] of corr){const x=BP[i*3],y=BP[i*3+1],z=BP[i*3+2],X=e[0]*x+e[4]*y+e[8]*z+e[12]-AP[j*3],Y=e[1]*x+e[5]*y+e[9]*z+e[13]-AP[j*3+1],Z=e[2]*x+e[6]*y+e[10]*z+e[14]-AP[j*3+2];if(X*X+Y*Y+Z*Z<tol*tol)inl++}
+    if(inl>=6)hyps.push({M,inl})}
+  hyps.sort((a,b)=>b.inl-a.inl);const out=[];
+  for(const h of hyps){if(out.length>=maxH)break;const p=new V3().setFromMatrixPosition(h.M),q=new THREE.Quaternion().setFromRotationMatrix(h.M);
+    if(out.every(o=>p.distanceTo(new V3().setFromMatrixPosition(o.M))>2||q.angleTo(new THREE.Quaternion().setFromRotationMatrix(o.M))>.15))out.push(h)}
+  return out}
+async function globalAlign(S,opt,progress,featObjs){
   const ri=getRefIdx(),RP=ri.P;
   const refS=new Float32Array(Math.min(ri.n,6000)*3);{const st=ri.n/(refS.length/3);for(let i=0;i<refS.length/3;i++){const j=Math.floor(i*st);refS[i*3]=RP[j*3];refS[i*3+1]=RP[j*3+1];refS[i*3+2]=RP[j*3+2]}}
   const pt=pca(S),pr=pca(refS),nT=pt.ax[2],nR=pr.ax[2];
@@ -740,15 +796,18 @@ async function globalAlign(S,opt,progress){
      for(let i=0;i<m;i++){const dx=refS[i*3]-x,dy=refS[i*3+1]-y,dz=refS[i*3+2]-z,d=dx*dx+dy*dy+dz*dz;if(d<dmin[i])dmin[i]=d;if(dmin[i]>bd){bd=dmin[i];bi=i}}cur=bi}}
   const rots=[];
   for(const ta of pt.ax)for(const flip of [1,-1]){const q0=new THREE.Quaternion().setFromUnitVectors(ta,nR.clone().multiplyScalar(flip));
-    for(let a=0;a<24;a++){const q=new THREE.Quaternion().setFromAxisAngle(nR,a*Math.PI/12).multiply(q0);rots.push(q)}}
+    for(let a=0;a<36;a++){const q=new THREE.Quaternion().setFromAxisAngle(nR,a*Math.PI/18).multiply(q0);rots.push(q)}}
   let k=0;
   for(const q of rots){const Mr=new M4().makeRotationFromQuaternion(q);const tc=pt.c.clone().applyMatrix4(Mr);
     for(const c of cen){const M=Mr.clone();M.setPosition(c.x-tc.x,c.y-tc.y,c.z-tc.z);const sc=score(xform(small,M),9);cands.push({M,s:sc.mean*(1.2-sc.frac)})}
-    if(++k%6===0){progress&&progress(Math.round(k/rots.length*60));await sleep(0)}}
+    if(++k%12===0){progress&&progress(Math.round(k/rots.length*60));await sleep(0)}}
   cands.sort((a,b)=>a.s-b.s);
-  let best=null;const top=[];for(const c of cands){if(top.length>=24)break;if(top.every(t=>{const a=new V3().setFromMatrixPosition(t.M),b=new V3().setFromMatrixPosition(c.M),qa=new THREE.Quaternion().setFromRotationMatrix(t.M),qb=new THREE.Quaternion().setFromRotationMatrix(c.M);return a.distanceTo(b)>1.5||qa.angleTo(qb)>.2}))top.push(c)}
+  let best=null;const top=[];
+  try{for(const h of await featureCands(featObjs))top.push({M:h.M,s:-1})}catch(e){}
+  for(const c of cands){if(top.length>=24+Math.min(8,top.length))break;if(top.every(t=>{const a=new V3().setFromMatrixPosition(t.M),b=new V3().setFromMatrixPosition(c.M),qa=new THREE.Quaternion().setFromRotationMatrix(t.M),qb=new THREE.Quaternion().setFromRotationMatrix(c.M);return a.distanceTo(b)>1.5||qa.angleTo(qb)>.2}))top.push(c)}
   const Ss=S.length/3>1500?xform(S,new M4()).filter((_,i)=>Math.floor(i/3)%Math.ceil(S.length/4500)===0):S;
-  for(let i=0;i<top.length;i++){const c=top[i],r=icp(xform(Ss,c.M),{...opt,it:30,maxD:Math.max(opt.maxD,3)});let M=r.M.clone().multiply(c.M);const r2=icp(xform(Ss,M),{...opt,it:15,maxD:.6});M=r2.M.clone().multiply(M);
+  const ext=Math.sqrt(pt.val[0])*2,cap=Math.max(opt.maxD,3,ext*.08);/* rază de prindere pe măsura modelului */
+  for(let i=0;i<top.length;i++){const c=top[i],r0=icp(xform(Ss,c.M),{...opt,it:25,maxD:cap,minD:cap*.5});let M=r0.M.clone().multiply(c.M);const r=icp(xform(Ss,M),{...opt,it:25,maxD:Math.max(opt.maxD,3)});M=r.M.clone().multiply(M);const r2=icp(xform(Ss,M),{...opt,it:15,maxD:.6});M=r2.M.clone().multiply(M);
     const sc=score(xform(Ss,M),4,.1),val=sc.frac-sc.mean;if(!best||val>best.val)best={M,val,frac:sc.frac};progress&&progress(60+Math.round((i+1)/top.length*38));await sleep(0)}
   return best;
 }
@@ -765,11 +824,16 @@ async function alignTargets(list,mode){
   const opt=optsFromUI();if(sampleWorld(list,200).length<60){toast('Prea puține puncte pe țintă. Verifică zonele marcate.');return}
   pushUndo();const t0=performance.now();const bname=bid?byId(bid).name:'referințe';
   await busy('Aliniere…',async()=>{
-    const S=sampleWorld(list,opt.N);let Mtot=new M4(),how='rafinare';
+    let S=sampleWorld(list,opt.N),Mtot=new M4(),how='rafinare';
     if(mode!=='refine'){
       const pre=icp(S,{...opt,it:30});const sc=score(xform(S,pre.M));
       if(sc.frac>.7)Mtot=pre.M;
-      else{const g=await globalAlign(S,opt,p=>$('#busyT').textContent=`Căutare poziție… ${p}%`);Mtot=g?g.M:pre.M;how='căutare globală + rafinare'}}
+      else{/* într-un grup, doar unele fișiere se suprapun cu baza: caut pe fiecare și păstrez potrivirea cea mai bună */
+        const mem=list.length>1?[...list].sort((a,b)=>b.nv-a.nv).slice(0,4):[null];let bestG=null;
+        for(let mi=0;mi<mem.length;mi++){const Sm=mem[mi]?sampleWorld([mem[mi]],opt.N):S;
+          const g=await globalAlign(Sm,opt,p=>$('#busyT').textContent=`Căutare poziție… ${Math.round((mi*100+p)/mem.length)}%`,mem[mi]?[mem[mi]]:list);
+          if(g&&(!bestG||g.val>bestG.val))bestG={...g,S:Sm};if(bestG&&bestG.frac>.9)break}
+        if(bestG){Mtot=bestG.M;S=bestG.S}else Mtot=pre.M;how='căutare globală + rafinare'}}
     $('#busyT').textContent='Rafinare fină…';await sleep(0);
     const r=icp(xform(S,Mtot),{...opt,maxD:Math.min(opt.maxD,1)});Mtot=r.M.clone().multiply(Mtot);
     const fin=icp(xform(S,Mtot),{...opt,it:15,maxD:.5});Mtot=fin.M.clone().multiply(Mtot);
@@ -1010,7 +1074,7 @@ async function exportAll(T){T=T||tgts().filter(moved);if(!T.length){toast('Nimic
   save(`${caseName()||'1LAB_Align'}_${today()}.zip`,zip(files))});toast(`${L.length} fișiere exportate`)}
 /* ================= proiect ================= */
 const XT=[['','— nume original —'],['UpperJaw','Maxilar · UpperJaw'],['LowerJaw','Mandibulă · LowerJaw'],['UpperJaw-PreOp','Maxilar situație / pre-op'],['LowerJaw-PreOp','Mandibulă situație / pre-op'],['UpperJaw-ScanBody','Maxilar cu scan body'],['LowerJaw-ScanBody','Mandibulă cu scan body'],['UpperJaw-Gingiva','Gingie maxilar'],['LowerJaw-Gingiva','Gingie mandibulă'],['UpperJaw-WaxUp','Wax-up maxilar'],['LowerJaw-WaxUp','Wax-up mandibulă'],['Bite','Ocluzie (bite)'],['Restoration','Lucrare / proteză']];
-const SET_IDS=['oN','oIt','oMax','oTrim','brushR','selShow','exCase','exFolder','exRefs','exFmt','exSuf','exMat'];
+const SET_IDS=['oFlat','oN','oIt','oMax','oTrim','brushR','selShow','exCase','exFolder','exRefs','exFmt','exSuf','exMat'];
 function getSettings(){const st={};for(const id of SET_IDS){const el=$('#'+id);st[id]=el.type==='checkbox'?el.checked:el.value}st.zone=zoneMode();st.devScale=devScale;return st}
 function applySettings(st){if(!st)return;for(const id of SET_IDS)if(id in st){const el=$('#'+id);if(el.type==='checkbox')el.checked=!!st[id];else el.value=st[id]}
   if(st.zone)$$('#sZone button').forEach(b=>b.classList.toggle('on',b.dataset.z===st.zone));if(st.devScale){devScale=+st.devScale;$$('#sScale button').forEach(b=>b.classList.toggle('on',+b.dataset.s===devScale));drawLegend()}}
@@ -1161,7 +1225,7 @@ const RU={
 'Maxilar situație / pre-op':'Верхняя, ситуация / до препарирования','Mandibulă situație / pre-op':'Нижняя, ситуация / до препарирования','Maxilar cu scan body':'Верхняя со скан-боди','Mandibulă cu scan body':'Нижняя со скан-боди','Gingie maxilar':'Десна верхняя','Gingie mandibulă':'Десна нижняя',
 'Wax-up maxilar':'Wax-up верхний','Wax-up mandibulă':'Wax-up нижний','Ocluzie (bite)':'Прикус (bite)','Lucrare / proteză':'Работа / протез','Nimic de salvat':'Нечего сохранять','Se salvează proiectul…':'Проект сохраняется…','Proiect salvat':'Проект сохранён',
 'Proiectul nu s-a putut deschide':'Не удалось открыть проект','Fișierul nu e un proiect 1LAB Align':'Файл не является проектом 1LAB Align','Se deschide proiectul…':'Проект открывается…','Deschizi proiectul? Scanările deschise acum se închid.':'Открыть проект? Открытые сейчас сканы будут закрыты.',
-'Nimic de anulat':'Нечего отменять','Referință':'Эталон','Țintă':'Цель','ex. din exocad · bifate = bază':'напр. из exocad · отмеченные = база','ex. noua mușcătură · ce aduci':'напр. новый прикус · что совмещаем',
+'Nimic de anulat':'Нечего отменять','Ignoră suprafețele plane (socluri, plăcuțe)':'Игнорировать плоские поверхности (цоколи, пластины)','Referință':'Эталон','Țintă':'Цель','ex. din exocad · bifate = bază':'напр. из exocad · отмеченные = база','ex. noua mușcătură · ce aduci':'напр. новый прикус · что совмещаем',
 'Schimbă între ele referința și ținta':'Поменять местами эталон и цель','1. Trage în stânga referința (ex. fișierele din exocad) · 2. Trage ținta (ex. noua mușcătură).':'1. Перетащите слева эталон (напр. файлы из exocad) · 2. Перетащите цель (напр. новый прикус).',
 'Pe referință':'На эталоне','Pe țintă':'На цели','Pune și referințele (neschimbate)':'Добавить и эталоны (без изменений)','Trage aici referința':'Перетащите сюда эталон','ex. fișierele din exocad: arcade · scan markeri · wax-up':'напр. файлы из exocad: дуги · скан-маркеры · wax-up',
 'Trage aici ținta':'Перетащите сюда цель','ex. noua mușcătură sau alte scanări noi':'напр. новый прикус или другие новые сканы','O referință':'Один эталон','Bifează referințele':'Отметьте эталоны','Nimic de schimbat':'Нечего менять','Referința și ținta au fost schimbate între ele':'Эталон и цель поменялись местами','Din exocad':'Из exocad','bifate = bază':'отмеченные = база','Scanări noi':'Новые сканы','ce aduci':'что совмещаем','Suprapune':'Совместить','Suprapune automat':'Совместить автоматически','Pe 3 puncte':'По 3 точкам',
@@ -1245,7 +1309,7 @@ function overlay(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.heigh
   if(mode!=='pts'||!pairs.length)return;g.font='600 12px Inter,sans-serif';g.textAlign='center';
   pairs.forEach((p,i)=>{const o=byId(p.tid);if(!o)return;for(const [w,c] of [[p.t.clone().applyMatrix4(o.M),'#f0a45a'],[p.r,'#ffffff']]){if(!w)continue;const s=w.clone().project(cam);if(s.z>1)continue;const x=(s.x+1)/2*ov.width,y=(1-s.y)/2*ov.height;
     g.fillStyle='#000c';g.beginPath();g.arc(x+12,y-12,9,0,7);g.fill();g.fillStyle=c;g.fillText(i+1,x+12,y-8)}})}
-R.setAnimationLoop(()=>{if(dirtyCol.size){for(const o of dirtyCol)refreshCol(o);dirtyCol.clear()}ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
+R.setAnimationLoop(()=>{if(busyNow)return;/* cât timp calculează nu redesenăm scena */if(dirtyCol.size){for(const o of dirtyCol)refreshCol(o);dirtyCol.clear()}ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
 resize();renderLists();drawLegend();redrawPairs();setMode('auto');
 {let l=null;try{l=localStorage.getItem('align_lang')}catch(e){}if((l||(document.documentElement.dataset.ulang==='ru'?'ru':'ro'))==='ru')setLang('ru')}
 window.__align={objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
