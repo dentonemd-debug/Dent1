@@ -982,3 +982,11 @@ a.card.stat:hover{border-color:#c9ced6;box-shadow:0 2px 10px rgba(0,0,0,.05)}
 .bt-pat{color:#1d2228;font-weight:650}
 
 .fd-shade{display:inline-block;padding:1px 7px;border-radius:9px;border:1px solid rgba(0,0,0,.25);font-size:12px;font-weight:700;color:#3a2a10;margin-right:4px;vertical-align:1px}
+
+.file .fsel{width:16px;height:16px;flex:0 0 auto;margin:0 2px 0 0;cursor:pointer;accent-color:var(--accent,#7a1f2b)}
+.fd-h .fsel-all{width:15px;height:15px;margin:0 8px 0 0;vertical-align:-2px;cursor:pointer;accent-color:var(--accent,#7a1f2b)}
+.file.sel{background:#fbf3f4}
+.fbulk{position:sticky;bottom:12px;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 0;padding:10px 14px;background:#111;color:#fff;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.fbulk[hidden]{display:none}
+.fbulk select{width:auto;min-width:160px;padding:6px 8px}
+.fbulk .btn.link{color:#ddd}

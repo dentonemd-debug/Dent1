@@ -4993,6 +4993,72 @@ def file_group(file_id):
     return redirect(url_for("case_detail", case_id=c["id"]) + "#fisiere")
 
 
+@app.route("/cazuri/<int:case_id>/fisiere/selectate", methods=["POST"])
+@login_required
+def files_bulk(case_id):
+    """Acțiuni pe mai multe fișiere bifate deodată: mută la un grup, descarcă într-o arhivă sau șterge."""
+    c = get_case_or_404(case_id)
+    ids = [int(x) for x in request.form.getlist("ids") if x.isdigit()][:500]
+    files = [f for f in q(f"SELECT * FROM files WHERE case_id=? AND id IN ({','.join('?' * len(ids)) or 'NULL'})", (case_id, *ids))]
+    if not is_lab():
+        files = [f for f in files if not f["lab_only"]]
+    action = request.form.get("action")
+    back = redirect(url_for("case_detail", case_id=case_id) + "#fisiere")
+    if not files:
+        flash("Bifează fișierele.", "error")
+        return back
+    if action == "zip":
+        buf, used = io.BytesIO(), set()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            for f in files:
+                path = os.path.join(upload_dir(case_id), f["stored_name"])
+                if not storage.ensure_local_file(case_id, f["stored_name"], path):
+                    continue
+                name, i = f["filename"], 1
+                while name.lower() in used:
+                    stem, ext = os.path.splitext(f["filename"])
+                    name, i = f"{stem} ({i}){ext}", i + 1
+                used.add(name.lower())
+                z.write(path, name)
+        buf.seek(0)
+        return send_file(buf, as_attachment=True, download_name=f"{c['code']}_fisiere.zip", mimetype="application/zip")
+    if action == "move":
+        if not is_lab():
+            abort(403)
+        d = request.form.get("dest", "")
+        if d == "auto":
+            ex(f"UPDATE files SET dest_manual=0 WHERE case_id=? AND id IN ({','.join('?' * len(files))})", (case_id, *[f["id"] for f in files]))
+            sort_case_files(c)
+            flash(f"{len(files)} fișiere împărțite din nou automat.", "ok")
+        elif d in FILE_GROUPS:
+            ex(f"UPDATE files SET dest=?, dest_manual=1, dest_why='mutat manual' WHERE case_id=? AND id IN ({','.join('?' * len(files))})",
+               (d, case_id, *[f["id"] for f in files]))
+            log_event(case_id, f"{len(files)} fișiere mutate la {FILE_GROUP_LABEL.get(d, d)}")
+            flash(f"{len(files)} {'fișier mutat' if len(files) == 1 else 'fișiere mutate'} la {FILE_GROUP_LABEL.get(d, d)}.", "ok")
+        else:
+            flash("Alege grupul în care le muți.", "error")
+        return back
+    if action == "delete":
+        ok = [f for f in files if f["uploader_id"] == g.user["id"] or g.user["role"] == "admin"]
+        for f in ok:
+            try:
+                os.remove(os.path.join(upload_dir(case_id), f["stored_name"]))
+            except FileNotFoundError:
+                pass
+            try:
+                storage.delete_file(case_id, f["stored_name"])
+            except Exception as e:  # noqa: BLE001
+                app.logger.warning("ștergere blob %s: %r", f["stored_name"], e)
+            ex("DELETE FROM files WHERE id=?", (f["id"],))
+        if ok:
+            log_event(case_id, f"Fișiere șterse ({len(ok)}): " + ", ".join(f["filename"] for f in ok[:10]) + ("…" if len(ok) > 10 else ""))
+            flash(f"{len(ok)} {'fișier șters' if len(ok) == 1 else 'fișiere șterse'}.", "ok")
+        if len(ok) < len(files):
+            flash(f"{len(files) - len(ok)} nu le poți șterge (le-a încărcat altcineva).", "error")
+        return back
+    abort(400)
+
+
 @app.route("/admin/fisiere-reguli", methods=["GET", "POST"])
 @perm_required("price_list")
 def file_rules_admin():

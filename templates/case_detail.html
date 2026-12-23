@@ -146,7 +146,8 @@
       <h2>Fișiere</h2>
       {% macro frow(f, drag=false) %}
         {% set ext = f.filename.rsplit('.',1)[-1]|upper if '.' in f.filename else '—' %}
-        <div class="file {{ 'fd-item' if drag }}" {% if drag %}draggable="true" data-id="{{ f.id }}"{% endif %}>
+        <div class="file {{ 'fd-item' if drag }}" data-fid="{{ f.id }}" {% if drag %}draggable="true" data-id="{{ f.id }}"{% endif %}>
+          <input type="checkbox" class="fsel" value="{{ f.id }}" title="Selectează" {% if not (f.uploader_id == g.user.id or g.user.role == 'admin') %}data-nodel{% endif %}>
           {% if drag %}<span class="fd-handle" title="Trage în alt grup">⠿</span>{% endif %}
           <div class="ic">{{ ext[:4] }}</div>
           <div class="nm"><b title="{{ f.filename }}">{% if f.shade %}{% set sc = f.shade|shade_chip %}{% if sc %}<span class="fd-shade" style="background:{{ sc.color }}" title="Culoarea după comandă / constructionInfo">{{ f.shade }}</span> {% endif %}{% endif %}{{ f.filename }}</b>
@@ -170,12 +171,12 @@
       <div class="fd-groups">
       {% for gr in fgroups %}
         <div class="fd-grp {{ 'unsorted' if gr.dest == 'Nesortat' }} {{ 'ref' if gr.dest == 'Referință' }} {{ 'empty' if not gr.files }}" data-dest="{{ gr.dest }}">
-          <div class="fd-h"><b>{{ gr.label }}</b> <span class="muted small">{{ gr.files|length }}</span>{% for sh, n in gr.shades %}{% set sc = sh|shade_chip %} <span class="fd-shade" style="background:{{ sc.color if sc else '#eee' }}">{{ sh }} · {{ n }}</span>{% endfor %}</div>
+          <div class="fd-h">{% if gr.files %}<input type="checkbox" class="fsel-all" title="Selectează tot grupul">{% endif %}<b>{{ gr.label }}</b> <span class="muted small">{{ gr.files|length }}</span>{% for sh, n in gr.shades %}{% set sc = sh|shade_chip %} <span class="fd-shade" style="background:{{ sc.color if sc else '#eee' }}">{{ sh }} · {{ n }}</span>{% endfor %}</div>
           {% for f in gr.files %}{{ frow(f, true) }}{% else %}<div class="fd-empty muted small">Trage aici fișierele pentru {{ gr.label }}.</div>{% endfor %}
         </div>
       {% endfor %}
       </div>
-      {% if rest_files %}<div class="fd-h" style="margin-top:14px"><b>Scanări, poze, documente</b> <span class="muted small">{{ rest_files|length }}</span></div>{% endif %}
+      {% if rest_files %}<div class="fd-h fd-rest" style="margin-top:14px"><input type="checkbox" class="fsel-all" title="Selectează tot grupul"><b>Scanări, poze, documente</b> <span class="muted small">{{ rest_files|length }}</span></div>{% endif %}
       <script>
       (function(){
         var box=document.querySelector('.fd-groups'); if(!box) return;
@@ -207,6 +208,44 @@
       {% else %}
         {% if not fgroups %}<p class="muted">Niciun fișier încă.</p>{% endif %}
       {% endfor %}
+      <form method="post" class="fbulk" hidden action="{{ url_for('files_bulk', case_id=c.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <b class="fbulk-n">0 selectate</b>
+        {% if fgroups and is_lab() %}<select name="dest"><option value="">Mută la…</option>
+          {% for d in FILE_GROUPS %}<option value="{{ d }}">{{ FILE_GROUP_LABEL[d] }}</option>{% endfor %}<option value="auto">↺ Din nou automat</option></select>
+        <button class="btn sm" name="action" value="move">Mută</button>{% endif %}
+        <button class="btn sm" name="action" value="zip">Descarcă (.zip)</button>
+        <button class="btn sm danger" name="action" value="delete" data-del>Șterge</button>
+        <button type="button" class="btn link sm" data-clear>Anulează</button>
+      </form>
+      <script>
+      (function(){
+        var card=document.getElementById('fisiere'), bar=card.querySelector('.fbulk'); if(!bar) return;
+        var boxes=function(){return [].slice.call(card.querySelectorAll('.fsel'));};
+        var upd=function(){
+          var on=boxes().filter(function(b){return b.checked;});
+          bar.hidden=!on.length; bar.querySelector('.fbulk-n').textContent=on.length+(on.length==1?' selectat':' selectate');
+          bar.querySelectorAll('input[name=ids]').forEach(function(i){i.remove();});
+          on.forEach(function(b){var i=document.createElement('input');i.type='hidden';i.name='ids';i.value=b.value;bar.appendChild(i);});
+          boxes().forEach(function(b){b.closest('.file').classList.toggle('sel',b.checked);});
+        };
+        card.addEventListener('change',function(e){
+          if(e.target.classList.contains('fsel-all')){
+            var h=e.target.closest('.fd-h'), grp=h.closest('.fd-grp'), list;
+            if(grp) list=grp.querySelectorAll('.fsel');
+            else { list=[]; var n=h.nextElementSibling; while(n){ if(n.classList.contains('file')) list.push(n.querySelector('.fsel')); n=n.nextElementSibling; } }
+            [].forEach.call(list,function(b){b.checked=e.target.checked;});
+          }
+          if(e.target.classList.contains('fsel')||e.target.classList.contains('fsel-all')) upd();
+        });
+        bar.querySelector('[data-clear]').addEventListener('click',function(){boxes().concat([].slice.call(card.querySelectorAll('.fsel-all'))).forEach(function(b){b.checked=false;}); upd();});
+        bar.addEventListener('submit',function(e){
+          var a=e.submitter&&e.submitter.value, n=bar.querySelectorAll('input[name=ids]').length;
+          if(a==='delete'&&!confirm('Ștergi '+n+(n==1?' fișier':' fișiere')+'? Nu se pot recupera.')) e.preventDefault();
+          if(a==='move'&&!bar.querySelector('select[name=dest]').value){ e.preventDefault(); alert('Alege grupul în care le muți.'); }
+        });
+      })();
+      </script>
       <form method="post" enctype="multipart/form-data" action="{{ url_for('case_upload', case_id=c.id) }}" style="margin-top:16px">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="row up-row">
