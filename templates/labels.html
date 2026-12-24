@@ -59,7 +59,7 @@
 </head>
 <body>
 <div class="bar">
-  <a class="back" href="{{ url_for('case_detail', case_id=labels[0].c.id) if labels|length == 1 else url_for('cases') }}">← {{ 'Înapoi la caz' if labels|length == 1 else 'Înapoi la cazuri' }}</a>
+  <a class="back" href="{{ back }}">← Înapoi</a>
   <button onclick="window.print()">Tipărește {{ labels|length }} fiș{{ 'ă' if labels|length == 1 else 'e' }}</button>
   <span>{{ w }} × {{ h }} mm · rolă de {{ w }} mm, vertical · la tipărire alege imprimanta și „Margini: niciuna”.</span>
   <form method="get" id="cfg">{% for k, v in request.args.items() if k not in ('w','h','o') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}

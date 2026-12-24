@@ -6723,7 +6723,11 @@ def labels_page(rows):
     pw, ph = (min(w, h), max(w, h)) if o == "portret" else (max(w, h), min(w, h))
     scale = round(min(pw / w, ph / h, 1), 4)
     labels = [dict(c=r, works=label_works(r), qr=qr_svg(public_url(url_for("scan_case", code=r["code"])))) for r in rows]
-    return render_template("labels.html", labels=labels, w=w, h=h, o=o, pw=pw, ph=ph, scale=scale, max_rows=5)
+    # „Înapoi” duce de unde ai venit (cazul, Producție, lista de cazuri), în aceeași filă
+    ref = request.referrer or ""
+    back = ref if ref.startswith(request.host_url) and "/eticheta" not in ref and "/etichete" not in ref else (
+        url_for("case_detail", case_id=labels[0]["c"]["id"]) if len(labels) == 1 else url_for("production"))
+    return render_template("labels.html", labels=labels, w=w, h=h, o=o, pw=pw, ph=ph, scale=scale, max_rows=5, back=back)
 
 
 def case_ids_by_code(code):
