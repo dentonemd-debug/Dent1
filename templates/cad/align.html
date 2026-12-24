@@ -222,6 +222,7 @@ details.adv{padding:10px 14px}
 <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></symbol>
 <symbol id="i-cut" viewBox="0 0 24 24"><path d="M4 20L20 4"/><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 3"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16" opacity=".5"/></symbol>
+<symbol id="i-scis" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></symbol>
 <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
 </defs></svg>
@@ -274,6 +275,7 @@ details.adv{padding:10px 14px}
     <button class="ibtn" data-tool="cv" title="Secțiune" aria-label="Secțiune"><svg class="i"><use href="#i-cut"/></svg></button>
     <button class="ibtn" data-tool="me" title="Măsoară" aria-label="Măsoară"><svg class="i"><use href="#i-ruler"/></svg></button>
     <button class="ibtn" data-tool="zo" title="Zone stabile (B)" aria-label="Zone stabile"><svg class="i"><use href="#i-brush"/></svg></button>
+    <button class="ibtn" data-tool="cb" title="Combină fișiere" aria-label="Combină fișiere"><svg class="i"><use href="#i-scis"/></svg></button>
     <button class="ibtn" id="bMove" data-tool="mv" title="Mută manual (M)" aria-label="Mută manual"><svg class="i"><use href="#i-move"/></svg></button>
   </div>
   <div class="glass" id="toolPane">
@@ -306,6 +308,26 @@ details.adv{padding:10px 14px}
       <label class="tgl">Arată zonele marcate<input type="checkbox" id="selShow" checked></label>
       <div class="hint">Clic stânga și trage: marchezi · Shift + trage: ștergi · clic dreapta: rotești vederea.</div>
       <button class="btn sm w" data-a="selClear">Șterge marcajul</button></div>
+    <div class="tp" data-tp="cb"><h3>Combină fișiere <button data-tclose aria-label="Închide">✕</button></h3>
+      <div id="cbStep1" style="display:grid;gap:10px">
+      <div class="hint">Iei o porțiune dintr-un fișier și o pui în altul. Marginea se coase, rezultatul e un singur STL.</div>
+      <div style="display:grid;gap:4px"><span class="hint">Iau din</span><select id="cbSrc" style="width:100%"></select></div>
+      <div class="seg" id="cbMode"><button data-cm="lasso" class="on">Lasou</button><button data-cm="brush">Pensulă</button></div>
+      <div class="fl" id="cbRw">Rază pensulă (mm)<input type="number" id="cbR" value="3" min="0.3" max="20" step="0.5"></div>
+      <div class="hint">Lasou: încercuiești pe ecran, se ia tot ce e sub contur. Pensulă: pictezi suprafața.</div>
+      <label class="tgl">Arată doar fișierul din care iau<input type="checkbox" id="cbSolo" checked></label>
+      <div style="display:grid;gap:4px"><span class="hint">Pun în</span><select id="cbDst" style="width:100%"></select></div>
+      <label class="tgl" id="cbReplL">Scot aceeași zonă<input type="checkbox" id="cbRepl" checked></label>
+      <span class="hint" id="cbInfo"></span>
+      <button class="btn pri w" data-a="cbGo">Mută porțiunea</button>
+      <button class="btn sm w" data-a="cbClear">Șterge marcajul</button>
+      <div class="hint">Clic stânga și trage: marchezi · Shift: adaugi · Alt: scoți din marcaj · clic dreapta: rotești vederea.</div></div>
+      <div id="cbStep2" style="display:none;gap:10px">
+      <div class="res2" id="cbRes"></div>
+      <div style="display:grid;gap:4px"><span class="hint">Nume fișier</span><input type="text" id="cbName" style="width:100%;box-sizing:border-box;background:var(--bg0);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:12.5px;padding:6px 8px"></div>
+      <button class="btn pri w" data-a="cbJoin">Unește într-un singur STL</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" data-a="cbMore">Mai iau o porțiune</button><button class="btn sm" data-a="cbCancel">Anulează</button></div>
+      <div class="hint">Originalele rămân neatinse. Fișierul unit apare la Țintă și se exportă ca oricare altul.</div></div></div>
   </div>
   <div class="glass" id="legend"><b style="font-size:11px">Abatere mm</b><div class="lg"><div class="bar" id="lgBar"></div><div class="tk" id="lgTk"></div></div><span class="hint" style="font-size:10.5px">gri = fără suprapunere</span></div>
   <div class="glass artbadge" id="artBadge">ARTICULATOR ARTEX CR</div>
@@ -373,7 +395,7 @@ details.adv{padding:10px 14px}
   <b>3. Suprapune:</b> alege un grup sau o scanare și apasă <b>Suprapune automat</b>. Dacă nu nimerește: <b>Pe 3 puncte</b> sau <b>Manual</b>.<br>
   <b>4. Articulator Artex CR (opțional):</b> trage maxilarul scanat pe plăcuța Splitex (exportat cu „Transfer”) și apasă <b>Pune tot în articulator</b>: tot setul se mută în coordonatele articulatorului.<br>
   <b>5. Exportă:</b> fișierele aliniate ies cu coordonatele proiectului exocad.<br><br>
-  Unelte (stânga, pe imagine): hartă de abatere, secțiune, măsurare, zone stabile, mutare manuală.<br>
+  Unelte (stânga, pe imagine): hartă de abatere, secțiune, măsurare, zone stabile, <b>combină fișiere</b> (foarfeca: iei o porțiune dintr-un fișier, o pui în altul, marginea se coase și iese un singur STL), mutare manuală.<br>
   Taste: 1–5, 0 vederi · F încadrează · O orto · M mută · B pensulă · săgeți 0,1 mm · Q/E 1° · Ctrl Z anulează · Esc ieșire.<br>
   DCM: se citesc doar fișierele necriptate. DCM-urile criptate (3Shape) se exportă ca STL/PLY din aplicația scanerului.</div>
   <button class="btn pri" data-a="help">Am înțeles</button></div></div>
@@ -517,13 +539,13 @@ function makeObj(d,name,grp){
   else{pts=true;mesh=new THREE.Points(g,new THREE.PointsMaterial({color,size:2,sizeAttenuation:false}))}
   if(grp==='tgt'){const m=mesh.material;m.polygonOffset=true;m.polygonOffsetFactor=-1;m.polygonOffsetUnits=-4}/* ținta aliniată se vede curat peste referință */
   mesh.matrixAutoUpdate=false;scene.add(mesh);
-  const o={id:++uid,name,grp,mesh,geom:g,color,pcolor,linCol,hasCol,useCol:hasCol,vis:true,op:1,use:true,pts,M:new M4(),M0:new M4(),rms:null,inl:null,ver:0,ext:(name.match(EXT)||['','stl'])[1].toLowerCase(),tris:d.idx?d.idx.length/3:0,nv:n,gid:null,pick:false,thumb:null,origCol:d.col?d.col.slice():null,sel:null,selN:0,selVer:0,xtype:''};
+  const o={id:++uid,name,grp,mesh,geom:g,color,pcolor,linCol,hasCol,useCol:hasCol,vis:true,op:1,use:true,pts,M:new M4(),M0:new M4(),rms:null,inl:null,ver:0,ext:(name.match(EXT)||['','stl'])[1].toLowerCase(),tris:d.idx?d.idx.length/3:0,nv:n,gid:null,pick:false,thumb:null,origCol:d.col?d.col.slice():null,sel:null,selN:0,selVer:0,xtype:'',cut:null,cutN:0,comb:false};
   mesh.userData.o=o;objs.push(o);applyMat(o);o.xtype=guessXT(name);makeThumb(o);return o;
 }
 let artCheck=false;/* harta față de reperul din articulator, pe tot setul */
 const devSet=()=>artCheck&&artObj?[...refs(),...tgts()]:tgts();
 const devActive=o=>(o.grp==='tgt'||(artCheck&&o.grp==='ref'))&&dvOn()&&!!o.dev,selShown=o=>o.selN>0&&$('#selShow').checked;
-function applyMat(o){const m=o.mesh.material,vc=o.useCol||devActive(o)||selShown(o);m.color.set(vc?'#ffffff':dispCol(o)).convertSRGBToLinear();m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
+function applyMat(o){const m=o.mesh.material,vc=o.useCol||devActive(o)||selShown(o)||(cbOn&&o.cutN>0);m.color.set(vc?'#ffffff':dispCol(o)).convertSRGBToLinear();m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
   m.clippingPlanes=cvOn()&&$('#cvClip').checked?[clipPlane]:[];m.needsUpdate=true;o.mesh.visible=o.vis&&!(cvOn()&&$('#cvOnly').checked)}
 function setM(o,M){o.M.copy(M);o.mesh.matrix.copy(M);o.mesh.matrixWorldNeedsUpdate=true;o.ver++}
 async function addFiles(files,grp){
@@ -549,7 +571,7 @@ const svgI=id=>`<svg class="i"><use href="#${id}"/></svg>`;
 function unitOf(o){return o&&o.gid?tgts().filter(x=>x.gid===o.gid):(o?[o]:[])}
 function units(){const U=[],seen=new Set();for(const o of tgts())if(o.gid&&!seen.has(o.gid)){seen.add(o.gid);U.push({key:'g'+o.gid,gid:o.gid,L:tgts().filter(x=>x.gid===o.gid)})}
   U.sort((a,b)=>a.gid.localeCompare(b.gid));for(const o of tgts())if(!o.gid)U.push({key:'o'+o.id,L:[o]});return U}
-const moved=o=>!o.M.equals(o.M0);
+const moved=o=>o.comb||!o.M.equals(o.M0);
 function nextGid(){const used=new Set(tgts().map(o=>o.gid));for(const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')if(!used.has(c))return c;return 'G'+uid}
 const unitTitle=L=>L[0].gid?`Grupul ${L[0].gid}`:L[0].name.replace(/\.[^.]+$/,'');
 const shortN=o=>o.name.replace(/\.[^.]+$/,'');
@@ -558,7 +580,7 @@ function guessXT(n){n=n.toLowerCase();const up=/upper|maxil|superior|\bsus\b/.te
 const thumbImg=o=>o&&o.thumb?`<img src="${o.thumb}" alt="">`:'<img alt="">';
 function cardHTML(o,actU){
   const isR=o.grp==='ref',xt=XT.find(x=>x[0]===o.xtype);
-  const sub=artRes&&moved(o)?'✓ în articulator':isR?(o.xtype&&xt?xt[1].split(' · ')[0]:o.ext.toUpperCase()):(o.rms!=null&&moved(o)?`✓ ${fmt(o.rms,3)} mm`:moved(o)?'mutat manual':o.ext.toUpperCase());
+  const sub=o.comb?'combinat':artRes&&moved(o)?'✓ în articulator':isR?(o.xtype&&xt?xt[1].split(' · ')[0]:o.ext.toUpperCase()):(o.rms!=null&&moved(o)?`✓ ${fmt(o.rms,3)} mm`:moved(o)?'mutat manual':o.ext.toUpperCase());
   const ck=isR?`<i class="ck ${o.use?'on':''}">${o.use?'✓':''}</i>`:`<i class="ck ${o.pick?'on':''}" data-pick="${o.id}" title="Bifează pentru a grupa">${o.pick?'✓':''}</i>`;
   const sel=isR?o.use:(!o.gid&&actU.includes(o));
   return `<div class="fc ${sel?'sel':''} ${o.vis?'':'hid'}" data-card="${o.id}" ${isR?'':'draggable="true"'} title="${esc(o.name)}"><div class="th">${thumbImg(o)}
@@ -579,13 +601,13 @@ function renderLists(){
   $('#flow').innerHTML=(actU.length?`<div class="box">${thumbImg(actU[0])}<div class="t"><b>${esc(unitTitle(actU))}</b><span>${actU.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Alege ce muți</b><span>un grup sau o scanare din stânga</span></div></div>')
     +'<div class="arrow">↓ peste</div>'
     +(B.length?`<div class="box">${thumbImg(B[0])}<div class="t"><b>${B.length===1?'O referință':B.length+' referințe'}</b><span>${B.map(o=>esc(shortN(o))).join(' · ')}</span></div></div>`:'<div class="box"><div class="t"><b>Bifează referințele</b><span>baza peste care se suprapune</span></div></div>');
-  $('#units').innerHTML=U.map(u=>{const r=u.L[0];const st=artRes?'<span class="okc">✓ în articulator</span>':r.rms!=null&&moved(r)?`<span class="okc">✓ ${fmt(r.rms,3)} mm</span>`:moved(r)?'<span class="okc">✓ manual</span>':'<span class="hint">nealiniat</span>';
+  $('#units').innerHTML=U.map(u=>{const r=u.L[0];const st=r.comb?'<span class="okc">✓ combinat</span>':artRes?'<span class="okc">✓ în articulator</span>':r.rms!=null&&moved(r)?`<span class="okc">✓ ${fmt(r.rms,3)} mm</span>`:moved(r)?'<span class="okc">✓ manual</span>':'<span class="hint">nealiniat</span>';
     return `<div class="${u.L.includes(a)?'act':''}" data-unit="${u.key}"><span>${esc(unitTitle(u.L))}</span>${st}</div>`}).join('')+(artRes&&R_.length?`<div><span>Referințele (${R_.length})</span><span class="okc">✓ în articulator</span></div>`:'')||'<span class="hint">Nimic încă.</span>';
   $('#bExpT').textContent=artRes?'Exportă tot setul (în articulator)':'Exportă ce e aliniat';renderArt();
   $('#empty').style.display=objs.length?'none':'grid';
   $('#stL').textContent=`${R_.length} referință · ${T_.length} țintă`+(artRes?' · în articulator Artex CR':'');
   {const pc=L=>{let x=0,y=0;for(const o of L){x+=o.selN;y+=o.nv}return x?Math.max(1,Math.round(x/y*100))+'%':'—'};$('#selInfo').textContent=objs.some(o=>o.selN)?`ref. ${pc(R_)} · ținte ${pc(T_)}`:''}
-  renderMeas();showRes();
+  renderMeas();showRes();if(cbOn)renderCb();
 }
 const byId=id=>objs.find(o=>o.id===+id);
 document.addEventListener('click',e=>{
@@ -917,6 +939,8 @@ function hit(list,e){rayAt(e);for(const o of list)o.mesh.updateMatrixWorld(true)
   if(cvOn()&&$('#cvClip').checked){const f=h.find(x=>clipPlane.distanceToPoint(x.point)>=0);return f||null}return h[0]||null}
 cv.addEventListener('contextmenu',e=>{if(mode==='man'||moveTool)e.preventDefault()});
 cv.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY];
+  if(cbOn&&!cbPrev&&e.button===0){if(cbMode==='lasso'){const r=ov.getBoundingClientRect();cbLasso={pts:[[e.clientX-r.left,e.clientY-r.top]],add:e.shiftKey,sub:e.altKey};ctl.enabled=false;cv.setPointerCapture(e.pointerId)}
+    else if(cbPaintAt(e,e.altKey)){cbPaint={erase:e.altKey};ctl.enabled=false;cv.setPointerCapture(e.pointerId)}return}
   if(brushOn()&&e.button===0){if(paintAt(e,e.shiftKey)){painting={erase:e.shiftKey};ctl.enabled=false;cv.setPointerCapture(e.pointerId)}return}
   if(moveTool&&(e.button===0||e.button===2)){const h=hit(objs.filter(o=>o.vis),e);if(h){const o=h.object.userData.o;if(o.grp==='tgt')actId=o.id;startDrag(e,o.grp==='tgt'?moveSet(o):[o]);renderLists()}return}
   if(mode==='man'&&act())startDrag(e,moveSet(act()))});
@@ -932,6 +956,8 @@ cv.addEventListener('pointerleave',()=>{lastMouse=null});
 cv.addEventListener('pointermove',e=>{
   {const r=cv.getBoundingClientRect();lastMouse=[e.clientX-r.left,e.clientY-r.top]}
   if(painting){paintAt(e,painting.erase);return}
+  if(cbLasso){const r=ov.getBoundingClientRect(),q=[e.clientX-r.left,e.clientY-r.top],l=cbLasso.pts[cbLasso.pts.length-1];if(Math.hypot(q[0]-l[0],q[1]-l[1])>2)cbLasso.pts.push(q);return}
+  if(cbPaint){cbPaintAt(e,cbPaint.erase);return}
   if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y,q=cam.quaternion,right=new V3(1,0,0).applyQuaternion(q),up=new V3(0,1,0).applyQuaternion(q),fwd=new V3(0,0,-1).applyQuaternion(q);let T;
     if(drag.btn===0&&!drag.shift){const w=worldPerPx();T=new M4().makeTranslation(...right.multiplyScalar(dx*w).add(up.multiplyScalar(-dy*w)).toArray())}
     else{const c=drag.c;let Rm;if(drag.shift)Rm=new M4().makeRotationAxis(fwd,dx*.006);else Rm=new M4().makeRotationAxis(up,dx*.006).multiply(new M4().makeRotationAxis(right,dy*.006));
@@ -941,6 +967,8 @@ cv.addEventListener('pointermove',e=>{
 });
 cv.addEventListener('pointerup',e=>{
   if(painting){painting=null;ctl.enabled=true;renderLists();return}
+  if(cbLasso){ctl.enabled=true;cbApplyLasso();return}
+  if(cbPaint){cbPaint=null;ctl.enabled=true;renderCb();return}
   if(drag){drag=null;ctl.enabled=true;afterMove();return}
   if(!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>4)return;
   if(measMode!=='off'){measClick(e);return}
@@ -964,8 +992,9 @@ function devColor(d,s){if(isNaN(d))return [.42,.44,.48];const t=Math.max(-1,Math
   for(let i=0;i<st.length-1;i++)if(t<=st[i+1][0]){const a=st[i],b=st[i+1],u=(t-a[0])/(b[0]-a[0]||1);return a[1].map((x,k)=>x+(b[1][k]-x)*u)}return st[5][1]}
 const SELC=[.16,.8,.74].map(s2l);
 function refreshCol(o){if(devActive(o)){applyMat(o);return}const c=o.geom.attributes.color,a=c.array,sh=selShown(o);
-  if(o.useCol&&o.linCol)a.set(o.linCol);else if(sh){const b=new THREE.Color(dispCol(o)).convertSRGBToLinear();for(let i=0;i<o.nv;i++){a[i*3]=b.r;a[i*3+1]=b.g;a[i*3+2]=b.b}}else a.fill(1);
+  if(o.useCol&&o.linCol)a.set(o.linCol);else if(sh||(cbOn&&o.cutN)){const b=new THREE.Color(dispCol(o)).convertSRGBToLinear();for(let i=0;i<o.nv;i++){a[i*3]=b.r;a[i*3+1]=b.g;a[i*3+2]=b.b}}else a.fill(1);
   if(sh){const S=o.sel;for(let i=0;i<o.nv;i++)if(S[i]){a[i*3]=a[i*3]*.3+SELC[0]*.7;a[i*3+1]=a[i*3+1]*.3+SELC[1]*.7;a[i*3+2]=a[i*3+2]*.3+SELC[2]*.7}}
+  if(cbOn&&o.cutN){const S=o.cut;for(let i=0;i<o.nv;i++)if(S[i]){a[i*3]=a[i*3]*.25+CUTC[0]*.75;a[i*3+1]=a[i*3+1]*.25+CUTC[1]*.75;a[i*3+2]=a[i*3+2]*.25+CUTC[2]*.75}}
   c.needsUpdate=true;applyMat(o)}
 /* ================= pensulă pentru zone ================= */
 let painting=null,lastMouse=null;const dirtyCol=new Set();const brushOn=()=>$('#brushOn').checked;
@@ -1110,7 +1139,7 @@ async function saveProject(){if(!objs.length){toast('Nimic de salvat');return}
       if(g.index){F.idx=`o${i}.idx`;files.push({name:F.idx,data:u8(Uint32Array.from(g.index.array))})}
       if(o.origCol){F.col=`o${i}.col`;files.push({name:F.col,data:u8(o.origCol)})}
       if(o.selN){F.sel=`o${i}.sel`;files.push({name:F.sel,data:o.sel})}
-      meta.objs.push({gid:o.gid,name:o.name,grp:o.grp,color:o.color,pcolor:o.pcolor,op:o.op,vis:o.vis,use:o.use,useCol:o.useCol,ext:o.ext,M:o.M.toArray(),M0:o.M0.toArray(),rms:o.rms,inl:o.inl,xtype:o.xtype,base:o.id===bid,act:o.id===actId,files:F})});
+      meta.objs.push({gid:o.gid,name:o.name,grp:o.grp,color:o.color,pcolor:o.pcolor,op:o.op,vis:o.vis,use:o.use,useCol:o.useCol,ext:o.ext,M:o.M.toArray(),M0:o.M0.toArray(),rms:o.rms,inl:o.inl,xtype:o.xtype,comb:!!o.comb,base:o.id===bid,act:o.id===actId,files:F})});
     files.unshift({name:'project.json',data:new TextEncoder().encode(JSON.stringify(meta))});
     save(`${caseName()||'Proiect'}_Align_${today()}.1la`,await zipC(files))});toast('Proiect salvat')}
 async function openProjectFile(file){try{await loadProject(await file.arrayBuffer())}catch(e){toast(e.message||'Proiectul nu s-a putut deschide',5000)}}
@@ -1122,7 +1151,7 @@ async function loadProject(buf){
     while(objs.length)removeObj(objs[0]);meas=[];measPend=null;undo=[];let bid=null,aid=null;
     for(const m of meta.objs){const f=m.files,col=f.col?new Float32Array(F[f.col]):null;
       const o=makeObj({pos:new Float32Array(F[f.pos]),idx:f.idx?new Uint32Array(F[f.idx]):null,col},m.name,m.grp);
-      Object.assign(o,{gid:m.gid||null,pcolor:m.pcolor||o.pcolor,op:m.op??1,vis:m.vis!==false,use:m.use!==false,useCol:!!(m.useCol&&col),rms:m.rms,inl:m.inl,xtype:m.xtype||'',ext:m.ext||o.ext});
+      Object.assign(o,{gid:m.gid||null,pcolor:m.pcolor||o.pcolor,op:m.op??1,vis:m.vis!==false,use:m.use!==false,useCol:!!(m.useCol&&col),comb:!!m.comb,rms:m.rms,inl:m.inl,xtype:m.xtype||'',ext:m.ext||o.ext});
       o.M0.fromArray(m.M0);setM(o,new M4().fromArray(m.M));
       if(f.sel){o.sel=new Uint8Array(F[f.sel]);let n=0;for(let i=0;i<o.nv;i++)n+=o.sel[i];o.selN=n;o.selVer++}
       if(m.base)bid=o.id;if(m.act)aid=o.id;await sleep(0)}
@@ -1188,14 +1217,145 @@ async function toArticulator(){
   catch(e){toast(e.message||'Nu s-a putut',5000)}
   finally{baseOverride=null;idxCache={}}
   if(res){artRes=res;artPrev=prev;setUpAxis(true);afterMove();await setArtex(true);setView('iso')}}
+/* ================= Combină fișiere: iei o porțiune dintr-un fișier, o pui în altul, cu marginea cusută ================= */
+const CUTC=[.95,.55,.16].map(s2l),PIECEC=[.95,.78,.3].map(s2l);
+let cbOn=false,cbMode='lasso',cbLasso=null,cbPaint=null,cbPrev=null,cbVis=null;
+const cbList=()=>objs.filter(o=>o.grp!=='art'&&!o.pts&&o.geom.index);
+const cbS=()=>byId($('#cbSrc').value),cbD=()=>byId($('#cbDst').value);
+function renderCb(){if(!$('#cbSrc'))return;const L=cbList(),opt=(sel,def)=>{const cur=+sel.value;const ok=L.some(o=>o.id===cur);sel.innerHTML=L.map(o=>`<option value="${o.id}">${esc(shortN(o))}</option>`).join('');sel.value=ok?cur:(def?def.id:(L[0]||{}).id||'')};
+  opt($('#cbSrc'),tgts().find(o=>!o.comb)||L[0]);opt($('#cbDst'),L.find(o=>o.id!==+$('#cbSrc').value&&o.grp==='ref')||L.find(o=>o.id!==+$('#cbSrc').value));
+  const S=cbS(),D=cbD();$('#cbReplL').firstChild.textContent=D?`Scot aceeași zonă din ${shortN(D)}`:'Scot aceeași zonă';
+  $('#cbStep1').style.display=cbPrev?'none':'grid';$('#cbStep2').style.display=cbPrev?'grid':'none';
+  $$('#cbMode button').forEach(b=>b.classList.toggle('on',b.dataset.cm===cbMode));$('#cbRw').style.display=cbMode==='brush'?'':'none';
+  $('#cbInfo').textContent=S&&S.cutN?`${Math.max(1,Math.round(S.cutN/S.nv*100))}% marcat din ${shortN(S)}`:'';
+  if(cbPrev){const ok=cbPrev.open<=0;$('#cbRes').className='res2'+(ok?'':' warn');$('#cbRes').innerHTML=`<b>${String(cbPrev.n).replace(/\B(?=(\d{3})+(?!\d))/g,' ')}</b><span>triunghiuri mutate din ${esc(shortN(cbPrev.S))} în ${esc(shortN(cbPrev.D))} · ${cbPrev.open<0?'adăugată peste, fără tăiere':ok?'margine închisă':'o parte din margine a rămas deschisă (zona atinge marginea scanării)'}</span>`}}
+function cbSolo(){if(!cbOn||cbPrev)return;const S=cbS();if(!cbVis)cbVis=new Map(objs.map(o=>[o.id,o.vis]));
+  for(const o of objs){const v=$('#cbSolo').checked?o===S:(cbVis.has(o.id)?cbVis.get(o.id):o.vis);if(o.vis!==v){o.vis=v;applyMat(o)}}renderLists();updateSection()}
+function cbRestoreVis(){if(!cbVis)return;for(const o of objs)if(cbVis.has(o.id)&&o.vis!==cbVis.get(o.id)){o.vis=cbVis.get(o.id);applyMat(o)}cbVis=null}
+function setCb(on){cbOn=on;cbLasso=null;cbPaint=null;if(on){if(moveTool)setMoveTool(false);if(measMode!=='off')setMeas('off');$('#brushOn').checked=false;renderCb();cbSolo()}
+  else{if(cbPrev)ACT.cbCancel();cbRestoreVis();renderLists();updateSection()}
+  for(const o of objs)if(o.cutN)refreshCol(o)}
+function cbClearCut(o){if(o&&o.cutN){o.cut.fill(0);o.cutN=0;refreshCol(o)}}
+function cbPointIn(x,y,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+function cbApplyLasso(){const L=cbLasso;cbLasso=null;const S=cbS();if(!S||L.pts.length<3)return;let P=L.pts;if(P.length>160){const k=Math.ceil(P.length/160);P=P.filter((_,i)=>i%k===0)}
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const [x,y] of P){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  if(!S.cut)S.cut=new Uint8Array(S.nv);if(!L.add&&!L.sub)S.cut.fill(0);
+  const m=projM(),e=S.M.elements,p=S.geom.attributes.position.array,C=S.cut,v=L.sub?0:1,W=ov.width/2,H=ov.height/2;
+  for(let i=0;i<S.nv;i++){const x=p[i*3],y=p[i*3+1],z=p[i*3+2],wx=e[0]*x+e[4]*y+e[8]*z+e[12],wy=e[1]*x+e[5]*y+e[9]*z+e[13],wz=e[2]*x+e[6]*y+e[10]*z+e[14];
+    const w=m[3]*wx+m[7]*wy+m[11]*wz+m[15];if(w<=0)continue;const sx=((m[0]*wx+m[4]*wy+m[8]*wz+m[12])/w+1)*W,sy=(1-(m[1]*wx+m[5]*wy+m[9]*wz+m[13])/w)*H;
+    if(sx<x0||sx>x1||sy<y0||sy>y1)continue;if(cbPointIn(sx,sy,P))C[i]=v}
+  let n=0;for(let i=0;i<S.nv;i++)n+=C[i];S.cutN=n;refreshCol(S);renderCb()}
+function cbPaintAt(e,erase){const S=cbS();if(!S||!S.vis)return false;const h=hit([S],e);if(!h)return false;const lp=h.point.clone().applyMatrix4(S.M.clone().invert()),r=Math.max(.2,+$('#cbR').value||3),r2=r*r,p=S.geom.attributes.position.array;
+  if(!S.cut)S.cut=new Uint8Array(S.nv);const C=S.cut,v=erase?0:1;let ch=0;
+  for(let i=0;i<S.nv;i++){const dx=p[i*3]-lp.x;if(dx>r||dx<-r)continue;const dy=p[i*3+1]-lp.y;if(dy>r||dy<-r)continue;const dz=p[i*3+2]-lp.z;if(dx*dx+dy*dy+dz*dz<=r2&&C[i]!==v){C[i]=v;ch++}}
+  if(ch){S.cutN+=erase?-ch:ch;dirtyCol.add(S)}return true}
+function drawCb(g){if(!cbOn)return;if(cbLasso&&cbLasso.pts.length>1){g.strokeStyle='#e0485e';g.fillStyle='rgba(200,40,60,.08)';g.lineWidth=1.6;g.setLineDash([6,5]);g.beginPath();cbLasso.pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();g.setLineDash([])}
+  else if(cbMode==='brush'&&lastMouse&&!cbPrev){const r=(+$('#cbR').value||3)/worldPerPx();g.strokeStyle='#f0a45a';g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.arc(lastMouse[0],lastMouse[1],Math.max(3,r),0,7);g.stroke();g.setLineDash([])}}
+/* --- geometrie --- */
+function cbWorld(o){const p=o.geom.attributes.position.array,e=o.M.elements,w=new Float32Array(p.length);
+  for(let i=0;i<p.length;i+=3){const x=p[i],y=p[i+1],z=p[i+2];w[i]=e[0]*x+e[4]*y+e[8]*z+e[12];w[i+1]=e[1]*x+e[5]*y+e[9]*z+e[13];w[i+2]=e[2]*x+e[6]*y+e[10]*z+e[14]}return w}
+function cbAdj(I,nv){const c=new Uint32Array(nv+1);for(let k=0;k<I.length;k++)c[I[k]+1]++;for(let i=0;i<nv;i++)c[i+1]+=c[i];const a=new Uint32Array(I.length),f=c.slice(0,nv);for(let k=0;k<I.length;k++)a[f[I[k]]++]=(k/3)|0;return {c,a}}
+/* triunghiurile care conțin muchia a-b, împărțite după fl (1 = în set) */
+function cbEdge(adj,I,fl,a,b){let inn=0,out=0;for(let k=adj.c[a];k<adj.c[a+1];k++){const t=adj.a[k],q=t*3;if(I[q]===b||I[q+1]===b||I[q+2]===b){if(fl[t])inn++;else out++}}return [inn,out]}
+/* muchiile de margine ale setului fl, orientate ca în triunghiul lor; nou = există triunghi vecin în afara setului */
+function cbBorder(I,adj,fl,only){const E=[];const nt=I.length/3;for(let t=0;t<nt;t++){if(!fl[t])continue;if(only&&!only(t))continue;const q=t*3;
+  for(let k=0;k<3;k++){const a=I[q+k],b=I[q+(k+1)%3],[inn,out]=cbEdge(adj,I,fl,a,b);if(inn===1)E.push(a,b,out>0?1:0)}}return E}
+function cbLoops(E){const by=new Map(),n=E.length/3,used=new Uint8Array(n);for(let i=0;i<n;i++){const a=E[i*3];if(!by.has(a))by.set(a,[]);by.get(a).push(i)}const out=[];
+  for(let s=0;s<n;s++){if(used[s])continue;const L=[],Fl=[],st=E[s*3];let e=s,nw=0,closed=false;
+    for(let g=0;g<n+1;g++){used[e]=1;L.push(E[e*3]);Fl.push(E[e*3+2]);nw+=E[e*3+2];const b=E[e*3+1];if(b===st){closed=true;break}const nx=(by.get(b)||[]).find(i=>!used[i]);if(nx===undefined)break;e=nx}
+    if(closed&&L.length>=3)out.push({v:L,f:Fl,nf:nw/L.length})}return out}
+/* bucățile de margine nouă dintr-o buclă: închise (toată bucla e nouă) sau lanțuri deschise care se termină într-o margine veche a scanării */
+function cbChains(loops){const out=[];for(const l of loops){const n=l.v.length;if(l.nf===1){out.push({v:l.v.slice(),closed:true});continue}if(l.nf===0)continue;
+  let s0=l.f.findIndex((x,i)=>!x&&l.f[(i+1)%n]);for(let k=0;k<n;k++){const i=(s0+1+k)%n;if(!l.f[i])continue;const c=[l.v[i]];let j=i;while(l.f[j%n]&&c.length<=n){c.push(l.v[(j+1)%n]);j++}k+=c.length-1;if(c.length>=3)out.push({v:c,closed:false})}}return out}
+function cbZip(D,P,W,open){/* D și P în același sens; întoarce triunghiurile benzii și costul */
+  const d0=(i,j)=>{const a=D[i%D.length]*3,b=P[j%P.length]*3;return Math.hypot(W[a]-W[b],W[a+1]-W[b+1],W[a+2]-W[b+2])};
+  const cum=L=>{const c=new Float64Array(L.length+1);for(let i=0;i<L.length;i++){const a=L[i]*3,b=L[(i+1)%L.length]*3;c[i+1]=c[i]+Math.hypot(W[a]-W[b],W[a+1]-W[b+1],W[a+2]-W[b+2])}const t=c[L.length]||1;for(let i=0;i<=L.length;i++)c[i]/=t;return c};
+  if(!open){let bi=0,bd=1e18;const p=P[0]*3;for(let i=0;i<D.length;i++){const a=D[i]*3,d=(W[a]-W[p])**2+(W[a+1]-W[p+1])**2+(W[a+2]-W[p+2])**2;if(d<bd){bd=d;bi=i}}D=D.slice(bi).concat(D.slice(0,bi))}
+  if(open){const dq=(a,b)=>Math.hypot(W[a*3]-W[b*3],W[a*3+1]-W[b*3+1],W[a*3+2]-W[b*3+2]),near=(L,v,lo,hi)=>{let bi=lo,bd=1e18;for(let i=lo;i<=hi;i++){const d=dq(L[i],v);if(d<bd){bd=d;bi=i}}return bi};
+    for(let pass=0;pass<2;pass++){const iS=near(D,P[0],0,D.length-1),jS=near(P,D[0],0,P.length-1);
+      if(iS>0&&dq(D[0],P[jS])>dq(D[iS],P[0])+.5&&D.length-iS>=3)D=D.slice(iS);else if(jS>0&&dq(P[0],D[iS])>dq(P[jS],D[0])+.5&&P.length-jS>=3)P=P.slice(jS);
+      const iE=near(D,P[P.length-1],0,D.length-1),jE=near(P,D[D.length-1],0,P.length-1);
+      if(iE<D.length-1&&dq(D[D.length-1],P[jE])>dq(D[iE],P[P.length-1])+.5&&iE>=2)D=D.slice(0,iE+1);else if(jE<P.length-1&&dq(P[P.length-1],D[iE])>dq(P[jE],D[D.length-1])+.5&&jE>=2)P=P.slice(0,jE+1)}}
+  const TL=L=>{let t=0;for(let i=1;i<L.length+(open?0:1);i++){const a=L[i-1]*3,b=L[i%L.length]*3;t+=Math.hypot(W[a]-W[b],W[a+1]-W[b+1],W[a+2]-W[b+2])}return t};
+  const cumO=L=>{const c=new Float64Array(L.length);for(let i=1;i<L.length;i++){const a=L[i-1]*3,b=L[i]*3;c[i]=c[i-1]+Math.hypot(W[a]-W[b],W[a+1]-W[b+1],W[a+2]-W[b+2])}const t=c[L.length-1]||1;for(let i=0;i<L.length;i++)c[i]/=t;return c};
+  const cD=open?cumO(D):cum(D),cP=open?cumO(P):cum(P),T=[],LT=(TL(D)+TL(P))/2;let i=0,j=0,cost=0;const nD=open?D.length-1:D.length,nP=open?P.length-1:P.length;
+  while(i<nD||j<nP){const advD=j>=nP||(i<nD&&(d0(i+1,j)+.35*Math.abs(cD[i+1]-cP[j])*LT<=d0(i,j+1)+.35*Math.abs(cD[i]-cP[j+1])*LT));
+    if(advD){T.push(D[i],D[(i+1)%D.length],P[j%P.length]);i++;cost+=d0(i,j)}else{T.push(P[(j+1)%P.length],P[j],D[i%D.length]);j++;cost+=d0(i,j)}}
+  return {T,cost:cost/(nD+nP)}}
+function cbCombine(S,D,repl){
+  const IS=S.geom.index.array,ID=D.geom.index.array,WS=cbWorld(S),WD=cbWorld(D),C=S.cut,ntS=IS.length/3,ntD=ID.length/3;
+  /* 1. bucata: triunghiurile cu toate vârfurile marcate (fără insulițe) */
+  const close=(I,m,nt)=>{const g=(m,dir)=>{const o=m.slice();for(let t=0;t<nt;t++){const a=I[t*3],b=I[t*3+1],c=I[t*3+2];if(dir>0){if(m[a]||m[b]||m[c]){o[a]=o[b]=o[c]=1}}else if(!m[a]||!m[b]||!m[c]){o[a]=o[b]=o[c]=0}}return o};return g(g(g(g(m,1),1),-1),-1)};
+  const CC=close(IS,C,ntS);
+  let pf=new Uint8Array(ntS);for(let t=0;t<ntS;t++)pf[t]=CC[IS[t*3]]&&CC[IS[t*3+1]]&&CC[IS[t*3+2]]?1:0;
+  const comp=(I,fl,nv)=>{const par=new Int32Array(nv);for(let i=0;i<nv;i++)par[i]=i;const f=x=>{while(par[x]!==x){par[x]=par[par[x]];x=par[x]}return x};
+    for(let t=0;t<fl.length;t++)if(fl[t]){const a=f(I[t*3]),b=f(I[t*3+1]),c=f(I[t*3+2]);par[b]=a;par[f(c)]=a}const cnt=new Map();for(let t=0;t<fl.length;t++)if(fl[t]){const r=f(I[t*3]);cnt.set(r,(cnt.get(r)||0)+1)}return {f,cnt}};
+  {const {f,cnt}=comp(IS,pf,S.nv);let tot=0;for(const v of cnt.values())tot+=v;for(let t=0;t<ntS;t++)if(pf[t]&&cnt.get(f(IS[t*3]))<Math.max(30,tot*.01))pf[t]=0}
+  let np=0;for(let t=0;t<ntS;t++)np+=pf[t];if(!np)throw new Error('Porțiunea marcată e prea mică');
+  /* 2. zona scoasă din destinație: vârfurile al căror cel mai apropiat punct din sursă e marcat */
+  const kf=new Uint8Array(ntD).fill(1);
+  if(repl){let x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9;for(let t=0;t<ntS;t++)if(pf[t])for(let k=0;k<3;k++){const q=IS[t*3+k]*3;x0=Math.min(x0,WS[q]);x1=Math.max(x1,WS[q]);y0=Math.min(y0,WS[q+1]);y1=Math.max(y1,WS[q+1]);z0=Math.min(z0,WS[q+2]);z1=Math.max(z1,WS[q+2])}
+    const R=6,ids=[];for(let i=0;i<S.nv;i++){const q=i*3;if(WS[q]>x0-R&&WS[q]<x1+R&&WS[q+1]>y0-R&&WS[q+1]<y1+R&&WS[q+2]>z0-R&&WS[q+2]<z1+R)ids.push(i)}
+    const pts=new Float32Array(ids.length*3);ids.forEach((v,k)=>{pts[k*3]=WS[v*3];pts[k*3+1]=WS[v*3+1];pts[k*3+2]=WS[v*3+2]});const kd=new KD(pts);
+    const inP=new Uint8Array(S.nv);for(let t=0;t<ntS;t++)if(pf[t]){inP[IS[t*3]]=1;inP[IS[t*3+1]]=1;inP[IS[t*3+2]]=1}
+    let rm=new Uint8Array(D.nv);for(let i=0;i<D.nv;i++){const q=i*3;if(WD[q]<x0-R||WD[q]>x1+R||WD[q+1]<y0-R||WD[q+1]>y1+R||WD[q+2]<z0-R||WD[q+2]>z1+R)continue;const j=kd.nn(WD[q],WD[q+1],WD[q+2],R*R);if(j>=0&&inP[ids[j]])rm[i]=1}
+    const grow=(m,dir)=>{const o=m.slice();for(let t=0;t<ntD;t++){const a=ID[t*3],b=ID[t*3+1],c=ID[t*3+2];if(dir>0){if(m[a]||m[b]||m[c]){o[a]=o[b]=o[c]=1}}else if(!m[a]||!m[b]||!m[c]){o[a]=o[b]=o[c]=0}}return o};
+    rm=grow(grow(rm,1),-1);rm=grow(grow(rm,1),1);
+    for(let t=0;t<ntD;t++)if(rm[ID[t*3]]||rm[ID[t*3+1]]||rm[ID[t*3+2]])kf[t]=0;
+    {const touch=new Uint8Array(D.nv);for(let t=0;t<ntD;t++)if(!kf[t]){touch[ID[t*3]]=1;touch[ID[t*3+1]]=1;touch[ID[t*3+2]]=1}
+      const {f,cnt}=comp(ID,kf,D.nv),near=new Set();for(let i=0;i<D.nv;i++)if(touch[i])near.add(f(i));
+      for(let t=0;t<ntD;t++)if(kf[t]){const r=f(ID[t*3]);if(near.has(r)&&cnt.get(r)<2000)kf[t]=0}}}
+  /* 3. bucata trebuie să aibă aceeași orientare a normalelor ca destinația; marginile noi */
+  const adjS=cbAdj(IS,S.nv),adjD=cbAdj(ID,D.nv);
+  const lpP=repl?cbChains(cbLoops(cbBorder(IS,adjS,pf))):[];
+  const lpD=repl?cbChains(cbLoops(cbBorder(ID,adjD,kf))):[];
+  /* 4. asamblare: vârfurile păstrate din D + vârfurile bucății */
+  const mD=new Int32Array(D.nv).fill(-1),mS=new Int32Array(S.nv).fill(-1);let nv=0;
+  for(let t=0;t<ntD;t++)if(kf[t])for(let k=0;k<3;k++){const v=ID[t*3+k];if(mD[v]<0)mD[v]=nv++}const nvD=nv;
+  for(let t=0;t<ntS;t++)if(pf[t])for(let k=0;k<3;k++){const v=IS[t*3+k];if(mS[v]<0)mS[v]=nv++}
+  const W=new Float32Array(nv*3);for(let i=0;i<D.nv;i++)if(mD[i]>=0)W.set(WD.subarray(i*3,i*3+3),mD[i]*3);for(let i=0;i<S.nv;i++)if(mS[i]>=0)W.set(WS.subarray(i*3,i*3+3),mS[i]*3);
+  /* 5. coaserea: fiecare gaură din D cu marginea bucății cea mai apropiată */
+  const cen=L=>{let x=0,y=0,z=0;for(const v of L){x+=W[v*3];y+=W[v*3+1];z+=W[v*3+2]}return [x/L.length,y/L.length,z/L.length]};
+  const PL=lpP.map(l=>({v:l.v.map(v=>mS[v]),closed:l.closed,c:null,used:false,len:0}));PL.forEach(l=>l.c=cen(l.v));
+  const DL=lpD.map(l=>({v:l.v.map(v=>mD[v]).reverse(),closed:l.closed}));DL.sort((a,b)=>b.v.length-a.v.length);
+  let flip=null,strip=[],open=0;
+  let newE=0,openE=0;for(const l of [...DL,...PL])newE+=l.v.length;
+  const dv=(a,b)=>Math.hypot(W[a*3]-W[b*3],W[a*3+1]-W[b*3+1],W[a*3+2]-W[b*3+2]),en=L=>L[L.length-1];
+  const big=L=>L.filter(l=>l.v.length>=6),DB=big(DL),PB=big(PL),pairs=[];
+  for(const d of DB){let best=null,bs=1e18,rev=false;
+    for(const p of PB){if(p.used||p.closed!==d.closed)continue;let sc,rv=false;
+      if(d.closed){const c=cen(d.v);sc=Math.hypot(p.c[0]-c[0],p.c[1]-c[1],p.c[2]-c[2])}
+      else{const s1=dv(d.v[0],p.v[0])+dv(en(d.v),en(p.v)),s2=dv(d.v[0],en(p.v))+dv(en(d.v),p.v[0]);sc=Math.min(s1,s2)/2;rv=s2<s1}
+      if(sc<bs){bs=sc;best=p;rev=rv}}
+    if(!best||bs>8){openE+=d.v.length;continue}best.used=true;pairs.push({d,p:best,rev,bs})}
+  {let wr=0,wf=0;for(const q of pairs){if(q.d.closed){const a=cbZip(q.d.v,q.p.v,W,false),b=cbZip(q.d.v,q.p.v.slice().reverse(),W,false);if(b.cost<a.cost)wr+=q.d.v.length;else wf+=q.d.v.length}else if(q.rev)wr+=q.d.v.length;else wf+=q.d.v.length}flip=wr>wf}
+  for(const q of pairs){const z=cbZip(q.d.v,flip?q.p.v.slice().reverse():q.p.v,W,!q.d.closed);strip.push(...z.T)}
+  for(const l of DL)if(l.v.length<6)openE+=l.v.length;for(const p of PL)if(!p.used)openE+=p.v.length;open=openE>Math.max(20,newE*.03)?1:0;
+  const idx=[];for(let t=0;t<ntD;t++)if(kf[t])idx.push(mD[ID[t*3]],mD[ID[t*3+1]],mD[ID[t*3+2]]);
+  for(let t=0;t<ntS;t++)if(pf[t]){const a=mS[IS[t*3]],b=mS[IS[t*3+1]],c=mS[IS[t*3+2]];if(flip)idx.push(a,c,b);else idx.push(a,b,c)}
+  idx.push(...strip);
+  const nat=new THREE.Color(D.color||'#d8d8d8').convertSRGBToLinear(),NC=[nat.r,nat.g,nat.b],col=new Float32Array(nv*3);for(let i=0;i<nv;i++)col.set(i<nvD?NC:PIECEC,i*3)
+  return {pos:W,idx:Uint32Array.from(idx),col,np,nvD,open:repl?open:-1}}
+async function cbGo(){const S=cbS(),D=cbD();if(!S||!D){toast('Alege fișierele');return}if(S===D){toast('Alege două fișiere diferite');return}if(!S.cutN){toast('Marchează întâi porțiunea pe '+shortN(S));return}
+  const repl=$('#cbRepl').checked;let r=null;
+  await busy('Se combină și se coase marginea…',async()=>{try{r=cbCombine(S,D,repl)}catch(e){toast(e.message||'Nu s-a putut combina',5000)}});if(!r)return;
+  const name=(shortN(D)+'_combinat').replace(/(_combinat)+$/,'_combinat');
+  const o=makeObj({pos:r.pos,idx:r.idx,col:null},name+'.stl','tgt');o.comb=true;o.xtype=D.xtype;o.linCol=r.col;o.useCol=true;o.hasCol=false;refreshCol(o);
+  if(!cbVis)cbVis=new Map(objs.map(x=>[x.id,x.vis]));for(const x of [S,D]){x.vis=false;applyMat(x)}
+  cbPrev={o,S,D,n:r.np,open:r.open};actId=o.id;$('#cbName').value=name;renderLists();renderCb();updateSection()}
+function cbFinish(){const P=cbPrev;if(!P)return null;const nm=($('#cbName').value||'').trim().replace(/[\\/:*?"<>|]/g,'_');if(nm)P.o.name=nm+'.stl';
+  P.o.useCol=false;refreshCol(P.o);makeThumb(P.o);cbClearCut(P.S);cbPrev=null;
+  if(cbVis){cbVis.set(P.o.id,true);cbVis.set(P.S.id,false);cbVis.set(P.D.id,false)}return P}
 /* ===== uneltele de pe imagine ===== */
 let curTool=null;
-function toolOn(t){return t==='dv'?dvOn():t==='cv'?cvOn():t==='me'?measMode!=='off':t==='zo'?brushOn():t==='mv'?moveTool:false}
+function toolOn(t){return t==='dv'?dvOn():t==='cv'?cvOn():t==='me'?measMode!=='off':t==='zo'?brushOn():t==='mv'?moveTool:t==='cb'?cbOn:false}
 function syncTools(){if(curTool&&!toolOn(curTool))curTool=null;$$('[data-tool]').forEach(b=>b.classList.toggle('on',toolOn(b.dataset.tool)));
   $('#toolPane').classList.toggle('on',!!curTool&&curTool!=='mv');$$('#toolPane .tp').forEach(p=>p.classList.toggle('on',p.dataset.tp===curTool))}
 function setChk(id,on){const el=$('#'+id);if(el.checked!==on){el.checked=on;el.dispatchEvent(new Event('change',{bubbles:true}))}}
 function toolClick(t){
-  if(t==='mv'){curTool=null;setMoveTool(!moveTool);return}
+  if(t==='mv'){curTool=null;if(cbOn)setCb(false);setMoveTool(!moveTool);return}
+  if(t==='cb'){if(cbOn&&curTool==='cb'){setCb(false);curTool=null}else{curTool='cb';if(!cbOn)setCb(true)}syncTools();return}
+  if(cbOn)setCb(false);
   if(toolOn(t)&&curTool===t){if(t==='dv')setChk('dvOn',false);if(t==='cv')setChk('cvOn',false);if(t==='me')setMeas('off');if(t==='zo')$('#brushOn').checked=false;curTool=null}
   else{curTool=t;if(t==='dv')setChk('dvOn',true);if(t==='cv')setChk('cvOn',true);if(t==='me'&&measMode==='off')setMeas('pp');if(t==='zo'){if(moveTool)setMoveTool(false);if(measMode!=='off')setMeas('off');curTool='zo';$('#brushOn').checked=true}}
   syncTools()}
@@ -1261,6 +1421,7 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
 
 /* ================= limba: RO / RU ================= */
 const RU={
+'Combină fișiere':'Объединить файлы','Iei o porțiune dintr-un fișier și o pui în altul. Marginea se coase, rezultatul e un singur STL.':'Берёте участок из одного файла и ставите в другой. Край сшивается, результат — один STL.','Iau din':'Беру из','Lasou':'Лассо','Pensulă':'Кисть','Lasou: încercuiești pe ecran, se ia tot ce e sub contur. Pensulă: pictezi suprafața.':'Лассо: обводите на экране, берётся всё под контуром. Кисть: закрашиваете поверхность.','Arată doar fișierul din care iau':'Показывать только файл-источник','Pun în':'Ставлю в','Scot aceeași zonă':'Вырезать ту же зону','Mută porțiunea':'Перенести участок','Șterge marcajul':'Стереть отметку','Clic stânga și trage: marchezi · Shift: adaugi · Alt: scoți din marcaj · clic dreapta: rotești vederea.':'Левая кнопка и тянуть: отмечаете · Shift: добавить · Alt: убрать из отметки · правая кнопка: вращение вида.','Nume fișier':'Имя файла','Unește într-un singur STL':'Объединить в один STL','Mai iau o porțiune':'Взять ещё участок','Anulează':'Отмена','Originalele rămân neatinse. Fișierul unit apare la Țintă și se exportă ca oricare altul.':'Оригиналы не меняются. Объединённый файл появится в Целях и экспортируется как любой другой.','Se combină și se coase marginea…':'Объединение и сшивка края…','combinat':'объединён','✓ combinat':'✓ объединён','Marchează următoarea porțiune':'Отметьте следующий участок','Alege fișierele':'Выберите файлы','Alege două fișiere diferite':'Выберите два разных файла','Porțiunea marcată e prea mică':'Отмеченный участок слишком мал','Nu s-a putut combina':'Не удалось объединить',
 'Înapoi în 1lab':'Назад в 1lab','Referință':'Эталон','Țintă':'Цель','Deschide un proiect salvat (.1la)':'Открыть сохранённый проект (.1la)','Deschide proiect':'Открыть проект',
 'Salvează scanările, pozițiile, zonele și măsurătorile într-un fișier .1la':'Сохранить сканы, положения, зоны и измерения в файл .1la','Salvează proiect':'Сохранить проект',
 'Anulează ultima aliniere (Ctrl Z)':'Отменить последнее совмещение (Ctrl Z)','Anulează':'Отменить','Aliniază automat toate':'Совместить все автоматически','Exportă toate':'Экспортировать все','Ajutor':'Справка',
@@ -1339,6 +1500,9 @@ const RU={
 'Mută fișierele cu mouse-ul · M':'Двигать файлы мышью · M','Mută':'Двигать','CULORI':'ЦВЕТА','Culori distincte pentru fiecare fișier (altfel culori naturale)':'Разные цвета для каждого файла (иначе естественные цвета)',
 'Mută: trage un fișier cu clic stânga · clic dreapta îl rotește · Shift + stânga: rotire în planul ecranului · săgeți 0,1 mm (Shift 1 mm) · Q/E rotire 1° · M ieșire':'Перемещение: тяните файл левой кнопкой · правая кнопка вращает · Shift + левая: вращение в плоскости экрана · стрелки 0,1 мм (Shift 1 мм) · Q/E поворот 1° · M выход','Anulat':'Отменено','Limba / Язык':'Limba / Язык'};
 const RUX=[
+ [/^triunghiuri mutate din (.+) în (.+) · margine închisă$/,'треугольников перенесено из $1 в $2 · край закрыт'],[/^triunghiuri mutate din (.+) în (.+) · adăugată peste, fără tăiere$/,'треугольников перенесено из $1 в $2 · добавлено поверх, без вырезания'],
+ [/^triunghiuri mutate din (.+) în (.+) · o parte din margine a rămas deschisă \(zona atinge marginea scanării\)$/,'треугольников перенесено из $1 в $2 · часть края осталась открытой (зона касается края скана)'],
+ [/^Scot aceeași zonă din (.+)$/,'Вырезать ту же зону из $1'],[/^(\d+)% marcat din (.+)$/,'Отмечено $1% в $2'],[/^Unit într-un singur fișier: (.+)$/,'Объединено в один файл: $1'],[/^Marchează întâi porțiunea pe (.+)$/,'Сначала отметьте участок на $1'],
  [/^Se încarcă (\d+) fișier\(e\)…$/,'Загрузка файлов: $1…'],
  [/^(\d+) scanare\(i\) adăugată\(e\) la referință$/,'Добавлено сканов к эталонам: $1'],[/^(\d+) scanare\(i\) adăugată\(e\) la țintă$/,'Добавлено сканов к целям: $1'],
  [/^(.+): nu s-a putut citi$/,'$1: не удалось прочитать'],
@@ -1377,7 +1541,7 @@ const BLOCK_RU={
   <b>3. Совместить:</b> выберите группу или скан и нажмите <b>Совместить автоматически</b>. Если не получилось — <b>По 3 точкам</b> или <b>Вручную</b>.<br>
   <b>4. Артикулятор Artex CR (необязательно):</b> перетащите верхнюю челюсть, отсканированную на пластине Splitex (экспорт с «Transfer»), и нажмите <b>Перенести всё в артикулятор</b>: весь набор переносится в координаты артикулятора.<br>
   <b>5. Экспорт:</b> совмещённые файлы выходят в координатах проекта exocad.<br><br>
-  Инструменты (слева, на изображении): карта отклонений, сечение, измерение, стабильные зоны, ручное перемещение.<br>
+  Инструменты (слева, на изображении): карта отклонений, сечение, измерение, стабильные зоны, <b>объединение файлов</b> (ножницы: берёте участок из одного файла, ставите в другой, край сшивается, получается один STL), ручное перемещение.<br>
   Клавиши: 1–5, 0 виды · F показать всё · O орто · M двигать · B кисть · стрелки 0,1 мм · Q/E 1° · Ctrl Z отменить · Esc выход.<br>
   DCM: читаются только незашифрованные файлы. Зашифрованные DCM (3Shape) экспортируйте как STL/PLY из программы сканера.`};
 const BLOCK_RO={};
@@ -1397,14 +1561,23 @@ function overlay(){const g=ov.getContext('2d');g.clearRect(0,0,ov.width,ov.heigh
     for(const s of secSegs){const a=s.a;g.strokeStyle=s.c;g.lineWidth=s.w;g.beginPath();
       for(let i=0;i<a.length;i+=3){const x=a[i],y=a[i+1],z=a[i+2],w=m[3]*x+m[7]*y+m[11]*z+m[15],sx=(m[0]*x+m[4]*y+m[8]*z+m[12])/w,sy=(m[1]*x+m[5]*y+m[9]*z+m[13])/w,px=(sx+1)*W,py=(1-sy)*H;
         if(i%6===0)g.moveTo(px,py);else g.lineTo(px,py)}g.stroke()}}
-  drawMeas(g);drawBrush(g);
+  drawMeas(g);drawBrush(g);drawCb(g);
   if(mode!=='pts'||!pairs.length)return;g.font='600 12px Inter,sans-serif';g.textAlign='center';
   pairs.forEach((p,i)=>{const o=byId(p.tid);if(!o)return;for(const [w,c] of [[p.t.clone().applyMatrix4(o.M),'#f0a45a'],[p.r,'#ffffff']]){if(!w)continue;const s=w.clone().project(cam);if(s.z>1)continue;const x=(s.x+1)/2*ov.width,y=(1-s.y)/2*ov.height;
     g.fillStyle='#000c';g.beginPath();g.arc(x+12,y-12,9,0,7);g.fill();g.fillStyle=c;g.fillText(i+1,x+12,y-8)}})}
 R.setAnimationLoop(()=>{if(busyNow)return;/* cât timp calculează nu redesenăm scena */if(dirtyCol.size){for(const o of dirtyCol)refreshCol(o);dirtyCol.clear()}syncArtex();ctl.update();if(cam===ocam&&!ocam.userData.h)setOrthoFrustum();R.render(scene,cam);overlay()});
 resize();renderLists();drawLegend();redrawPairs();setMode('auto');
 {let l=null;try{l=localStorage.getItem('align_lang')}catch(e){}if((l||(document.documentElement.dataset.ulang==='ru'?'ru':'ro'))==='ru')setLang('ru')}
-window.__align={objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
+Object.assign(ACT,{
+  cbGo,
+  cbJoin:()=>{const P=cbFinish();if(!P)return;cbRestoreVis();renderLists();renderCb();updateSection();toast('Unit într-un singur fișier: '+P.o.name);curTool=null;cbOn=false;syncTools()},
+  cbMore:()=>{const P=cbFinish();if(!P)return;renderLists();renderCb();$('#cbDst').value=P.o.id;$('#cbSrc').value=P.S.id;renderCb();cbSolo();toast('Marchează următoarea porțiune')},
+  cbCancel:()=>{const P=cbPrev;if(!P)return;cbPrev=null;removeObj(P.o);P.S.vis=true;applyMat(P.S);if(cbVis){cbVis.delete(P.o.id)}renderLists();renderCb();cbSolo()},
+  cbClear:()=>{cbClearCut(cbS());renderCb()}
+});
+$('#cbSrc').onchange=()=>{renderCb();cbSolo()};$('#cbDst').onchange=()=>renderCb();$('#cbSolo').onchange=()=>{if(!$('#cbSolo').checked)cbRestoreVis();cbSolo()};
+$$('#cbMode button').forEach(b=>b.onclick=()=>{cbMode=b.dataset.cm;renderCb()});
+window.__align={cbCombine,get cbPrev(){return cbPrev},objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
 })();
 </script>
 </body>
