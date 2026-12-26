@@ -196,6 +196,33 @@ main{grid-template-columns:340px minmax(0,1fr) 320px}
 details.adv{padding:10px 14px}
 #expDlg>div{width:min(480px,94vw);max-height:90vh;overflow:auto}
 @media (max-width:1100px){main{grid-template-columns:260px minmax(0,1fr) 290px}}
+.btn .mi{display:none}
+#mtabs{display:none}
+/* ===== telefon: o secțiune pe ecran, comutată din bara de jos ===== */
+@media (max-width:820px){
+  body{grid-template-rows:48px minmax(0,1fr) 56px}
+  .status{display:none}
+  .top{padding:0 6px 0 10px;gap:2px}
+  .logo{margin-right:4px;gap:5px}.logo span,.logo em{display:none}
+  .top .btn.sm{width:34px;height:32px;padding:0}.top .btn .t{display:none}.top .btn .mi{display:block}
+  main{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)}
+  main>aside,main>#vp{display:none!important;grid-area:1/1}
+  body.mt-left #left,body.mt-vp #vp{display:block!important}
+  body.mt-right #right{display:flex!important}
+  #left,#right{border:0}
+  #mtabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg1);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  #mtabs button{display:grid;place-items:center;gap:2px;padding:6px 0;color:var(--mute);font-size:11px;font-weight:600}
+  #mtabs button.on{color:#ffd6dd}#mtabs button.on svg{color:var(--acc2)}
+  .vbar{top:8px;width:max-content;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
+  .vbar{gap:0;padding:3px}.vbar .vsep{display:none}.vbar .ibtn{width:29px;height:30px}.vbar .ibtn.txt{width:auto;padding:0 5px;font-size:10.5px}
+  .tools{left:8px;top:auto;bottom:10px;transform:none;grid-auto-flow:column}
+  #toolPane{left:8px;right:8px;width:auto;top:auto;bottom:58px;transform:none;max-height:55%}
+  #legend{right:8px;top:54px;width:80px}#legend .bar{height:120px}
+  #modeBar{bottom:60px;max-width:calc(100% - 24px);font-size:12px;text-align:center}
+  .fc .mini{display:flex}
+}
+@media (hover:none){.fc .mini{display:flex}}
+
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -224,14 +251,18 @@ details.adv{padding:10px 14px}
 <symbol id="i-map" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16" opacity=".5"/></symbol>
 <symbol id="i-scis" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></symbol>
 <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
+<symbol id="i-files" viewBox="0 0 24 24"><path d="M8 3h8l4 4v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M4 7v12a2 2 0 0 0 2 2h9"/></symbol>
+<symbol id="i-steps" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="4.5" cy="18" r="1.5"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
 </defs></svg>
 
 <header class="top">
   <a class="ibtn" href="/" title="Înapoi în 1lab" aria-label="Înapoi în 1lab" style="margin-left:-6px;margin-right:4px;text-decoration:none"><svg class="i"><use href="#i-back"/></svg></a><div class="logo"><i></i><b>1LAB</b><span>CAD</span><em>Align</em></div>
   <span class="sp"></span>
-  <button class="btn sm" data-a="projOpen" title="Deschide un proiect salvat (.1la)">Deschide proiect</button>
-  <button class="btn sm" data-a="projSave" title="Salvează scanările, pozițiile, grupurile și măsurătorile într-un fișier .1la">Salvează proiect</button>
+  <button class="btn sm" data-a="projOpen" title="Deschide un proiect salvat (.1la)" aria-label="Deschide proiect"><svg class="i mi"><use href="#i-open"/></svg><span class="t">Deschide proiect</span></button>
+  <button class="btn sm" data-a="projSave" title="Salvează scanările, pozițiile, grupurile și măsurătorile într-un fișier .1la" aria-label="Salvează proiect"><svg class="i mi"><use href="#i-save"/></svg><span class="t">Salvează proiect</span></button>
   <button class="ibtn" data-a="undo" title="Anulează (Ctrl Z)" aria-label="Anulează"><svg class="i"><use href="#i-undo"/></svg></button>
   <button class="ibtn txt" id="bLang" title="Limba / Язык" data-noi18n>RU</button>
   <button class="ibtn" data-a="help" aria-label="Ajutor"><svg class="i"><use href="#i-help"/></svg></button>
@@ -369,6 +400,7 @@ details.adv{padding:10px 14px}
   </div></details>
 </aside>
 </main>
+<nav id="mtabs" aria-label="Secțiuni"><button data-mt="left"><svg class="i"><use href="#i-files"/></svg><span>Fișiere</span></button><button data-mt="vp"><svg class="i"><use href="#i-3d"/></svg><span>3D</span></button><button data-mt="right"><svg class="i"><use href="#i-steps"/></svg><span>Pași</span></button></nav>
 <footer class="status" id="status"><span id="stL">Nicio scanare</span><span id="stC"></span><span class="r" id="stR">mm</span></footer>
 <div id="toast" role="status"></div>
 <div class="busy" id="busy"><div class="glass"><span class="spin"></span><span id="busyT">Se lucrează…</span></div></div>
@@ -512,7 +544,7 @@ let cam=pcam,ortho=false;
 /* lumină și culori ca în vizualizatorul 3D din 1lab */
 for(const c of [pcam,ocam]){scene.add(c);const l=new THREE.DirectionalLight(0xffffff,1.4/Math.PI);l.position.set(30,40,60);l.target.position.set(0,0,-1);c.add(l,l.target)}
 scene.add(new THREE.HemisphereLight(new THREE.Color(0xffffff),new THREE.Color(0x445566).convertSRGBToLinear(),1.1/Math.PI));
-let ctl=null,zUp=false;function makeCtl(){const t=ctl?ctl.target.clone():null;if(ctl&&ctl.dispose)ctl.dispose();ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.dampingFactor=.14;ctl.rotateSpeed=.8;ctl.screenSpacePanning=true;/* ca în exocad: dreapta rotește, rotița apăsată mută vederea, rotița face zoom spre cursor; stânga rămâne pentru selecție */ctl.mouseButtons={LEFT:-1,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};ctl.enableZoom=false;if(t){ctl.target.copy(t);ctl.update()}}
+let ctl=null,zUp=false;function makeCtl(){const t=ctl?ctl.target.clone():null;if(ctl&&ctl.dispose)ctl.dispose();ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.dampingFactor=.14;ctl.rotateSpeed=.8;ctl.screenSpacePanning=true;/* ca în exocad: dreapta rotește, rotița apăsată mută vederea, rotița face zoom spre cursor; stânga rămâne pentru selecție */ctl.mouseButtons={LEFT:-1,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};if(t){ctl.target.copy(t);ctl.update()}}
 makeCtl();
 /* sistemul articulatorului (exocad) are axa Z în sus: camera se orientează după el */
 function setUpAxis(z){if(z===zUp)return;zUp=z;const up=z?new V3(0,0,1):new V3(0,1,0);pcam.up.copy(up);ocam.up.copy(up);makeCtl()}
@@ -940,13 +972,13 @@ function hit(list,e){rayAt(e);for(const o of list)o.mesh.updateMatrixWorld(true)
   if(cvOn()&&$('#cvClip').checked){const f=h.find(x=>clipPlane.distanceToPoint(x.point)>=0);return f||null}return h[0]||null}
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});
-cv.addEventListener('wheel',e=>{e.preventDefault();if(busyNow)return;const f=Math.min(1.6,Math.max(.62,Math.exp((e.deltaMode===1?e.deltaY*16:e.deltaY)*.0015)));
+vp.addEventListener('wheel',e=>{if(e.target!==cv&&e.target!==ov)return;e.preventDefault();e.stopPropagation();if(busyNow)return;const f=Math.min(1.6,Math.max(.62,Math.exp((e.deltaMode===1?e.deltaY*16:e.deltaY)*.0015)));
   const r=cv.getBoundingClientRect(),nx=(e.clientX-r.left)/r.width*2-1,ny=-(e.clientY-r.top)/r.height*2+1,dir=new V3().subVectors(ctl.target,cam.position).normalize();
   let ro,rd;if(cam===ocam){ro=new V3(nx,ny,-1).unproject(cam);rd=dir.clone()}else{ro=cam.position.clone();rd=new V3(nx,ny,.5).unproject(cam).sub(ro).normalize()}
   const den=rd.dot(dir);if(Math.abs(den)<1e-6)return;const P=ro.clone().addScaledVector(rd,new V3().subVectors(ctl.target,ro).dot(dir)/den);
   if(cam===pcam){pcam.position.sub(P).multiplyScalar(f).add(P);ctl.target.sub(P).multiplyScalar(f).add(P)}
   else{const nt=P.clone().add(ctl.target.clone().sub(P).multiplyScalar(f)),d=nt.clone().sub(ctl.target);ctl.target.copy(nt);ocam.position.add(d);ocam.zoom/=f;ocam.updateProjectionMatrix()}
-  ctl.update()},{passive:false});
+  ctl.update()},{passive:false,capture:true});
 cv.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY];
   if(cbOn&&!cbPrev&&e.button===0){if(cbMode==='lasso'){const r=ov.getBoundingClientRect();cbLasso={pts:[[e.clientX-r.left,e.clientY-r.top]],add:e.shiftKey,sub:e.altKey};ctl.enabled=false;cv.setPointerCapture(e.pointerId)}
     else if(cbPaintAt(e,e.altKey)){cbPaint={erase:e.altKey};ctl.enabled=false;cv.setPointerCapture(e.pointerId)}return}
@@ -1500,6 +1532,7 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
 
 /* ================= limba: RO / RU ================= */
 const RU={
+'Fișiere':'Файлы','Pași':'Шаги',
 'Combină fișiere':'Объединить файлы','Iei o porțiune dintr-un fișier și o pui în altul. Marginea se coase, rezultatul e un singur STL.':'Берёте участок из одного файла и ставите в другой. Край сшивается, результат — один STL.','Iau din':'Беру из','Lasou':'Лассо','Pensulă':'Кисть','Lasou: încercuiești pe ecran, se ia tot ce e sub contur. Pensulă: pictezi suprafața.':'Лассо: обводите на экране, берётся всё под контуром. Кисть: закрашиваете поверхность.','Arată doar fișierul din care iau':'Показывать только файл-источник','Pun în':'Ставлю в','Scot aceeași zonă':'Вырезать ту же зону','Mută porțiunea':'Перенести участок','Șterge marcajul':'Стереть отметку','Clic stânga și trage: marchezi · Shift: adaugi · Alt: scoți din marcaj · clic dreapta: rotești vederea.':'Левая кнопка и тянуть: отмечаете · Shift: добавить · Alt: убрать из отметки · правая кнопка: вращение вида.','Nume fișier':'Имя файла','Unește într-un singur STL':'Объединить в один STL','Mai iau o porțiune':'Взять ещё участок','Anulează':'Отмена','Originalele rămân neatinse. Fișierul unit apare la Țintă și se exportă ca oricare altul.':'Оригиналы не меняются. Объединённый файл появится в Целях и экспортируется как любой другой.','Se combină și se coase marginea…':'Объединение и сшивка края…','combinat':'объединён','✓ combinat':'✓ объединён','Marchează următoarea porțiune':'Отметьте следующий участок','Alege fișierele':'Выберите файлы','Alege două fișiere diferite':'Выберите два разных файла','Porțiunea marcată e prea mică':'Отмеченный участок слишком мал','Nu s-a putut combina':'Не удалось объединить',
 'Înapoi în 1lab':'Назад в 1lab','Referință':'Эталон','Țintă':'Цель','Deschide un proiect salvat (.1la)':'Открыть сохранённый проект (.1la)','Deschide proiect':'Открыть проект',
 'Salvează scanările, pozițiile, zonele și măsurătorile într-un fișier .1la':'Сохранить сканы, положения, зоны и измерения в файл .1la','Salvează proiect':'Сохранить проект',
@@ -1657,7 +1690,11 @@ Object.assign(ACT,{
 });
 $('#cbSrc').onchange=()=>{renderCb();cbSolo()};$('#cbDst').onchange=()=>renderCb();$('#cbSolo').onchange=()=>{if(!$('#cbSolo').checked)cbRestoreVis();cbSolo()};
 $$('#cbMode button').forEach(b=>b.onclick=()=>{cbMode=b.dataset.cm;renderCb()});
-window.__align={cbCombine,get cbPrev(){return cbPrev},objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
+function setMT(t){document.body.classList.remove('mt-left','mt-vp','mt-right');document.body.classList.add('mt-'+t);$$('#mtabs button').forEach(b=>b.classList.toggle('on',b.dataset.mt===t));if(t==='vp')requestAnimationFrame(resize)}
+$$('#mtabs button').forEach(b=>b.onclick=()=>setMT(b.dataset.mt));setMT('left');
+/* pe telefon: acțiunile care se văd în 3D duc direct în vederea 3D */
+document.addEventListener('click',e=>{if(window.innerWidth>820)return;const b=e.target.closest('[data-a=autoAct],[data-a=autoAll],#bPts,#bMan,[data-a=ptsMode],[data-a=manMode],[data-a=artGo],[data-a=artCheck],[data-a=refine]');if(b)setTimeout(()=>setMT('vp'),0)},true);
+window.__align={setMT,cbCombine,get cbPrev(){return cbPrev},objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
 })();
 </script>
 </body>
