@@ -2017,7 +2017,7 @@ def legal_settings():
 
 @app.context_processor
 def inject_legal():
-    return dict(legal_published=lambda: bool(legal_settings().get("published")))
+    return dict(daily_left=daily_left, legal_published=lambda: bool(legal_settings().get("published")))
 
 
 def _legal_page(kind):
@@ -3959,6 +3959,126 @@ BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS 
                       COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name
                FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
                LEFT JOIN work_types w ON w.id=c.work_type_id"""
+
+
+# ---------------------------------------------------------------- control zilnic (administrator)
+DAILY_ROUTINE = [
+    ("mail", "Am verificat comenzile primite pe email și le-am înregistrat"),
+    ("noi", "Toate lucrările noi au tehnician / sunt preluate"),
+    ("termene", "Am sunat clienții pentru termenele de azi și mâine"),
+    ("probe", "Am confirmat probele și livrările cu clinicile"),
+    ("refaceri", "Am verificat refacerile și corecturile deschise"),
+]
+DAILY_SECTIONS = [
+    ("depasit", "Termen depășit", "Sună clientul, stabilește un termen nou și corectează-l în caz."),
+    ("azi", "Termen azi", "Verifică dacă e gata; confirmă cu clinica ora de livrare."),
+    ("maine", "Termen mâine", "Verifică etapa; dacă nu reușim, anunță clinica din timp."),
+    ("client", "Așteaptă clientul", "Aprobare sau corecturi de la doctor — sună și grăbește răspunsul."),
+    ("gata", "Gata, nelivrate", "Stabilește livrarea cu clinica."),
+    ("noi", "Noi, neatinse", "Atribuie tehnician sau verifică de ce n-a preluat nimeni."),
+    ("refacere", "Refaceri deschise", "Verifică cine o face și până când."),
+    ("stagnat", "Fără mișcare de 2+ zile", "Nimeni n-a preluat / predat nicio etapă — află de ce."),
+    ("fara", "Fără termen", "Stabilește termenul cu clinica și trece-l în caz."),
+    ("restul", "În lucru, în termen", "Verifică etapa și că nimic nu e blocat, apoi bifează."),
+]
+
+
+def daily_can():
+    return g.get("user") and g.user["role"] == "admin"
+
+
+def daily_items():
+    """Toate lucrările 1LAB active, de verificat zilnic — fiecare într-o singură secțiune (cea mai urgentă)."""
+    today = today_local()
+    t, t1 = today.isoformat(), (today + timedelta(days=1)).isoformat()
+    now = now_local().replace(tzinfo=None)
+    rows = q(BOARD_SQL.replace("t.name AS tech_name,", "t.name AS tech_name, d.phone AS doctor_phone,")
+             + " WHERE c.division='lab' AND c.status NOT IN ('livrat','anulat') ORDER BY c.due_date, c.id")
+    last = {r["case_id"]: r["t"] for r in q("""SELECT case_id, MAX(created_at) AS t FROM events
+                                               WHERE case_id IN (SELECT id FROM cases WHERE division='lab'
+                                                                 AND status NOT IN ('livrat','anulat')) GROUP BY case_id""")}
+    out = {k: [] for k, _, _ in DAILY_SECTIONS}
+    for c in rows:
+        due = (c["due_date"] or "")[:10]
+        la = str(last.get(c["id"]) or c["created_at"] or "")[:19]
+        try:
+            idle = (now - datetime.fromisoformat(la.replace("T", " "))).total_seconds() / 3600
+        except ValueError:
+            idle = 0
+        if due and due < t:
+            k = "depasit"
+        elif due == t:
+            k = "azi"
+        elif due == t1:
+            k = "maine"
+        elif c["status"] in ("aprobare", "corecturi"):
+            k = "client"
+        elif c["status"] == "gata":
+            k = "gata"
+        elif c["status"] == "nou" and idle > 3:
+            k = "noi"
+        elif c["redo_open"]:
+            k = "refacere"
+        elif idle > 48:
+            k = "stagnat"
+        elif not due:
+            k = "fara"
+        else:
+            k = "restul"   # toate lucrările active se verifică zilnic, nu doar cele cu probleme
+        out[k].append(dict(c=c, last=la, idle_days=int(idle // 24)))
+    return out
+
+
+_DAILY_LEFT = {"t": 0.0, "v": 0, "day": ""}
+
+
+def daily_left():
+    """Câte lucrări din Controlul zilnic n-au fost încă verificate azi (pentru cifra din meniu; calculat la 5 min)."""
+    if not daily_can():
+        return 0
+    d = today_local().isoformat()
+    if _DAILY_LEFT["day"] != d or time.time() - _DAILY_LEFT["t"] > 300:
+        try:
+            _DAILY_LEFT.update(v=daily_counts()[3], t=time.time(), day=d)
+        except Exception:  # noqa: BLE001
+            get_db().rollback()
+    return _DAILY_LEFT["v"]
+
+
+def daily_counts():
+    items = daily_items()
+    day = today_local().isoformat()
+    done = {r["case_id"] for r in q("SELECT case_id FROM daily_checks WHERE day=? AND case_id IS NOT NULL", (day,))}
+    total = sum(len(v) for v in items.values())
+    left = sum(1 for v in items.values() for r in v if r["c"]["id"] not in done)
+    return items, done, total, left
+
+
+@app.route("/control-zilnic", methods=["GET", "POST"])
+@login_required
+def daily_check():
+    """Lista zilnică a administratorului: termene, clienți de sunat, lucrări blocate — bifate pe rând."""
+    if not daily_can():
+        abort(403)
+    day = today_local().isoformat()
+    if request.method == "POST":
+        item, cid = request.form.get("item", ""), request.form.get("case_id", type=int)
+        note = request.form.get("note", "").strip()[:300]
+        cur = q("SELECT id FROM daily_checks WHERE day=? AND item=? AND COALESCE(case_id,0)=?", (day, item, cid or 0), one=True)
+        if cur and request.form.get("undo"):
+            ex("DELETE FROM daily_checks WHERE id=?", (cur["id"],))
+        elif not cur:
+            ex("INSERT INTO daily_checks (day, item, case_id, user_id, note) VALUES (?,?,?,?,?)",
+               (day, item, cid, g.user["id"], note))
+            if cid and note:
+                log_event(cid, f"Control zilnic: {note}")
+        _DAILY_LEFT["t"] = 0.0
+        return redirect(url_for("daily_check") + (f"#c{cid}" if cid else "#rutina"))
+    items, done, total, left = daily_counts()
+    checks = {(r["item"], r["case_id"]): r for r in q("""SELECT k.*, u.name AS who FROM daily_checks k
+                                                         LEFT JOIN users u ON u.id=k.user_id WHERE k.day=?""", (day,))}
+    return render_template("daily_check.html", items=items, sections=DAILY_SECTIONS, routine=DAILY_ROUTINE,
+                           checks=checks, done=done, total=total, left=left, day=today_local())
 
 
 @app.route("/productie")

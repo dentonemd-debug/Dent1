@@ -990,3 +990,14 @@ a.card.stat:hover{border-color:#c9ced6;box-shadow:0 2px 10px rgba(0,0,0,.05)}
 .fbulk[hidden]{display:none}
 .fbulk select{width:auto;min-width:160px;padding:6px 8px}
 .fbulk .btn.link{color:#ddd}
+
+.dc-prog{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.dc-bar{flex:1;height:8px;background:#eee;border-radius:6px;overflow:hidden}.dc-bar i{display:block;height:100%;background:#16a34a}
+.dc-rut{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #f0f0f0}.dc-rut:last-child{border:0}
+.dc-box{width:22px;height:22px;border:2px solid #bbb;border-radius:6px;background:#fff;cursor:pointer;font-weight:800;color:#fff;padding:0;line-height:1}
+.dc-rut.ok .dc-box{background:#16a34a;border-color:#16a34a}.dc-rut.ok>span:first-of-type{text-decoration:line-through;color:#888}
+.dc-sec{margin-top:14px}.dc-depasit{border-left:4px solid #A8213F}.dc-azi{border-left:4px solid #d97706}.dc-maine{border-left:4px solid #ca8a04}
+.dc-row{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid #f0f0f0;flex-wrap:wrap}
+.dc-row.ok{opacity:.55}.dc-main{min-width:280px;flex:1}
+.dc-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.dc-ok{display:flex;gap:6px;align-items:center}
+.dc-ok input[name=note]{width:250px;padding:6px 8px;font-size:13px}

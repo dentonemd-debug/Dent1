@@ -443,3 +443,14 @@ CREATE TABLE IF NOT EXISTS machine_shifts (
   out_by INTEGER REFERENCES users(id),
   out_at TEXT
 );
+
+-- Control zilnic (administrator): ce a verificat azi, pe caz sau pe punctele rutinei
+CREATE TABLE IF NOT EXISTS daily_checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  day TEXT NOT NULL,
+  item TEXT NOT NULL,
+  case_id INTEGER REFERENCES cases(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id),
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

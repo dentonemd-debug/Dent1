@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Control zilnic{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Control zilnic · {{ day.strftime('%d.%m.%Y') }}</h1>
+    <p class="muted" style="margin:0">Toate lucrările 1LAB active se verifică zilnic: întâi cele cu probleme, apoi restul. Verifică fiecare caz, sună clientul dacă e nevoie și bifează „Verificat”. Mâine lista începe din nou.</p></div>
+</div>
+
+<div class="card dc-prog">
+  <div class="dc-bar"><i style="width:{{ ((total - left) * 100 / total)|round|int if total else 100 }}%"></i></div>
+  <b>{{ total - left }} / {{ total }}</b> lucrări verificate{% if total and not left %} · <span style="color:#16a34a">totul e verificat azi ✓</span>{% endif %}
+</div>
+
+<div class="card" id="rutina">
+  <h2 style="margin:0 0 8px">Rutina zilei</h2>
+  {% for key, label in routine %}{% set ch = checks.get(('r:' ~ key, None)) %}
+  <form method="post" class="dc-rut {{ 'ok' if ch }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="r:{{ key }}">
+    {% if ch %}<input type="hidden" name="undo" value="1">{% endif %}
+    <button class="dc-box" title="{{ 'Debifează' if ch else 'Bifează' }}">{{ '✓' if ch }}</button>
+    <span>{{ label }}</span>{% if ch %}<span class="muted small"> · {{ ch.who }}, {{ (ch.created_at|string)[11:16] }}</span>{% endif %}
+  </form>{% endfor %}
+</div>
+
+{% for key, label, hint in sections %}{% set rows = items[key] %}{% if rows %}
+<div class="card dc-sec dc-{{ key }}">
+  <h2 style="margin:0">{{ label }} <span class="muted small" style="font-weight:400">· {{ rows|length }}</span></h2>
+  <p class="muted small" style="margin:2px 0 10px">{{ hint }}</p>
+  {% for r in rows %}{% set c = r.c %}{% set ch = checks.get(('caz', c.id)) %}
+  <div class="dc-row {{ 'ok' if ch }}" id="c{{ c.id }}">
+    <div class="dc-main">
+      <a href="{{ url_for('case_detail', case_id=c.id) }}"><b>{{ c.code }}</b></a>{% if c.urgent %} <span class="badge urgent-b">⚡ URGENT</span>{% endif %}
+      · {{ c.patient_code or '—' }} · {{ c.work_name or 'Lucrare' }}
+      <div class="muted small">{{ c.doctor_name }}{% if c.clinic %} · {{ c.clinic }}{% endif %}
+        · {{ STAGE_LABEL.get(c.stage, c.stage) }}{% if c.tech_name %} · {{ c.tech_name }}{% endif %}
+        · termen <b>{{ c.due_date|d if c.due_date else '—' }}</b>{% if c.due_time %} {{ c.due_time }}{% endif %}
+        {% if r.idle_days >= 1 %} · nicio mișcare de {{ r.idle_days }} {{ 'zi' if r.idle_days == 1 else 'zile' }}{% endif %}</div>
+      {% if ch %}<div class="small" style="color:#16a34a">✓ Verificat de {{ ch.who }} la {{ (ch.created_at|string)[11:16] }}{% if ch.note %} — „{{ ch.note }}”{% endif %}</div>{% endif %}
+    </div>
+    <div class="dc-act">
+      {% if c.doctor_phone %}<a class="btn sm" href="tel:{{ c.doctor_phone|replace(' ','') }}">📞 {{ c.doctor_phone }}</a>{% endif %}
+      <a class="btn sm" href="{{ url_for('case_detail', case_id=c.id) }}">Deschide</a>
+      <form method="post" class="dc-ok">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="caz"><input type="hidden" name="case_id" value="{{ c.id }}">
+        {% if ch %}<input type="hidden" name="undo" value="1"><button class="btn sm link">Anulează</button>
+        {% else %}<input name="note" placeholder="Notiță (opțional): ex. clinica a acceptat 30.12" maxlength="300">
+        <button class="btn sm primary">✓ Verificat</button>{% endif %}
+      </form>
+    </div>
+  </div>{% endfor %}
+</div>
+{% endif %}{% endfor %}
+{% if not total %}<div class="card"><p class="muted" style="margin:0">Nicio lucrare 1LAB activă. ✓</p></div>{% endif %}
+{% endblock %}
