@@ -3972,7 +3972,7 @@ DAILY_ROUTINE = [
 DAILY_SECTIONS = [
     ("depasit", "Termen depășit", "Sună clientul, stabilește un termen nou și corectează-l în caz."),
     ("azi", "Termen azi", "Verifică dacă e gata; confirmă cu clinica ora de livrare."),
-    ("maine", "Termen mâine", "Verifică etapa; dacă nu reușim, anunță clinica din timp."),
+    ("maine", "❗ Termen mâine — de confirmat azi", "Termenul e foarte aproape: verifică etapa, confirmă cu clinica ora livrării sau, dacă nu reușim, anunță-i chiar azi."),
     ("client", "Așteaptă clientul", "Aprobare sau corecturi de la doctor — sună și grăbește răspunsul."),
     ("gata", "Gata, nelivrate", "Stabilește livrarea cu clinica."),
     ("noi", "Noi, neatinse", "Atribuie tehnician sau verifică de ce n-a preluat nimeni."),
