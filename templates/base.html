@@ -58,6 +58,7 @@
       {% endif %}
       {% if can('production', 'stock', 'work_log') %}
         <div class="sep">{{ 'Producție' if D.key == 'cam' else 'Laborator' }}</div>
+        {% if qc_can() and D.key == 'lab' %}<a href="{{ url_for('qc_list') }}" class="{{ 'on' if ep == 'qc_list' }}">Control calitate{% set ql = qc_left() %}{% if ql %} <span class="count">{{ ql }}</span>{% endif %}</a>{% endif %}
         {% if g.user.role == 'admin' and D.key == 'lab' %}<a href="{{ url_for('daily_check') }}" class="{{ 'on' if ep == 'daily_check' }}">Control zilnic{% set dl = daily_left() %}{% if dl %} <span class="count">{{ dl }}</span>{% endif %}</a>{% endif %}
         {% if can('production') %}<a href="{{ url_for('production') }}" class="{{ 'on' if ep == 'production' }}">{{ D.prod }}</a>
         <a href="{{ url_for('scanner') }}">Scanează QR</a>

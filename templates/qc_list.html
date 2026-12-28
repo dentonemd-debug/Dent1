@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Control calitate{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Control calitate final</h1>
+  <p class="muted" style="margin:0">Lucrările 1LAB gata de livrare care așteaptă verificarea. Fără „✓ Verificat calitate” nu se pot elibera.</p></div></div>
+<div class="card">
+  {% if rows %}<table><thead><tr><th>Caz</th><th>Lucrare</th><th>Client</th><th>Termen</th><th></th></tr></thead><tbody>
+  {% for c in rows %}<tr>
+    <td class="nowrap"><a href="{{ url_for('case_detail', case_id=c.id) }}#qc"><b>{{ c.code }}</b></a>{% if c.urgent %} <span class="badge urgent-b">⚡</span>{% endif %}<div class="muted small">{{ c.patient_code or '' }}</div></td>
+    <td>{{ c.work_name or 'Lucrare' }}{% if c.qc_status == 'respins' %}<div class="small" style="color:#A8213F">respinsă anterior: {{ c.qc_note }}</div>{% endif %}</td>
+    <td>{{ c.doctor_name }}<div class="muted small">{{ c.clinic or '' }}</div></td>
+    <td class="nowrap">{{ c.due_date|d if c.due_date else '—' }} {{ c.due_time }}</td>
+    <td class="nowrap"><form method="post" action="{{ url_for('case_qc', case_id=c.id) }}" style="display:inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('qc_list') }}">
+      <button class="btn sm primary" name="act" value="ok">✓ Verificat</button></form>
+      <a class="btn sm" href="{{ url_for('case_detail', case_id=c.id) }}#qc">Deschide</a></td>
+  </tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted" style="margin:0">Nicio lucrare nu așteaptă verificarea. ✓</p>{% endif %}
+</div>
+{% endblock %}

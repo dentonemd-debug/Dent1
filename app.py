@@ -82,6 +82,7 @@ PERMISSIONS = [
         ("work_log", "Își înregistrează manoperele (pentru salariu)"),
         ("stock", "Stoc materiale"),
         ("cad", "1LAB CAD (suprapunere scanări)"),
+        ("qc", "Control calitate final 1LAB (verifică lucrarea înainte de eliberare)"),
     ]),
     ("Clienți", [
         ("crm", "Clinici (CRM)"),
@@ -107,7 +108,7 @@ OWNER_ONLY_PERMS = {"salaries", "reports", "finance", "dashboard", "accounting"}
 ROLE_DEFAULT_PERMS = {
     "tech": ["production", "work_log", "stock"],
     "reception": ["case_create", "production", "crm"],
-    "admin": [k for k in PERM_KEYS if k not in ("work_log", "cad")],  # 1LAB CAD doar cui îl dă proprietarul
+    "admin": [k for k in PERM_KEYS if k not in ("work_log", "cad", "qc")],  # qc: doar cui îl dă proprietarul (Dorin)  # 1LAB CAD doar cui îl dă proprietarul
     "doctor": [],
 }
 
@@ -334,7 +335,10 @@ MIGRATIONS = {
               ("urgent", "INTEGER NOT NULL DEFAULT 0"), ("urgent_note", "TEXT NOT NULL DEFAULT ''"),
               ("due_time", "TEXT NOT NULL DEFAULT ''"), ("division", "TEXT NOT NULL DEFAULT 'lab'"),
               ("redo_open", "INTEGER NOT NULL DEFAULT 0"),   # 1 = redeschis de client pentru refacere, încă nelivrat
-              ("redo_count", "INTEGER NOT NULL DEFAULT 0")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
+              ("redo_count", "INTEGER NOT NULL DEFAULT 0"),
+              # control calitate final (1LAB): '' = neverificat, 'ok' = verificat, 'respins' = întors la tehnician
+              ("qc_status", "TEXT NOT NULL DEFAULT ''"), ("qc_by", "INTEGER"), ("qc_at", "TEXT"),
+              ("qc_note", "TEXT NOT NULL DEFAULT ''")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "step_done": [("skipped", "INTEGER NOT NULL DEFAULT 0"), ("skip_reason", "TEXT NOT NULL DEFAULT ''")],  # „Sari peste”
     # lucrare suplimentară adăugată la scanare: se facturează clinicii abia după ce e predată (billed=1)
     "case_items": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("billed", "INTEGER NOT NULL DEFAULT 1"),
@@ -1608,10 +1612,20 @@ def notify_lab(c, title, lines):
         send_to_user(u, c["id"], title, lines, link, "Deschide lucrarea")
 
 
+def qc_needed(c):
+    """Lucrare 1LAB care n-a trecut încă de controlul calitate final."""
+    return c["division"] == "lab" and ("qc_status" not in c.keys() or c["qc_status"] != "ok")
+
+
 def move_case(c, new_status, new_stage, note=""):
     """Schimbă statusul (vizibil doctorului) și etapa internă, cu istoric și notificări."""
+    if new_status == "livrat" and c["status"] != "livrat" and qc_needed(c):
+        flash(f"{c['code']}: nu se poate elibera înainte de controlul calitate final (Dorin).", "error")
+        return False
     old_status, old_stage = c["status"], c["stage"]
     ex("UPDATE cases SET status=?, stage=?, updated_at=datetime('now') WHERE id=?", (new_status, new_stage, c["id"]))
+    if new_status not in ("gata", "livrat") and "qc_status" in c.keys() and c["qc_status"] == "ok":
+        ex("UPDATE cases SET qc_status='' WHERE id=?", (c["id"],))   # lucrarea s-a întors în lucru: se verifică din nou
     redo_open = "redo_open" in c.keys() and c["redo_open"]
     if new_status in BILLABLE:
         ex("UPDATE cases SET done_at=datetime('now') WHERE id=? AND done_at IS NULL", (c["id"],))
@@ -2017,7 +2031,7 @@ def legal_settings():
 
 @app.context_processor
 def inject_legal():
-    return dict(daily_left=daily_left, legal_published=lambda: bool(legal_settings().get("published")))
+    return dict(daily_left=daily_left, qc_can=qc_can, qc_left=qc_left, legal_published=lambda: bool(legal_settings().get("published")))
 
 
 def _legal_page(kind):
@@ -3233,9 +3247,10 @@ def case_detail(case_id):
                   WHERE e.case_id=? ORDER BY e.id DESC""", (case_id,))
     if not is_lab():
         # Medicul vede ce s-a întâmplat, dar nu cine din laborator a lucrat la caz
-        hidden = ("Atribuit:", "Manopere ", "Manoperă ", "Material consumat", "Refacere")
+        hidden = ("Atribuit:", "Manopere ", "Manoperă ", "Material consumat", "Refacere", "Control calitate", "Control zilnic")
         events = [dict(e, author=e["author"] if e["author_role"] == "doctor" else None)
                   for e in events if not e["action"].startswith(hidden)]
+    qc_who = q("SELECT name FROM users WHERE id=?", (c["qc_by"],), one=True)["name"] if is_lab() and c["qc_by"] else ""
     techs = q("SELECT id, name FROM users WHERE role IN ('tech','reception','admin') AND active=1 ORDER BY name") if is_lab() else []
     stock = q("SELECT * FROM stock_items ORDER BY name") if is_lab() else []
     work_types = cat_sorted(q("""SELECT * FROM work_types WHERE active=1 AND division=?
@@ -3254,7 +3269,7 @@ def case_detail(case_id):
         tooth_color = {t: ITEM_COLORS[0] for t in teeth_set(c["teeth"])}
     reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
                    WHERE r.case_id=? ORDER BY r.id""", (case_id,))
-    return render_template("case_detail.html", c=c, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
+    return render_template("case_detail.html", c=c, qc_who=qc_who, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
                            techs=techs, stock=stock, models=models, tex_files=tex_files, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
@@ -3854,8 +3869,8 @@ def case_status(case_id):
         abort(403)
     if not is_lab() and new == "anulat" and c["redo_open"]:
         abort(403)  # o refacere nu se anulează din partea clientului
-    move_case(c, new, stage_for_status(c, new), request.form.get("note", "").strip())
-    flash(f"Status schimbat: {STATUS_LABEL[new]}", "ok")
+    if move_case(c, new, stage_for_status(c, new), request.form.get("note", "").strip()) is not False:
+        flash(f"Status schimbat: {STATUS_LABEL[new]}", "ok")
     return redirect(url_for("case_detail", case_id=case_id))
 
 
@@ -3867,8 +3882,8 @@ def case_stage(case_id):
     if stage not in STAGE_STATUS:
         abort(400)
     if c["stage"] != stage:
-        move_case(c, STAGE_STATUS[stage], stage)
-        flash(f"{c['code']} → {STAGE_LABEL[stage]}", "ok")
+        if move_case(c, STAGE_STATUS[stage], stage) is not False:
+            flash(f"{c['code']} → {STAGE_LABEL[stage]}", "ok")
     back = request.form.get("back", "")
     return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("case_detail", case_id=case_id))
 
@@ -3959,6 +3974,66 @@ BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS 
                       COALESCE(NULLIF(c.work_summary,''), w.name) AS work_name
                FROM cases c JOIN users d ON d.id=c.doctor_id LEFT JOIN users t ON t.id=c.tech_id
                LEFT JOIN work_types w ON w.id=c.work_type_id"""
+
+
+# ---------------------------------------------------------------- control calitate final (1LAB)
+def qc_can():
+    return bool(g.get("user")) and (is_owner(g.user) or "qc" in user_perms(g.user))
+
+
+def qc_rows():
+    return q(BOARD_SQL + """ WHERE c.division='lab' AND c.status='gata' AND c.qc_status!='ok'
+                            ORDER BY c.due_date='', c.due_date, c.id""")
+
+
+_QC_LEFT = {"t": 0.0, "v": 0}
+
+
+def qc_left():
+    if not qc_can():
+        return 0
+    if time.time() - _QC_LEFT["t"] > 120:
+        try:
+            _QC_LEFT.update(v=len(qc_rows()), t=time.time())
+        except Exception:  # noqa: BLE001
+            get_db().rollback()
+    return _QC_LEFT["v"]
+
+
+@app.route("/cazuri/<int:case_id>/control-calitate", methods=["POST"])
+@login_required
+def case_qc(case_id):
+    if not qc_can():
+        abort(403)
+    c = get_case_or_404(case_id)
+    act, note = request.form.get("act"), request.form.get("note", "").strip()[:500]
+    if act == "ok":
+        ex("UPDATE cases SET qc_status='ok', qc_by=?, qc_at=datetime('now'), qc_note=? WHERE id=?", (g.user["id"], note, case_id))
+        log_event(case_id, "Control calitate: verificat ✓" + (f" — {note}" if note else ""))
+        flash(f"{c['code']}: verificat — se poate elibera.", "ok")
+    elif act == "respins":
+        if not note:
+            flash("Scrie motivul, ca tehnicianul să știe ce are de corectat.", "error")
+            return redirect(url_for("case_detail", case_id=case_id) + "#qc")
+        ex("UPDATE cases SET qc_status='respins', qc_by=?, qc_at=datetime('now'), qc_note=? WHERE id=?", (g.user["id"], note, case_id))
+        log_event(case_id, f"Control calitate: RESPINS — {note}")
+        if c["status"] == "gata":
+            move_case(c, "productie", "control")
+        flash(f"{c['code']}: respins, întors în producție.", "ok")
+    elif act == "anuleaza":
+        ex("UPDATE cases SET qc_status='', qc_by=NULL, qc_at=NULL, qc_note='' WHERE id=?", (case_id,))
+        log_event(case_id, "Control calitate: verificarea a fost anulată")
+    _QC_LEFT["t"] = 0.0
+    back = request.form.get("back", "")
+    return redirect(back if back.startswith("/") and not back.startswith("//") else url_for("case_detail", case_id=case_id) + "#qc")
+
+
+@app.route("/control-calitate")
+@login_required
+def qc_list():
+    if not qc_can():
+        abort(403)
+    return render_template("qc_list.html", rows=qc_rows())
 
 
 # ---------------------------------------------------------------- control zilnic (administrator)
@@ -6898,7 +6973,8 @@ def scan_case(code):
             flash(f"Lucrarea a fost deja mutată în „{STAGE_LABEL.get(c['stage'], c['stage'])}”. Nu am schimbat nimic.", "error")
         else:
             recorded = record_work(c, g.user["id"], request.form) if request.form.getlist("op") and can("work_log") else []
-            move_case(c, STAGE_STATUS[to], to)
+            if move_case(c, STAGE_STATUS[to], to) is False:
+                return redirect(request.url)
             if not c["tech_id"] and g.user["role"] == "tech":
                 ex("UPDATE cases SET tech_id=? WHERE id=?", (g.user["id"], c["id"]))
             moved = frm

@@ -318,6 +318,28 @@
       {% endif %}
     </div>
     {% endif %}
+    {% if is_lab() and c.division == 'lab' and c.status != 'anulat' %}
+    <div class="card qc-card qc-{{ c.qc_status or 'none' }}" id="qc">
+      <h2 style="margin:0 0 4px">Control calitate final</h2>
+      {% if c.qc_status == 'ok' %}
+        <p style="margin:0;color:#16a34a"><b>✓ Verificat</b> de {{ qc_who }} · {{ c.qc_at|dt }}{% if c.qc_note %} — „{{ c.qc_note }}”{% endif %}</p>
+        <p class="muted small" style="margin:4px 0 0">Lucrarea poate fi eliberată.</p>
+      {% elif c.qc_status == 'respins' %}
+        <p style="margin:0;color:#A8213F"><b>✗ Respins</b> de {{ qc_who }} · {{ c.qc_at|dt }} — „{{ c.qc_note }}”</p>
+        <p class="muted small" style="margin:4px 0 0">Corectați și treceți din nou lucrarea la „Gata de livrare”; apoi se verifică iar.</p>
+      {% else %}
+        <p class="muted" style="margin:0">{{ 'Lucrarea e gata — așteaptă verificarea lui Dorin înainte de eliberare.' if c.status == 'gata' else 'Se verifică după ce lucrarea e gata. Fără verificare nu se poate elibera.' }}</p>
+      {% endif %}
+      {% if qc_can() %}
+      <form method="post" action="{{ url_for('case_qc', case_id=c.id) }}" class="qc-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if c.qc_status == 'ok' %}<button class="btn sm link" name="act" value="anuleaza">Anulează verificarea</button>
+        {% else %}<input name="note" placeholder="Notiță (obligatorie la respingere): ce nu e în regulă" maxlength="500">
+        <div style="display:flex;gap:6px"><button class="btn sm primary" name="act" value="ok">✓ Verificat calitate</button>
+        <button class="btn sm danger" name="act" value="respins">✗ Respinge</button></div>{% endif %}
+      </form>{% endif %}
+    </div>
+    {% endif %}
     {% if tracks|selectattr('n')|list %}
     <div class="card" id="etape">
       <h2>Etape de lucru</h2>
