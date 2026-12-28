@@ -10,7 +10,7 @@ import re
 
 UI = {
     # meniu, general
-    "Cazuri": "Работы", "Laborator": "Лаборатория", "Producție": "Производство", "Scanează QR": "Сканировать QR",
+    "Cazuri": "Работы", "Laborator": "Лаборатория", "Producție": "Производство", "Scanează QR": "Сканировать QR", "Modificări la cazurile mele": "Изменения в моих работах", "Modificări la cazuri": "Изменения в работах", "Deschide": "Открыть", "Am văzut toate": "Все просмотрено", "Nicio modificare nouă. ✓": "Новых изменений нет. ✓", "Modificări noi în acest caz": "Новые изменения в этой работе", "Clinica": "Клиника",
     "Stoc materiale": "Склад материалов", "Manoperele mele": "Моя оплата", "Contul meu": "Мой аккаунт", "Ieșire": "Выход",
     "Meniu": "Меню", "Închide meniul": "Закрыть меню", "Caută: pacient, doctor, nr…": "Поиск: пациент, врач, №…",
     "Caută o lucrare": "Найти работу", "Caută după cod, pacient, doctor, clinică…": "Поиск по коду, пациенту, врачу, клинике…",

@@ -454,3 +454,11 @@ CREATE TABLE IF NOT EXISTS daily_checks (
   note TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Ce caz a văzut fiecare om din laborator (pentru „Modificări la cazuri”: scanări/probe noi după ultima vizită)
+CREATE TABLE IF NOT EXISTS case_seen (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  seen_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, case_id)
+);

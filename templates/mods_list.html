@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Modificări la cazuri{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Modificări la cazuri</h1>
+  <p class="muted" style="margin:0">{{ 'Scanări, probe și mesaje noi în cazurile active' if scope == 'all' else 'Scanări, probe și mesaje noi în cazurile la care lucrezi' }}, de la ultima ta vizită. Când deschizi cazul, dispare din listă.</p></div>
+  {% if rows %}<div><a class="btn sm" href="{{ url_for('mods_list', toate=1) }}">✓ Am văzut toate</a></div>{% endif %}</div>
+<div class="card">
+  {% if rows %}<table><thead><tr><th>Caz</th><th>Ce s-a adăugat</th><th>De la</th><th>Când</th><th></th></tr></thead><tbody>
+  {% for m in rows %}<tr>
+    <td class="nowrap"><a href="{{ url_for('case_detail', case_id=m.id) }}"><b>{{ m.code }}</b></a><div class="muted small">{{ m.patient_code or '' }}</div></td>
+    <td><b>{{ m.body.split(' — ')[0].split('  [+')[0] }}</b>{% if ' — ' in m.body %}<div class="small">{{ m.body.split(' — ',1)[1]|truncate(140) }}</div>{% endif %}{% if m.n > 1 %}<div class="muted small">+{{ m.n - 1 }} mai vechi</div>{% endif %}</td>
+    <td>{{ 'Clinica' if m.author_role == 'doctor' else m.author }}</td>
+    <td class="nowrap">{{ m.created_at|dt }}</td>
+    <td class="nowrap"><a class="btn sm primary" href="{{ url_for('case_detail', case_id=m.id) }}">Deschide</a></td>
+  </tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted" style="margin:0">Nicio modificare nouă. ✓</p>{% endif %}
+</div>
+{% endblock %}

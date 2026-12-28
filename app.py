@@ -340,6 +340,7 @@ MIGRATIONS = {
               ("qc_status", "TEXT NOT NULL DEFAULT ''"), ("qc_by", "INTEGER"), ("qc_at", "TEXT"),
               ("qc_note", "TEXT NOT NULL DEFAULT ''")],  # ora fixării lucrării la pacient („14:30”)  # coroane unite: „14-15, 15-16”  # „Zirconiu ×2 + Metalo-ceramică ×2” când are mai multe lucrări
     "step_done": [("skipped", "INTEGER NOT NULL DEFAULT 0"), ("skip_reason", "TEXT NOT NULL DEFAULT ''")],  # „Sari peste”
+    "tech_work": [("item_id", "INTEGER"), ("step_id", "INTEGER")],   # etapa pentru care s-a plătit (o etapă se plătește o singură dată pe caz)
     # lucrare suplimentară adăugată la scanare: se facturează clinicii abia după ce e predată (billed=1)
     "case_items": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("billed", "INTEGER NOT NULL DEFAULT 1"),
                    ("added_by", "INTEGER"), ("added_at", "TEXT")],
@@ -691,6 +692,16 @@ def migrate():
             cur.add("cad")
             db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
         db.execute("INSERT INTO app_meta (k, v) VALUES ('cad_access_v1', '1')")
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='tw_step_link'").fetchone():
+        # plățile vechi pe etape: legăm rândul de plată de etapa bifată (pentru „nu se plătește a doua oară”)
+        for r in db.execute("SELECT work_id, item_id, step_id FROM step_done WHERE work_id IS NOT NULL").fetchall():
+            db.execute("UPDATE tech_work SET item_id=?, step_id=? WHERE id=? AND step_id IS NULL", (r["item_id"], r["step_id"], r["work_id"]))
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('tw_step_link', '1')")
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='mods_since'").fetchone():
+        # de când se numără „Modificări la cazuri” (ce era înainte nu apare ca nou)
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('mods_since', ?)", (datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),))
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='qc_dorin_v1'").fetchone():
         # Control calitate final 1LAB: dreptul „qc” pentru Munteanu Dorin (cerut de proprietar)
@@ -2046,7 +2057,7 @@ def legal_settings():
 
 @app.context_processor
 def inject_legal():
-    return dict(daily_left=daily_left, qc_can=qc_can, qc_left=qc_left, legal_published=lambda: bool(legal_settings().get("published")))
+    return dict(daily_left=daily_left, qc_can=qc_can, qc_left=qc_left, mods_left=mods_left, mods_scope=mods_scope, legal_published=lambda: bool(legal_settings().get("published")))
 
 
 def _legal_page(kind):
@@ -3231,6 +3242,14 @@ def inject_order_form():
 @login_required
 def case_detail(case_id):
     c = get_case_or_404(case_id)
+    mods_new = []
+    if mods_scope():
+        try:
+            mods_new = mods_rows(case_id)
+            if mods_new:
+                mods_mark_seen(case_id)
+        except Exception:  # noqa: BLE001
+            get_db().rollback()
     files = q("""SELECT f.*, u.name AS uploader, u.role AS uploader_role FROM files f
                  JOIN users u ON u.id=f.uploader_id WHERE f.case_id=? AND f.kind!='voce' ORDER BY f.id DESC""", (case_id,))
     if not is_lab():
@@ -3284,7 +3303,7 @@ def case_detail(case_id):
         tooth_color = {t: ITEM_COLORS[0] for t in teeth_set(c["teeth"])}
     reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
                    WHERE r.case_id=? ORDER BY r.id""", (case_id,))
-    return render_template("case_detail.html", c=c, qc_who=qc_who, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
+    return render_template("case_detail.html", c=c, mods_new=mods_new, qc_who=qc_who, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
                            techs=techs, stock=stock, models=models, tex_files=tex_files, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
@@ -3859,9 +3878,14 @@ def case_update(case_id):
     log_event(case_id, f"Actualizare: {what}" + (f" ({n} fișiere)" if n else ""))
     if is_lab():
         notify_doctor(c, "comentariu", text[:600])
-    else:
-        notify_lab(c, f"{c['doctor_name']} a adăugat la {c['code']}: {what}", [case_line(c), ""] + ([body[:600]] if body else [])
-                   + ([f"{n} fișier(e) noi atașate"] if n else []))
+    # administratorii + tehnicienii care lucrează deja pe caz (fără cel care a adăugat)
+    who = "Clinica" if not is_lab() else g.user["name"]
+    link = public_url(url_for("case_detail", case_id=case_id))
+    for u in case_participants(c):
+        if u["id"] != g.user["id"]:
+            send_to_user(u, case_id, f"🆕 {what} · {c['code']}", [case_line(c), f"Adăugat de: {c['doctor_name'] if not is_lab() else who}", ""]
+                         + ([body[:600]] if body else []) + ([f"{n} fișier(e) noi atașate"] if n else []), link, "Deschide lucrarea")
+    _MODS.clear()
     flash("Am adăugat la caz. Laboratorul a fost anunțat." if not is_lab() else "Am adăugat la caz.", "ok")
     return redirect(url_for("case_detail", case_id=case_id) + "#discutie")
 
@@ -4013,6 +4037,100 @@ def qc_left():
         except Exception:  # noqa: BLE001
             get_db().rollback()
     return _QC_LEFT["v"]
+
+
+# ---------- Modificări la cazuri: scanări, probe, mesaje noi de la clinică după ultima vizită ----------
+_MODS = {}
+
+
+def mods_since():
+    r = q("SELECT v FROM app_meta WHERE k='mods_since'", one=True)
+    return r["v"] if r else "2026-12-28 00:00:00"
+
+
+def mods_scope():
+    """Cine vede: administratorii (toate cazurile active) și tehnicienii (doar cazurile la care au lucrat)."""
+    if not g.get("user") or not is_lab():
+        return None
+    if g.user["role"] == "admin":
+        return "all"
+    return "mine" if can("production") else None
+
+
+def _mod_like():
+    labels = " OR ".join("cm.body LIKE ?" for _ in CASE_UPDATES + ["Altele"])
+    return f"(au.role='doctor' OR {labels})", [x + "%" for x in CASE_UPDATES + ["Altele"]]
+
+
+def mods_rows(case_id=None):
+    sc = mods_scope()
+    if not sc:
+        return []
+    me = g.user["id"]
+    like, args = _mod_like()
+    mine = "" if sc == "all" else """ AND (c.tech_id=? OR EXISTS (SELECT 1 FROM step_taken t WHERE t.case_id=c.id AND t.taken_by=?)
+                                        OR EXISTS (SELECT 1 FROM step_done d WHERE d.case_id=c.id AND d.done_by=?))"""
+    sql = f"""SELECT c.id, c.code, c.patient_code, c.due_date, c.division, cm.body, cm.created_at, au.name AS author, au.role AS author_role
+              FROM comments cm JOIN cases c ON c.id=cm.case_id JOIN users au ON au.id=cm.user_id
+              LEFT JOIN case_seen s ON s.case_id=c.id AND s.user_id=?
+              WHERE c.status NOT IN ('livrat','anulat') AND cm.user_id!=? AND {like}
+                AND cm.created_at > COALESCE(s.seen_at, ?) {mine} {"AND c.id=?" if case_id else ""}
+              ORDER BY cm.created_at DESC"""
+    p = [me, me] + args + [mods_since()] + ([] if sc == "all" else [me, me, me]) + ([case_id] if case_id else [])
+    out = {}
+    for r in q(sql, tuple(p)):
+        if r["id"] not in out:
+            out[r["id"]] = dict(r, n=0)
+        out[r["id"]]["n"] += 1
+    return list(out.values())
+
+
+def mods_left():
+    if not mods_scope():
+        return 0
+    uid = g.user["id"]
+    v = _MODS.get(uid)
+    if not v or time.time() - v[0] > 120:
+        try:
+            v = (time.time(), len(mods_rows()))
+            _MODS[uid] = v
+        except Exception:  # noqa: BLE001
+            get_db().rollback()
+            return 0
+    return v[1]
+
+
+def mods_mark_seen(case_id):
+    ex("DELETE FROM case_seen WHERE user_id=? AND case_id=?", (g.user["id"], case_id))
+    ex("INSERT INTO case_seen (user_id, case_id, seen_at) VALUES (?,?,?)",
+       (g.user["id"], case_id, datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")))
+    _MODS.pop(g.user["id"], None)
+
+
+def case_participants(c):
+    """Administratorii + tehnicienii care au preluat/predat o etapă în caz (și în perechea lui CAM)."""
+    ids = [c["id"]]
+    try:
+        ids += [int(x) for x in (c["cam_parallel_ids"] or "").split(",") if x.strip().isdigit()]
+    except (KeyError, IndexError):
+        pass
+    ph = ",".join("?" * len(ids))
+    return q(f"""SELECT * FROM users WHERE active=1 AND role!='doctor' AND (role='admin' OR id=?
+                 OR id IN (SELECT taken_by FROM step_taken WHERE case_id IN ({ph}))
+                 OR id IN (SELECT done_by FROM step_done WHERE case_id IN ({ph})))""",
+             tuple([c["tech_id"] or 0] + ids + ids))
+
+
+@app.route("/modificari")
+@login_required
+def mods_list():
+    if not mods_scope():
+        abort(403)
+    if request.args.get("toate") == "1":
+        for r in mods_rows():
+            mods_mark_seen(r["id"])
+        return redirect(url_for("mods_list"))
+    return render_template("mods_list.html", rows=mods_rows(), scope=mods_scope())
 
 
 @app.route("/cazuri/<int:case_id>/control-calitate", methods=["POST"])
@@ -7782,6 +7900,10 @@ def _case_step(case_id, item_override=None):
         ex("UPDATE step_redo SET closed=1 WHERE case_id=? AND item_id=? AND step_id=? AND closed=0", (case_id, item_id, step_id))
         if not redo["paid"]:
             rate = 0  # refacerea nu se plătește a doua oară
+    paid_before = rate > 0 and not (redo and redo["paid"]) and q(
+        "SELECT 1 FROM tech_work WHERE case_id=? AND item_id=? AND step_id=? AND amount>0 LIMIT 1", (case_id, item_id, step_id), one=True)
+    if paid_before:
+        rate = 0  # ajustări după probă / scanare nouă: etapa a fost deja plătită în acest caz
     if rate > 0:
         it = next((i for i in case_items(case_id) if i["id"] == item_id), None)
         if st["unit"] == "dinte":
@@ -7793,10 +7915,10 @@ def _case_step(case_id, item_override=None):
             qty = float(max(1, min(request.form.get("qty", type=int) or model_count(case_id), 10)))
         else:
             qty = 1.0
-        work_id = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by, done_on)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+        work_id = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by, done_on, item_id, step_id)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                      (case_id, g.user["id"], None, f"{track['name']}: {st['name']}", st["unit"], qty, rate,
-                      round(qty * rate, 2), cur_step, g.user["id"], today_local().isoformat()))
+                      round(qty * rate, 2), cur_step, g.user["id"], today_local().isoformat(), item_id, step_id))
     if not took:  # predat direct, fără preluare separată: preluarea se înregistrează odată cu predarea
         ex("INSERT OR IGNORE INTO step_taken (case_id, item_id, step_id, taken_by) VALUES (?,?,?,?)",
            (case_id, item_id, step_id, g.user["id"]))
@@ -7807,7 +7929,8 @@ def _case_step(case_id, item_override=None):
         sync_ghips_skip(case_id, item_id, st, True)
     nxt = next((x for x in track["steps"] if not x["done"] and x["id"] != step_id), None)
     log_event(case_id, f"Predat: {st['name']} → {nxt['name'] if nxt else 'lucrare finalizată'} ({label})")
-    flash(f"✓ Predat: {st['name']}" + (f" → {nxt['name']}" if nxt else " · lucrare finalizată") + (f" · {fmt_money(round(qty * rate, 2), cur_step)} înregistrat pentru tine" if work_id else ""), "ok")
+    flash(f"✓ Predat: {st['name']}" + (f" → {nxt['name']}" if nxt else " · lucrare finalizată") + (f" · {fmt_money(round(qty * rate, 2), cur_step)} înregistrat pentru tine" if work_id else "")
+          + (" · etapa a fost deja plătită o dată în acest caz, ajustarea nu se plătește din nou" if paid_before else ""), "ok")
     return redirect(dest)
 
 

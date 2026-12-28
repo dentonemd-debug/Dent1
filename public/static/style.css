@@ -1009,3 +1009,4 @@ a.card.stat:hover{border-color:#c9ced6;box-shadow:0 2px 10px rgba(0,0,0,.05)}
 
 .qc-card{border-left:4px solid #d97706}.qc-card.qc-ok{border-left-color:#16a34a}.qc-card.qc-respins{border-left-color:#A8213F}
 .qc-form{margin-top:10px;display:flex;flex-direction:column;gap:6px}.qc-form input[name=note]{padding:6px 8px;font-size:13px}
+.mods-banner{border-left:4px solid #A8213F;background:#fdf4f6}

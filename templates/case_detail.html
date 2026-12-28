@@ -38,6 +38,14 @@
 
 <div class="case-grid">
   <div class="stack">
+    {% if mods_new %}
+    <div class="card mods-banner">
+      <h2 style="margin:0 0 6px">🆕 Modificări noi în acest caz</h2>
+      {% for m in mods_new %}<p style="margin:0 0 4px"><b>{{ m.body.split(' — ')[0].split('  [+')[0] }}</b>{% if ' — ' in m.body %} — {{ m.body.split(' — ',1)[1] }}{% endif %}
+        <span class="muted small">· {{ 'Clinica' if m.author_role == 'doctor' else m.author }} · {{ m.created_at|dt }}{% if m.n > 1 %} · încă {{ m.n - 1 }} mai vechi{% endif %}</span></p>{% endfor %}
+      <p class="muted small" style="margin:4px 0 0">Verifică fișierele noi înainte să continui lucrul. Marcat ca văzut.</p>
+    </div>
+    {% endif %}
     {% if g.user.role == 'doctor' and c.status == 'aprobare' %}
     <div class="callout">
       <h2>Designul așteaptă aprobarea ta</h2>
