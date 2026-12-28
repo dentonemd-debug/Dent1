@@ -179,6 +179,8 @@ main{grid-template-columns:340px minmax(0,1fr) 320px}
 .big{height:44px;font-size:14px}
 .res2{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:#13261c;border:1px solid #1f4a33}
 .res2.warn{background:#2b2312;border-color:#4d3d17}
+#ocLg .bar{height:8px;border-radius:4px}#ocLg .tk{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mute);margin-top:3px}
+#ocRes{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--bg0);border:1px solid var(--line)}#ocRes .rw{display:flex;justify-content:space-between;gap:8px;font-size:12.5px}#ocRes .rw span{color:var(--mute)}
 .res2 b{color:#9fdcbb;font-size:18px;white-space:nowrap;flex:none}
 #vp #toolPane canvas.hist{position:static;inset:auto;width:100%;height:90px}.res2.warn b{color:var(--warn)}
 .res2 span{font-size:12px;color:var(--ink2)}
@@ -255,6 +257,7 @@ details.adv{padding:10px 14px}
 <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
 <symbol id="i-files" viewBox="0 0 24 24"><path d="M8 3h8l4 4v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M4 7v12a2 2 0 0 0 2 2h9"/></symbol>
 <symbol id="i-steps" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="4.5" cy="18" r="1.5"/></symbol>
+<symbol id="i-occ" viewBox="0 0 24 24"><path d="M3 9c2 0 2.2 2.5 4.5 2.5S10 9 12 9s2.2 2.5 4.5 2.5S19 9 21 9"/><path d="M3 15c2 0 2.2-2.5 4.5-2.5S10 15 12 15s2.2-2.5 4.5-2.5S19 15 21 15"/><path d="M12 3v3M12 18v3" opacity=".55"/></symbol>
 <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
 </defs></svg>
 
@@ -307,6 +310,7 @@ details.adv{padding:10px 14px}
     <button class="ibtn" data-tool="me" title="Măsoară" aria-label="Măsoară"><svg class="i"><use href="#i-ruler"/></svg></button>
     <button class="ibtn" data-tool="zo" title="Zone stabile (B)" aria-label="Zone stabile"><svg class="i"><use href="#i-brush"/></svg></button>
     <button class="ibtn" data-tool="cb" title="Combină fișiere" aria-label="Combină fișiere"><svg class="i"><use href="#i-scis"/></svg></button>
+    <button class="ibtn" data-tool="oc" title="Ocluzie automată" aria-label="Ocluzie automată"><svg class="i"><use href="#i-occ"/></svg></button>
     <button class="ibtn" id="bMove" data-tool="mv" title="Mută manual (M)" aria-label="Mută manual"><svg class="i"><use href="#i-move"/></svg></button>
   </div>
   <div class="glass" id="toolPane">
@@ -359,6 +363,18 @@ details.adv{padding:10px 14px}
       <button class="btn pri w" data-a="cbJoin">Unește într-un singur STL</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><button class="btn sm" data-a="cbMore">Mai iau o porțiune</button><button class="btn sm" data-a="cbCancel">Anulează</button></div>
       <div class="hint">Originalele rămân neatinse. Fișierul unit apare la Țintă și se exportă ca oricare altul.</div></div></div>
+    <div class="tp" data-tp="oc"><h3>Ocluzie automată <button data-tclose aria-label="Închide">✕</button></h3>
+      <div class="hint">Aduce mandibula în intercuspidare maximă: cuspizii alunecă pe pantele de abraziune în fose, contacte maxime pe ambele părți, fără pătrundere.</div>
+      <div style="display:grid;gap:4px"><span class="hint">Maxilar (stă fix)</span><select id="ocU" style="width:100%"></select></div>
+      <div style="display:grid;gap:4px"><span class="hint">Mandibulă (se mișcă, cu grupul ei)</span><select id="ocL" style="width:100%"></select></div>
+      <div class="fl">Pătrundere admisă (mm)<input type="number" id="ocTol" value="0" min="0" max="0.2" step="0.01"></div>
+      <label class="tgl">Căutare extinsă (±1,2 mm, ±2,5°)<input type="checkbox" id="ocWide" checked></label>
+      <button class="btn pri w" data-a="ocGo">Pune în ocluzie</button>
+      <div id="ocRes" style="display:none"></div>
+      <label class="tgl">Hartă de contacte<input type="checkbox" id="ocMap" checked></label>
+      <div class="seg" id="ocShow"><button data-os="both" class="on">Ambele</button><button data-os="l">Mandibula</button><button data-os="u">Maxilarul</button></div>
+      <div class="lg" id="ocLg" style="display:none"><div class="bar" style="background:linear-gradient(90deg,#d7263d 0%,#f29e4c 16.7%,#f6e05e 23.3%,#48bb78 33.3%,#4fa3e0 58.3%,#3c4a9e 100%)"></div><div class="tk" style="position:relative;height:14px"><span style="position:absolute;left:0">−0,1</span><span style="position:absolute;left:16.7%;transform:translateX(-50%)">0</span><span style="position:absolute;left:33.3%;transform:translateX(-50%)">0,1</span><span style="position:absolute;left:58.3%;transform:translateX(-50%)">0,25</span><span style="position:absolute;right:0">0,5 mm</span></div></div>
+      <div class="hint">Mandibula pornește din poziția în care e acum (scanarea). Dacă a fost pusă mult greșit, apropi-o întâi cu Mută manual. Anulezi cu Ctrl Z.</div></div>
   </div>
   <div class="glass" id="legend"><b style="font-size:11px">Abatere mm</b><div class="lg"><div class="bar" id="lgBar"></div><div class="tk" id="lgTk"></div></div><span class="hint" style="font-size:10.5px">gri = fără suprapunere</span></div>
   <div class="glass artbadge" id="artBadge">ARTICULATOR ARTEX CR</div>
@@ -578,7 +594,7 @@ function makeObj(d,name,grp){
 let artCheck=false;/* harta față de reperul din articulator, pe tot setul */
 const devSet=()=>artCheck&&artObj?[...refs(),...tgts()]:tgts();
 const devActive=o=>(o.grp==='tgt'||(artCheck&&o.grp==='ref'))&&dvOn()&&!!o.dev,selShown=o=>o.selN>0&&$('#selShow').checked;
-function applyMat(o){const m=o.mesh.material,vc=o.useCol||devActive(o)||selShown(o)||(cbOn&&o.cutN>0);m.color.set(vc?'#ffffff':dispCol(o)).convertSRGBToLinear();m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
+function applyMat(o){const m=o.mesh.material,vc=o.useCol||devActive(o)||selShown(o)||(cbOn&&o.cutN>0)||ocShown(o);m.color.set(vc?'#ffffff':dispCol(o)).convertSRGBToLinear();m.vertexColors=vc;m.transparent=o.op<1;m.opacity=o.op;m.depthWrite=o.op>=1;
   m.clippingPlanes=cvOn()&&$('#cvClip').checked?[clipPlane]:[];m.needsUpdate=true;o.mesh.visible=o.vis&&!(cvOn()&&$('#cvOnly').checked)}
 function setM(o,M){o.M.copy(M);o.mesh.matrix.copy(M);o.mesh.matrixWorldNeedsUpdate=true;o.ver++}
 async function addFiles(files,grp){
@@ -658,6 +674,7 @@ document.addEventListener('click',e=>{
   if((el=t.closest('[data-unit]'))){const k=el.dataset.unit,u=units().find(x=>x.key===k);if(u){actId=u.L[0].id;clearPairs();renderLists();if(dvOn())showDevStats()}return}
   if((el=t.closest('.row'))&&!t.closest('input')){const o=byId(el.dataset.id);if(o.grp==='tgt'){actId=o.id;renderLists();showRes(o);if(dvOn())showDevStats()}return}
   if((el=t.closest('[data-a]'))){ACT[el.dataset.a]&&ACT[el.dataset.a]();return}
+  if((el=t.closest('[data-os]'))){ocShow(el.dataset.os);return}
   if((el=t.closest('[data-v]'))){setView(el.dataset.v);return}
   if((el=t.closest('[data-rot]'))){manualRot90(el.dataset.rot);return}
   if((el=t.closest('[data-ch]'))){$('#chooser').classList.remove('on');addFiles(pendingDrop,el.dataset.ch);return}
@@ -1034,10 +1051,128 @@ function devColor(d,s){if(isNaN(d))return [.42,.44,.48];const t=Math.max(-1,Math
   for(let i=0;i<st.length-1;i++)if(t<=st[i+1][0]){const a=st[i],b=st[i+1],u=(t-a[0])/(b[0]-a[0]||1);return a[1].map((x,k)=>x+(b[1][k]-x)*u)}return st[5][1]}
 const SELC=[.16,.8,.74].map(s2l);
 function refreshCol(o){if(devActive(o)){applyMat(o);return}const c=o.geom.attributes.color,a=c.array,sh=selShown(o);
-  if(o.useCol&&o.linCol)a.set(o.linCol);else if(sh||(cbOn&&o.cutN)){const b=new THREE.Color(dispCol(o)).convertSRGBToLinear();for(let i=0;i<o.nv;i++){a[i*3]=b.r;a[i*3+1]=b.g;a[i*3+2]=b.b}}else a.fill(1);
+  if(o.useCol&&o.linCol)a.set(o.linCol);else if(sh||(cbOn&&o.cutN)||ocShown(o)){const b=new THREE.Color(dispCol(o)).convertSRGBToLinear();for(let i=0;i<o.nv;i++){a[i*3]=b.r;a[i*3+1]=b.g;a[i*3+2]=b.b}}else a.fill(1);
   if(sh){const S=o.sel;for(let i=0;i<o.nv;i++)if(S[i]){a[i*3]=a[i*3]*.3+SELC[0]*.7;a[i*3+1]=a[i*3+1]*.3+SELC[1]*.7;a[i*3+2]=a[i*3+2]*.3+SELC[2]*.7}}
   if(cbOn&&o.cutN){const S=o.cut;for(let i=0;i<o.nv;i++)if(S[i]){a[i*3]=a[i*3]*.25+CUTC[0]*.75;a[i*3+1]=a[i*3+1]*.25+CUTC[1]*.75;a[i*3+2]=a[i*3+2]*.25+CUTC[2]*.75}}
+  if(ocShown(o)){const D=o.occ;for(let i=0;i<o.nv;i++){const v=D[i];if(!(v<.6))continue;const k=ocColor(v),w=v<.5?1:(.6-v)*10;a[i*3]=a[i*3]*(1-w)+k[0]*w;a[i*3+1]=a[i*3+1]*(1-w)+k[1]*w;a[i*3+2]=a[i*3+2]*(1-w)+k[2]*w}}
   c.needsUpdate=true;applyMat(o)}
+/* ================= OCLUZIE AUTOMATĂ (intercuspidare maximă) =================
+   Maxilarul stă fix, mandibula (cu grupul ei) se mișcă rigid.
+   Energie: fiecare punct al suprafeței ocluzale a mandibulei vrea să se apropie de antagonist (ponderat cu cât de „față în față” sunt suprafețele = fațete de abraziune),
+   pătrunderea e penalizată puternic. Mai multe porniri în jurul poziției din scaner + recoacere (la început suprafețele pot trece puțin una prin alta, ca să alunece pe pante în fose, apoi toleranța scade la 0). */
+const OC={K:2000,R2:9};/* R2: caut antagonistul până la 3 mm *//* R2: caut antagonistul până la 3 mm */
+function ocSurf(o,d,lower,Cc){/* vârfurile suprafeței ocluzale (care privesc antagonistul, cele mai „sus” pe direcția de închidere) */
+  const C=Cc||cloudOf([o]);if(!C)return null;const P=C.P,N=C.N,n=P.length/3,sg=lower?1:-1;
+  let ax=new V3(0,1,0).cross(d);if(ax.length()<.1)ax=new V3(1,0,0).cross(d);ax.normalize();const bx=d.clone().cross(ax);
+  const h=new Float32Array(n),key=new Float64Array(n),cell=new Map();
+  for(let i=0;i<n;i++){const x=P[i*3],y=P[i*3+1],z=P[i*3+2];h[i]=sg*(x*d.x+y*d.y+z*d.z);const u=Math.floor((x*ax.x+y*ax.y+z*ax.z)/.5),v=Math.floor((x*bx.x+y*bx.y+z*bx.z)/.5),k=u*200003+v;key[i]=k;const m=cell.get(k);if(m===undefined||h[i]>m)cell.set(k,h[i])}
+  const keep=[];let hmax=-1e9;for(let i=0;i<n;i++){const nl=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1;if(sg*(N[i*3]*d.x+N[i*3+1]*d.y+N[i*3+2]*d.z)/nl<=0)continue;if(h[i]<cell.get(key[i])-4)continue;keep.push(i)}
+  const hs=keep.map(i=>h[i]).sort((a,b)=>a-b);if(!hs.length)return null;const lim=hs[Math.floor(hs.length*.995)]-12;
+  const seen=new Set(),K2=[];for(const i of keep){if(h[i]<=lim)continue;K2.push(i)}
+  const m=K2.length,oP=new Float32Array(m*3),oN=new Float32Array(m*3);
+  K2.forEach((i,j)=>{const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1;for(let k=0;k<3;k++){oP[j*3+k]=P[i*3+k];oN[j*3+k]=N[i*3+k]/l}});return {P:oP,N:oN,n:m}}
+function rotv(w){const th=Math.hypot(w[0],w[1],w[2]);if(th<1e-12)return [1,0,0,0,1,0,0,0,1];const k=[w[0]/th,w[1]/th,w[2]/th],c=Math.cos(th),s=Math.sin(th),t=1-c;
+  return [t*k[0]*k[0]+c,t*k[0]*k[1]-s*k[2],t*k[0]*k[2]+s*k[1], t*k[0]*k[1]+s*k[2],t*k[1]*k[1]+c,t*k[1]*k[2]-s*k[0], t*k[0]*k[2]-s*k[1],t*k[1]*k[2]+s*k[0],t*k[2]*k[2]+c]}
+function rv2(R){/* matrice 3x3 (rând) -> vector de rotație */const tr=R[0]+R[4]+R[8],th=Math.acos(Math.max(-1,Math.min(1,(tr-1)/2)));if(th<1e-9)return [0,0,0];const f=th/(2*Math.sin(th));return [(R[7]-R[5])*f,(R[2]-R[6])*f,(R[3]-R[1])*f]}
+function mul3(A,B){const C=new Array(9);for(let i=0;i<3;i++)for(let j=0;j<3;j++)C[i*3+j]=A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j];return C}
+class Occ{
+  constructor(U,L,d,ns=6000){this.d=d;this.UP=U.P;this.UN=U.N;this.kd=new KD(U.P);
+    /* eșantion aleator, dar cu sămânță fixă: același rezultat la fiecare rulare */
+    const m0=L.n,ix=new Uint32Array(m0);for(let i=0;i<m0;i++)ix[i]=i;let sd=12345;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;for(let i=m0-1;i>0;i--){const j=Math.floor(rnd()*(i+1)),t=ix[i];ix[i]=ix[j];ix[j]=t}
+    const m=ix.length,k=Math.min(ns,m);this.n=k;this.m=k;this.LP=new Float64Array(k*3);this.LN=new Float64Array(k*3);const c=[0,0,0];
+    for(let i=0;i<k;i++)for(let q=0;q<3;q++){this.LP[i*3+q]=L.P[ix[i]*3+q];this.LN[i*3+q]=L.N[ix[i]*3+q];c[q]+=L.P[ix[i]*3+q]/k}this.c=c;
+    let a=new V3(0,1,0).cross(d);if(a.length()<.1)a=new V3(1,0,0).cross(d);this.a=a.normalize();this.b=d.clone().cross(this.a);
+    this.lam=20000;this.Q=new Float64Array(k*3);this.g=new Float64Array(k);this.f=new Float64Array(k);this.J=new Float64Array(k*6);this.ok=new Uint8Array(k)}
+  eval(x,wantJ){/* g = distanța semnată la antagonist (>0 liber, <0 pătrundere); f = cât de față în față sunt suprafețele */
+    const R=rotv(x),c=this.c,P=this.LP,N=this.LN,UP=this.UP,UN=this.UN,kd=this.kd,n=this.m,Q=this.Q,g=this.g,f=this.f,J=this.J,ok=this.ok;
+    for(let i=0;i<n;i++){const px=P[i*3]-c[0],py=P[i*3+1]-c[1],pz=P[i*3+2]-c[2];
+      const qx=R[0]*px+R[1]*py+R[2]*pz+c[0]+x[3],qy=R[3]*px+R[4]*py+R[5]*pz+c[1]+x[4],qz=R[6]*px+R[7]*py+R[8]*pz+c[2]+x[5];Q[i*3]=qx;Q[i*3+1]=qy;Q[i*3+2]=qz;
+      const j=kd.nn(qx,qy,qz,OC.R2);if(j<0){ok[i]=0;g[i]=5;f[i]=1;continue}ok[i]=1;
+      const nx=UN[j*3],ny=UN[j*3+1],nz=UN[j*3+2];let gi=(qx-UP[j*3])*nx+(qy-UP[j*3+1])*ny+(qz-UP[j*3+2])*nz;let ux=nx,uy=ny,uz=nz;const lat=kd.bd-gi*gi;if(lat>.36){gi=Math.sqrt(kd.bd);ux=(qx-UP[j*3])/gi;uy=(qy-UP[j*3+1])/gi;uz=(qz-UP[j*3+2])/gi}/* antagonistul e lateral, nu în față: distanța reală */g[i]=gi;
+      const mx=R[0]*N[i*3]+R[1]*N[i*3+1]+R[2]*N[i*3+2],my=R[3]*N[i*3]+R[4]*N[i*3+1]+R[5]*N[i*3+2],mz=R[6]*N[i*3]+R[7]*N[i*3+1]+R[8]*N[i*3+2];
+      f[i]=Math.max(0,Math.min(1,-(mx*nx+my*ny+mz*nz)));
+      if(wantJ){const rx=qx-c[0]-x[3],ry=qy-c[1]-x[4],rz=qz-c[2]-x[5];J[i*6]=ry*uz-rz*uy;J[i*6+1]=rz*ux-rx*uz;J[i*6+2]=rx*uy-ry*ux;J[i*6+3]=ux;J[i*6+4]=uy;J[i*6+5]=uz}}}
+  isPen(i,gg){return gg<0&&this.ok[i]&&(this.f[i]>.35||gg>-.6)}
+  energy(x,K,cap,tol){this.eval(x,false);let e=0;const g=this.g,f=this.f;
+    for(let i=0;i<this.m;i++){const gg=g[i]+tol;if(this.isPen(i,gg))e+=gg*f[i]+K*gg*gg;else if(gg>=0)e+=Math.min(gg,cap)*f[i]}
+    const w=this.w0;return e+this.lam*((x[0]-w[0])**2+(x[1]-w[1])**2+(x[2]-w[2])**2)}
+  settle(x,K,cap,tol,it){x=x.slice();let e=this.energy(x,K,cap,tol),step=.15;
+    for(let k=0;k<it;k++){this.eval(x,true);const g=this.g,f=this.f,J=this.J,gr=new Float64Array(6),H=[...Array(6)].map(()=>new Float64Array(6));
+      for(let i=0;i<this.m;i++){if(!this.ok[i])continue;const gg=g[i]+tol;let c=0;
+        if(this.isPen(i,gg)){c=f[i]+2*K*gg;for(let u=0;u<6;u++){const ju=J[i*6+u]*2*K;for(let v=0;v<6;v++)H[u][v]+=ju*J[i*6+v]}}else if(gg>=0&&gg<cap)c=f[i];
+        if(c)for(let u=0;u<6;u++)gr[u]+=c*J[i*6+u]}
+      for(let u=0;u<3;u++){gr[u]+=2*this.lam*(x[u]-this.w0[u]);H[u][u]+=2*this.lam}
+      let tr=0;for(let u=0;u<6;u++)tr+=H[u][u];const dmp=Math.max(1,tr*1e-3);for(let u=0;u<6;u++)H[u][u]+=dmp;
+      const dx=solve6(H.map(r=>[...r]),[...gr].map(v=>-v));if(!dx)break;
+      const sc=Math.max(Math.hypot(dx[3],dx[4],dx[5])/step,Math.hypot(dx[0],dx[1],dx[2])*25/step,1);const y=x.map((v,u)=>v+dx[u]/sc);
+      const e2=this.energy(y,K,cap,tol);if(e2<e){x=y;e=e2;step=Math.min(step*1.4,.4)}else{step*=.5;if(step<3e-4)break}}
+    return {x,e}}
+  anneal(x,its){const T=[.6,.3,.1,0],K=[200,400,800,OC.K],C=[4,3,2,1.2];let r={x,e:Infinity};for(let s=0;s<4;s++)if(its[s])r=this.settle(r.x,K[s],C[s],T[s]+this.tolU*(s>=3?1:0),its[s]);return r}
+  robpen(x){this.eval(x,false);const a=[];for(let i=0;i<this.m;i++)if(this.ok[i]&&this.f[i]>.35)a.push(this.g[i]);if(a.length<15)return -9;a.sort((p,q)=>p-q);return -a[Math.floor(a.length*.02)]}
+  close(x,maxpen){x=x.slice();const d=this.d;
+    for(let k=0;k<40;k++){const p=this.robpen(x);if(p<=maxpen)break;const s=Math.max(.1,p);x[3]-=d.x*s;x[4]-=d.y*s;x[5]-=d.z*s}
+    for(let k=0;k<80;k++){/* apropiere grosieră după distanța euclidiană */const R=rotv(x),c=this.c,P=this.LP,ds=[];
+      for(let i=0;i<this.m;i+=3){const px=P[i*3]-c[0],py=P[i*3+1]-c[1],pz=P[i*3+2]-c[2];this.kd.nn(R[0]*px+R[1]*py+R[2]*pz+c[0]+x[3],R[3]*px+R[4]*py+R[5]*pz+c[1]+x[4],R[6]*px+R[7]*py+R[8]*pz+c[2]+x[5]);ds.push(Math.sqrt(this.kd.bd))}
+      ds.sort((p,q)=>p-q);const m=ds[Math.floor(ds.length*.005)];if(m<.6)break;x[3]+=d.x*(m-.4);x[4]+=d.y*(m-.4);x[5]+=d.z*(m-.4)}
+    let lo=0,hi=2.5;const b=x.slice();while(hi-lo>.02){const mid=(lo+hi)/2,y=b.slice();y[3]+=d.x*mid;y[4]+=d.y*mid;y[5]+=d.z*mid;if(this.robpen(y)<=maxpen)lo=mid;else hi=mid}
+    b[3]+=d.x*lo;b[4]+=d.y*lo;b[5]+=d.z*lo;return b}
+  async solve(wide,prog){this.w0=[0,0,0];const offs=[[0,0,0]];
+    if(wide){for(const da of [-1.2,0,1.2])for(const db of [-1.2,0,1.2])if(da||db)offs.push([da,db,0]);for(const da of [-1.2,0,1.2])for(const db of [-1.2,0,1.2])offs.push([da,db,-2.5],[da,db,2.5])}
+    const cand=[];let k=0;
+    for(const [da,db,yw] of offs){let x=[0,0,0,this.a.x*da+this.b.x*db,this.a.y*da+this.b.y*db,this.a.z*da+this.b.z*db];
+      if(yw){const r=rv2(rotv([this.d.x*yw*Math.PI/180,this.d.y*yw*Math.PI/180,this.d.z*yw*Math.PI/180]));x[0]=r[0];x[1]=r[1];x[2]=r[2]}
+      this.m=Math.min(this.n,1500);x=this.close(x,.6);const r=this.anneal(x,[25,25,15,15]);cand.push(r);prog&&prog(Math.round(++k/offs.length*80));await sleep(0)}
+    cand.sort((p,q)=>p.e-q.e);this.m=this.n;const best=[];for(const c of cand.slice(0,3)){best.push(this.anneal(c.x,[0,0,0,150]));prog&&prog(80+best.length*6);await sleep(0)}
+    best.sort((p,q)=>p.e-q.e);
+    /* încredere: a doua soluție diferită cu energie apropiată = ocluzie ambiguă */
+    let alt=null;for(const c of best.slice(1)){const dt=Math.hypot(c.x[3]-best[0].x[3],c.x[4]-best[0].x[4],c.x[5]-best[0].x[5]),dr=Math.hypot(c.x[0]-best[0].x[0],c.x[1]-best[0].x[1],c.x[2]-best[0].x[2])*25;if(dt+dr>.3){alt={de:(c.e-best[0].e)/Math.abs(best[0].e||1),dd:dt+dr};break}}
+    return {x:best[0].x,e:best[0].e,alt}}
+  report(x){this.m=this.n;this.eval(x,false);let S=0,D=0,F=0;const a=this.a,c=this.c,pp=[];
+    for(let i=0;i<this.n;i++){if(!this.ok[i]||this.f[i]<=.35)continue;const g=this.g[i];if(g<0)pp.push(-g);if(g<.1){const s=(this.Q[i*3]-c[0])*a.x+(this.Q[i*3+1]-c[1])*a.y+(this.Q[i*3+2]-c[2])*a.z;if(s<-8)S++;else if(s>8)D++;else F++}}
+    pp.sort((p,q)=>p-q);const pen=pp.length?pp[Math.max(0,Math.floor(pp.length*.98)-1)]:0;/* fără 2% puncte de zgomot */
+    return {S,D,F,n:S+D+F,pen}}
+  matrix(x){/* M = T(c+t) R T(-c) */const R=rotv(x),c=this.c,M=new M4();M.set(R[0],R[1],R[2],0,R[3],R[4],R[5],0,R[6],R[7],R[8],0,0,0,0,1);
+    const cx=R[0]*c[0]+R[1]*c[1]+R[2]*c[2],cy=R[3]*c[0]+R[4]*c[1]+R[5]*c[2],cz=R[6]*c[0]+R[7]*c[1]+R[8]*c[2];M.setPosition(c[0]+x[3]-cx,c[1]+x[4]-cy,c[2]+x[5]-cz);return M}}
+
+let ocOn=false,ocLast=null,ocD=null;const ocShown=o=>ocOn&&!!o.occ&&$('#ocMap').checked;
+const OCC_STOPS=[[-.1,[.84,.15,.24]],[0,[.95,.62,.3]],[.04,[.96,.88,.37]],[.1,[.28,.73,.47]],[.25,[.31,.64,.88]],[.5,[.24,.29,.62]]];
+function ocColor(v){const S=OCC_STOPS;if(v<=S[0][0])return S[0][1];for(let i=1;i<S.length;i++)if(v<=S[i][0]){const t=(v-S[i-1][0])/(S[i][0]-S[i-1][0]),a=S[i-1][1],b=S[i][1];return a.map((x,k)=>{const y=x+(b[k]-x)*t;return y*y})}return S[S.length-1][1].map(x=>x*x)}
+const ocList=()=>objs.filter(o=>o.grp!=='art'&&!o.pts&&o.vis!==false);
+function ocGuess(re,xt){const L=ocList();return L.find(o=>(o.xtype||'').startsWith(xt)&&!/Gingiva|Bite/.test(o.xtype))||L.find(o=>re.test(o.name)&&!/gingi|bite|occl/i.test(o.name))}
+function ocShow(w){$$('#ocShow button').forEach(b=>b.classList.toggle('on',b.dataset.os===w));const U=byId(+$('#ocU').value),L=byId(+$('#ocL').value);if(!U||!L)return;
+  const lu=L.grp==='tgt'?moveSet(L):[L];U.vis=w!=='l';lu.forEach(o=>o.vis=w!=="u");for(const o of objs)applyMat(o);renderLists();
+  if(w!=='both'&&ocD){/* privești suprafața ocluzală dinspre antagonist */const A=w==='l'?L:U,b=new THREE.Box3().setFromObject(A.mesh),c=b.getCenter(new V3()),r=b.getSize(new V3()).length()/2;
+    const dir=ocD.clone().multiplyScalar(w==='l'?1:-1);let up=new V3(0,0,1);if(Math.abs(up.dot(dir))>.8)up=new V3(0,1,0);placeCam(c,r,dir,up)}}
+function renderOc(){const L=ocList(),opt=(sel,def)=>{const cur=+sel.value;sel.innerHTML=L.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('');const k=L.find(o=>o.id===cur)||def;if(k)sel.value=k.id};
+  const u=ocGuess(/upper|maxil|sup|_u[_.]/i,'UpperJaw'),l=ocGuess(/lower|mandib|inf|_l[_.]/i,'LowerJaw');
+  opt($('#ocU'),u||L[0]);opt($('#ocL'),l||L.find(o=>o.id!==+$('#ocU').value));}
+function setOc(on){if(!on&&ocOn&&!$('#ocShow [data-os=both]').classList.contains('on'))ocShow('both');ocOn=on;if(on){renderOc();if(ocLast)ocShowRes(ocLast)}for(const o of objs)if(o.occ)refreshCol(o);syncTools()}
+function ocOcclMap(U,L,d,CU,CL){/* distanța fiecărui vârf ocluzal la antagonist (pentru culori), pe ambele arcade */
+  for(const [A,B,low,CA,CB] of [[L,U,true,CL,CU],[U,L,false,CU,CL]]){const S=ocSurf(B,d,!low,CB);if(!S)continue;const kd=new KD(S.P),C=CA;A.occ=new Float32Array(A.nv).fill(NaN);
+    const m=useMask(A);let k=0;for(let i=0;i<A.nv;i++){if(m&&!m[i])continue;const x=C.P[k*3],y=C.P[k*3+1],z=C.P[k*3+2];k++;const j=kd.nn(x,y,z,.49);if(j<0)continue;
+      A.occ[i]=(x-S.P[j*3])*S.N[j*3]+(y-S.P[j*3+1])*S.N[j*3+1]+(z-S.P[j*3+2])*S.N[j*3+2]}refreshCol(A)}}
+function ocShowRes(r){const el=$('#ocRes');el.style.display='';$('#ocLg').style.display=$('#ocMap').checked?'':'none';
+  const side=(n,t)=>`<div class="rw"><span>${t}</span><b>${n}</b></div>`;
+  el.innerHTML=`<div class="rw"><span>Stare</span><b style="color:var(${r.ok?"--ok":"--warn"})">${r.ok?'✓ ocluzie stabilă':'⚠ verifică'}</b></div>`+side(r.rep.S,'Contacte stânga')+side(r.rep.F,'Contacte frontal')+side(r.rep.D,'Contacte dreapta')+
+   `<div class="rw"><span>Pătrundere</span><b>${fmt(r.rep.pen,2)} mm</b></div><div class="rw"><span>Mutare față de scanare</span><b>${fmt(r.mv,2)} mm · ${fmt(r.rot,1)}°</b></div>`+
+   (r.warn.length?`<div class="hint" style="color:var(--warn)">${r.warn.join('<br>')}</div>`:'')}
+async function ocRun(){const U=byId(+$('#ocU').value),Lo=byId(+$('#ocL').value);if(!U||!Lo||U===Lo){toast('Alege maxilarul și mandibula (două fișiere diferite)');return}
+  const unit=Lo.grp==='tgt'?moveSet(Lo):[Lo];if(unit.includes(U)){toast('Maxilarul e în același grup cu mandibula — separă-le întâi');return}
+  await busy('Ocluzie: pregătire…',async()=>{
+    const cu=new THREE.Box3().setFromObject(U.mesh).getCenter(new V3()),cl=new THREE.Box3().setFromObject(Lo.mesh).getCenter(new V3());
+    let d=cu.clone().sub(cl).normalize();const CU=cloudOf([U]),CL0=cloudOf([Lo]);if(!CU||!CL0){toast('Fișierele nu au normale');return}
+    for(let k=0;k<2;k++){/* direcția de închidere = normala planului ocluzal (PCA pe suprafața ocluzală a maxilarului) */const S0=ocSurf(U,d,false,CU);if(!S0||S0.n<500)break;const pc=pca(S0.P),nn=pc.ax[2].clone();if(nn.dot(d)<0)nn.negate();d=nn}
+    const Us=ocSurf(U,d,false,CU),Ls=ocSurf(Lo,d,true,CL0);if(!Us||!Ls||Us.n<500||Ls.n<500){toast('Nu găsesc suprafețele ocluzale — verifică ce fișiere ai ales',5000);return}
+    const oc=new Occ(Us,Ls,d);oc.tolU=Math.max(0,Math.min(.2,+$('#ocTol').value||0));
+    const r=await oc.solve($('#ocWide').checked,p=>$('#busyT').textContent=`Ocluzie: caut intercuspidarea… ${p}%`);
+    const rep=oc.report(r.x),Md=oc.matrix(r.x);pushUndo();for(const o of unit)setM(o,Md.clone().multiply(o.M));
+    const mv=Math.hypot(r.x[3],r.x[4],r.x[5]),rot=Math.hypot(r.x[0],r.x[1],r.x[2])*180/Math.PI,warn=[];
+    if(rep.S<8||rep.D<8)warn.push('Contacte doar pe o parte — posibil lipsesc dinți antagoniști sau înălțimea e mărită (pin, lucrare provizorie).');
+    if(r.alt&&r.alt.de<.03)warn.push(`Există o a doua poziție aproape la fel de bună (la ${fmt(r.alt.dd,1)} mm) — ocluzie ambiguă, verifică vizual.`);
+    if(mv>3||rot>5)warn.push('Mandibula s-a mutat mult față de scanare — verifică dacă e poziția corectă.');
+    if(rep.pen>.15)warn.push('Pătrundere locală peste 0,15 mm (zgomot de scanare sau zonă de ajustat).');
+    $('#busyT').textContent='Ocluzie: hartă de contacte…';await sleep(0);const Ce=cloudOf([Lo]);ocOcclMap(U,Lo,d,CU,Ce);ocD=d.clone();
+    ocLast={rep,mv,rot,warn,ok:!warn.length};ocShowRes(ocLast);afterMove();toast(warn.length?'Ocluzie găsită — verifică avertismentele':'Ocluzie găsită',3500)})}
 /* ================= pensulă pentru zone ================= */
 let painting=null,lastMouse=null;const dirtyCol=new Set();const brushOn=()=>$('#brushOn').checked;
 function paintAt(e,erase){
@@ -1459,13 +1594,15 @@ function cbFinish(){const P=cbPrev;if(!P)return null;const nm=($('#cbName').valu
   if(cbVis){cbVis.set(P.o.id,true);cbVis.set(P.S.id,false);cbVis.set(P.D.id,false)}return P}
 /* ===== uneltele de pe imagine ===== */
 let curTool=null;
-function toolOn(t){return t==='dv'?dvOn():t==='cv'?cvOn():t==='me'?measMode!=='off':t==='zo'?brushOn():t==='mv'?moveTool:t==='cb'?cbOn:false}
+function toolOn(t){return t==='dv'?dvOn():t==='cv'?cvOn():t==='me'?measMode!=='off':t==='zo'?brushOn():t==='mv'?moveTool:t==='cb'?cbOn:t==='oc'?ocOn:false}
 function syncTools(){if(curTool&&!toolOn(curTool))curTool=null;$$('[data-tool]').forEach(b=>b.classList.toggle('on',toolOn(b.dataset.tool)));
   $('#toolPane').classList.toggle('on',!!curTool&&curTool!=='mv');$$('#toolPane .tp').forEach(p=>p.classList.toggle('on',p.dataset.tp===curTool))}
 function setChk(id,on){const el=$('#'+id);if(el.checked!==on){el.checked=on;el.dispatchEvent(new Event('change',{bubbles:true}))}}
 function toolClick(t){
-  if(t==='mv'){curTool=null;if(cbOn)setCb(false);setMoveTool(!moveTool);return}
-  if(t==='cb'){if(cbOn&&curTool==='cb'){setCb(false);curTool=null}else{curTool='cb';if(!cbOn)setCb(true)}syncTools();return}
+  if(t==='mv'){curTool=null;if(cbOn)setCb(false);if(ocOn)setOc(false);setMoveTool(!moveTool);return}
+  if(t==='cb'){if(ocOn)setOc(false);if(cbOn&&curTool==='cb'){setCb(false);curTool=null}else{curTool='cb';if(!cbOn)setCb(true)}syncTools();return}
+  if(t==='oc'){if(cbOn)setCb(false);if(ocOn&&curTool==='oc'){setOc(false);curTool=null}else{curTool='oc';if(!ocOn)setOc(true)}syncTools();return}
+  if(ocOn)setOc(false);
   if(cbOn)setCb(false);
   if(toolOn(t)&&curTool===t){if(t==='dv')setChk('dvOn',false);if(t==='cv')setChk('cvOn',false);if(t==='me')setMeas('off');if(t==='zo')$('#brushOn').checked=false;curTool=null}
   else{curTool=t;if(t==='dv')setChk('dvOn',true);if(t==='cv')setChk('cvOn',true);if(t==='me'&&measMode==='off')setMeas('pp');if(t==='zo'){if(moveTool)setMoveTool(false);if(measMode!=='off')setMeas('off');curTool='zo';$('#brushOn').checked=true}}
@@ -1514,6 +1651,7 @@ const ACT={
   expClose:()=>$('#expDlg').classList.remove('on'),expGo:()=>{$('#expDlg').classList.remove('on');exportAll(artRes?tgts():tgts().filter(moved))},
   refine:()=>{const o=act();if(!o){toast('Alege o țintă');return}return alignTargets(moveSet(o),'refine')},
   ptsClear:clearPairs,ptsApply:applyPairs,cvLook,
+  ocGo:()=>ocRun(),
   undo:()=>{const s=undo.pop();if(!s){toast('Nimic de anulat');return}for(const [id,M,rms,inl] of s){const o=byId(id);if(o){setM(o,M);o.rms=rms;o.inl=inl}}afterMove();toast('Anulat')},
   expAct:exportAct,expAll:exportAll,fit:fitAll,help:()=>$('#help').classList.toggle('on'),
   projSave:saveProject,projOpen:()=>$('#fProj').click(),selClear,measClear:()=>{meas=[];measPend=null;renderMeas()},
@@ -1533,7 +1671,7 @@ addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeEl
 /* ================= limba: RO / RU ================= */
 const RU={
 'Fișiere':'Файлы','Pași':'Шаги',
-'Combină fișiere':'Объединить файлы','Iei o porțiune dintr-un fișier și o pui în altul. Marginea se coase, rezultatul e un singur STL.':'Берёте участок из одного файла и ставите в другой. Край сшивается, результат — один STL.','Iau din':'Беру из','Lasou':'Лассо','Pensulă':'Кисть','Lasou: încercuiești pe ecran, se ia tot ce e sub contur. Pensulă: pictezi suprafața.':'Лассо: обводите на экране, берётся всё под контуром. Кисть: закрашиваете поверхность.','Arată doar fișierul din care iau':'Показывать только файл-источник','Pun în':'Ставлю в','Scot aceeași zonă':'Вырезать ту же зону','Mută porțiunea':'Перенести участок','Șterge marcajul':'Стереть отметку','Clic stânga și trage: marchezi · Shift: adaugi · Alt: scoți din marcaj · clic dreapta: rotești vederea.':'Левая кнопка и тянуть: отмечаете · Shift: добавить · Alt: убрать из отметки · правая кнопка: вращение вида.','Nume fișier':'Имя файла','Unește într-un singur STL':'Объединить в один STL','Mai iau o porțiune':'Взять ещё участок','Anulează':'Отмена','Originalele rămân neatinse. Fișierul unit apare la Țintă și se exportă ca oricare altul.':'Оригиналы не меняются. Объединённый файл появится в Целях и экспортируется как любой другой.','Se combină și se coase marginea…':'Объединение и сшивка края…','combinat':'объединён','✓ combinat':'✓ объединён','Marchează următoarea porțiune':'Отметьте следующий участок','Alege fișierele':'Выберите файлы','Alege două fișiere diferite':'Выберите два разных файла','Porțiunea marcată e prea mică':'Отмеченный участок слишком мал','Nu s-a putut combina':'Не удалось объединить',
+'Combină fișiere':'Объединить файлы','Ocluzie automată':'Автоокклюзия','Aduce mandibula în intercuspidare maximă: cuspizii alunecă pe pantele de abraziune în fose, contacte maxime pe ambele părți, fără pătrundere.':'Ставит нижнюю челюсть в максимальное фиссурно-бугорковое смыкание: бугры скользят по скатам в фиссуры, максимум контактов с обеих сторон, без проникновения.','Maxilar (stă fix)':'Верхняя челюсть (неподвижна)','Mandibulă (se mișcă, cu grupul ei)':'Нижняя челюсть (двигается вместе со своей группой)','Pătrundere admisă (mm)':'Допустимое проникновение (мм)','Căutare extinsă (±1,2 mm, ±2,5°)':'Расширенный поиск (±1,2 мм, ±2,5°)','Pune în ocluzie':'Поставить в окклюзию','Hartă de contacte':'Карта контактов','Ambele':'Обе','Mandibula':'Нижняя','Maxilarul':'Верхняя','Mandibula pornește din poziția în care e acum (scanarea). Dacă a fost pusă mult greșit, apropi-o întâi cu Mută manual. Anulezi cu Ctrl Z.':'Нижняя челюсть стартует из текущего положения (скан). Если она стоит сильно неверно, сначала приблизьте её вручную. Отмена — Ctrl Z.','Stare':'Состояние','✓ ocluzie stabilă':'✓ стабильная окклюзия','⚠ verifică':'⚠ проверьте','Contacte stânga':'Контакты слева','Contacte frontal':'Контакты фронт','Contacte dreapta':'Контакты справа','Pătrundere':'Проникновение','Mutare față de scanare':'Сдвиг относительно скана','Contacte doar pe o parte — posibil lipsesc dinți antagoniști sau înălțimea e mărită (pin, lucrare provizorie).':'Контакты только с одной стороны — возможно, нет зубов-антагонистов или поднята высота (штифт, провизорная работа).','Mandibula s-a mutat mult față de scanare — verifică dacă e poziția corectă.':'Нижняя челюсть сильно сдвинулась относительно скана — проверьте, верно ли положение.','Pătrundere locală peste 0,15 mm (zgomot de scanare sau zonă de ajustat).':'Локальное проникновение больше 0,15 мм (шум скана или зона для коррекции).','Ocluzie găsită':'Окклюзия найдена','Ocluzie găsită — verifică avertismentele':'Окклюзия найдена — проверьте предупреждения','Ocluzie: pregătire…':'Окклюзия: подготовка…','Ocluzie: hartă de contacte…':'Окклюзия: карта контактов…','Alege maxilarul și mandibula (două fișiere diferite)':'Выберите верхнюю и нижнюю челюсть (два разных файла)','Maxilarul e în același grup cu mandibula — separă-le întâi':'Верхняя челюсть в одной группе с нижней — сначала разделите их','Nu găsesc suprafețele ocluzale — verifică ce fișiere ai ales':'Не нахожу окклюзионные поверхности — проверьте выбранные файлы','Fișierele nu au normale':'У файлов нет нормалей','Iei o porțiune dintr-un fișier și o pui în altul. Marginea se coase, rezultatul e un singur STL.':'Берёте участок из одного файла и ставите в другой. Край сшивается, результат — один STL.','Iau din':'Беру из','Lasou':'Лассо','Pensulă':'Кисть','Lasou: încercuiești pe ecran, se ia tot ce e sub contur. Pensulă: pictezi suprafața.':'Лассо: обводите на экране, берётся всё под контуром. Кисть: закрашиваете поверхность.','Arată doar fișierul din care iau':'Показывать только файл-источник','Pun în':'Ставлю в','Scot aceeași zonă':'Вырезать ту же зону','Mută porțiunea':'Перенести участок','Șterge marcajul':'Стереть отметку','Clic stânga și trage: marchezi · Shift: adaugi · Alt: scoți din marcaj · clic dreapta: rotești vederea.':'Левая кнопка и тянуть: отмечаете · Shift: добавить · Alt: убрать из отметки · правая кнопка: вращение вида.','Nume fișier':'Имя файла','Unește într-un singur STL':'Объединить в один STL','Mai iau o porțiune':'Взять ещё участок','Anulează':'Отмена','Originalele rămân neatinse. Fișierul unit apare la Țintă și se exportă ca oricare altul.':'Оригиналы не меняются. Объединённый файл появится в Целях и экспортируется как любой другой.','Se combină și se coase marginea…':'Объединение и сшивка края…','combinat':'объединён','✓ combinat':'✓ объединён','Marchează următoarea porțiune':'Отметьте следующий участок','Alege fișierele':'Выберите файлы','Alege două fișiere diferite':'Выберите два разных файла','Porțiunea marcată e prea mică':'Отмеченный участок слишком мал','Nu s-a putut combina':'Не удалось объединить',
 'Înapoi în 1lab':'Назад в 1lab','Referință':'Эталон','Țintă':'Цель','Deschide un proiect salvat (.1la)':'Открыть сохранённый проект (.1la)','Deschide proiect':'Открыть проект',
 'Salvează scanările, pozițiile, zonele și măsurătorile într-un fișier .1la':'Сохранить сканы, положения, зоны и измерения в файл .1la','Salvează proiect':'Сохранить проект',
 'Anulează ultima aliniere (Ctrl Z)':'Отменить последнее совмещение (Ctrl Z)','Anulează':'Отменить','Aliniază automat toate':'Совместить все автоматически','Exportă toate':'Экспортировать все','Ajutor':'Справка',
@@ -1612,6 +1750,7 @@ const RU={
 'Mută fișierele cu mouse-ul · M':'Двигать файлы мышью · M','Mută':'Двигать','CULORI':'ЦВЕТА','Culori distincte pentru fiecare fișier (altfel culori naturale)':'Разные цвета для каждого файла (иначе естественные цвета)',
 'Mută: trage un fișier cu clic stânga · clic dreapta îl rotește · Shift + stânga: rotire în planul ecranului · săgeți 0,1 mm (Shift 1 mm) · Q/E rotire 1° · M ieșire':'Перемещение: тяните файл левой кнопкой · правая кнопка вращает · Shift + левая: вращение в плоскости экрана · стрелки 0,1 мм (Shift 1 мм) · Q/E поворот 1° · M выход','Anulat':'Отменено','Limba / Язык':'Limba / Язык'};
 const RUX=[
+ [/^Ocluzie: caut intercuspidarea… (\d+)%$/,'Окклюзия: ищу смыкание… $1%'],[/^Există o a doua poziție aproape la fel de bună \(la (.+) mm\) — ocluzie ambiguă, verifică vizual\.$/,'Есть второе почти такое же хорошее положение (в $1 мм) — окклюзия неоднозначна, проверьте визуально.'],
  [/^triunghiuri mutate din (.+) în (.+) · margine închisă$/,'треугольников перенесено из $1 в $2 · край закрыт'],[/^triunghiuri mutate din (.+) în (.+) · adăugată peste, fără tăiere$/,'треугольников перенесено из $1 в $2 · добавлено поверх, без вырезания'],
  [/^triunghiuri mutate din (.+) în (.+) · o parte din margine a rămas deschisă \(zona atinge marginea scanării\)$/,'треугольников перенесено из $1 в $2 · часть края осталась открытой (зона касается края скана)'],
  [/^Scot aceeași zonă din (.+)$/,'Вырезать ту же зону из $1'],[/^(\d+)% marcat din (.+)$/,'Отмечено $1% в $2'],[/^Unit într-un singur fișier: (.+)$/,'Объединено в один файл: $1'],[/^Marchează întâi porțiunea pe (.+)$/,'Сначала отметьте участок на $1'],
@@ -1694,7 +1833,8 @@ function setMT(t){document.body.classList.remove('mt-left','mt-vp','mt-right');d
 $$('#mtabs button').forEach(b=>b.onclick=()=>setMT(b.dataset.mt));setMT('left');
 /* pe telefon: acțiunile care se văd în 3D duc direct în vederea 3D */
 document.addEventListener('click',e=>{if(window.innerWidth>820)return;const b=e.target.closest('[data-a=autoAct],[data-a=autoAll],#bPts,#bMan,[data-a=ptsMode],[data-a=manMode],[data-a=artGo],[data-a=artCheck],[data-a=refine]');if(b)setTimeout(()=>setMT('vp'),0)},true);
-window.__align={setMT,cbCombine,get cbPrev(){return cbPrev},objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
+document.addEventListener('change',e=>{if(e.target.id==='ocMap'){$('#ocLg').style.display=e.target.checked&&ocLast?'':'none';for(const o of objs)if(o.occ)refreshCol(o)}});
+window.__align={setMT,ocRun,ocShow,get ocLast(){return ocLast},cbCombine,get cbPrev(){return cbPrev},objs,ACT,addFiles,get lastRes(){return lastRes},computeDev,setMode,updateSection,loadProject,saveProject,setMeas,get meas(){return meas},refreshCol,renderLists,getRefIdx,baseId,get secSegs(){return secSegs},projM,toScr};
 })();
 </script>
 </body>
