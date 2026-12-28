@@ -692,6 +692,21 @@ def migrate():
             db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
         db.execute("INSERT INTO app_meta (k, v) VALUES ('cad_access_v1', '1')")
         changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='qc_dorin_v1'").fetchone():
+        # Control calitate final 1LAB: dreptul „qc” pentru Munteanu Dorin (cerut de proprietar)
+        for u in db.execute("SELECT id, name, role, perms FROM users WHERE active=1").fetchall():
+            nm = (u["name"] or "").lower()
+            if "munteanu" not in nm or "dorin" not in nm:
+                continue
+            try:
+                cur = set(json.loads(u["perms"])) if u["perms"] else set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            except ValueError:
+                cur = set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            cur.add("qc")
+            db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
+            print("qc_dorin_v1: granted to user", u["id"])
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('qc_dorin_v1', '1')")
+        changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='inbox_tz_fix'").fetchone():
         # emailurile importate la început aveau ora serverului (UTC); le trecem pe ora Moldovei
         for r in db.execute("SELECT id, received_at FROM inbox_mail WHERE received_at!=''").fetchall():
