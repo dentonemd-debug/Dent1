@@ -3,6 +3,7 @@
     {% set interactive = interactive and s.side_ok is not sameas false %}
     {% set is_cur = (not s.done) and (s.id == t.current_id or s.id in (t.open_ids or [])) %}
     {% set blocked = t.blocked_by and not s.done and not s.taken %}
+    {% set jump = interactive and s.jump and not is_cur and not blocked %}
     <li class="{{ 'done' if s.done }} {{ 'skipped' if s.skipped }} {{ 'cur' if is_cur }} {{ 'taken' if s.taken and not s.done }}">
       <span class="wsteps-dot"></span>
       <span class="wsteps-name"><span class="wt-nm">{{ s.name }}{% if photo_counts is defined and photo_counts.get(s.name) %} <span class="wt-cam" title="Poze la această etapă">📷 {{ photo_counts[s.name] }}</span>{% endif %}</span>
@@ -11,6 +12,7 @@
         {% elif s.taken %}<span class="small wsteps-now wt-who">{{ 'în lucru' }}{% if s.taker %} · {{ s.taker }}{% endif %}, din {{ s.taken_at|dt }}</span>
         {% elif is_cur and blocked %}<span class="wt-wait">⏳ așteaptă: {{ t.blocked_by }}</span>
         {% elif is_cur %}<span class="small muted wt-who">{{ 'așteaptă preluarea' if interactive or is_lab() else 'urmează' }}</span>{% endif %}
+        {% if s.behind and is_lab() %}<span class="wt-behind">⚠ nepredat — lucrarea e deja la „{{ s.behind }}”</span>{% endif %}
         {% if s.redos %}<span class="wt-redo">↻ refăcută {{ s.redos|length }}×{% if not s.redos[-1].closed %} · în refacere{% endif %}</span>
           {% for r in s.redos %}<span class="muted small wt-who">{{ loop.index }}. {% if r.prev_at %}{{ r.prev_name or '—' }}, {{ r.prev_at|dt }}{% else %}{{ r.created_at|dt }}{% endif %}{% if r.reason %} — „{{ r.reason }}”{% endif %} · trimisă înapoi de {{ r.req_name or '—' }}{{ '' if r.paid else ' · refacerea nu se plătește' }}</span>{% endfor %}
         {% endif %}
@@ -48,6 +50,7 @@
           {% if s.taken and not s.done and (s.taken_mine or can('salaries') or g.user.role == 'admin') %}{{ f_open|safe }}<button class="wt-box on" name="action" value="untake" title="Anulează preluarea" onclick="return confirm('Anulezi preluarea la „{{ s.name }}”?')">✓</button></form>
           {% else %}<span class="wt-box on">✓</span>{% endif %}
         {% elif is_cur or g.user.role == 'admin' %}{{ f_open|safe }}<button class="wt-box {{ 'go' if is_cur }}" name="action" value="take" title="Preiau lucrarea">Preiau</button></form>
+        {% elif jump %}{{ f_open|safe }}<button class="wt-box go" name="action" value="take" title="Etapele de dinainte nu sunt predate încă" onclick="return confirm('Etapele de dinainte nu sunt predate (au uitat să apese „Predau”). Preiei totuși „{{ s.name }}”? Ele rămân deschise pentru colegi.')">Preiau</button></form>
         {% else %}<span class="wt-box"></span>{% endif %}
       </span>
       <span class="wt-col">
@@ -55,7 +58,7 @@
           {% if s.mine or can('salaries') or g.user.role == 'admin' %}{{ f_open|safe }}<button class="wt-box on" name="action" value="undo" title="Debifează predarea" onclick="return confirm('Debifezi predarea la „{{ s.name }}”?')">✓</button></form>
           {% else %}<span class="wt-box on">✓</span>{% endif %}
         {% elif s.taken and s.need_files and g.user.role != 'admin' %}<span class="wt-box dis" title="Încarcă întâi fișierele de producție">Predau</span>
-        {% elif s.taken and (is_cur or g.user.role == 'admin') %}<form method="post" action="{{ url_for('case_step', case_id=c.id) }}" id="fd-{{ t.item_id }}-{{ s.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}">{% if t.item_ids and t.item_ids|length > 1 %}<input type="hidden" name="items" value="{{ t.item_ids|join(',') }}">{% endif %}<input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}"><button class="wt-box go" name="action" value="done" title="Predau mai departe">Predau</button></form>
+        {% elif s.taken and (is_cur or jump or s.jump or g.user.role == 'admin') %}<form method="post" action="{{ url_for('case_step', case_id=c.id) }}" id="fd-{{ t.item_id }}-{{ s.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="item" value="{{ t.item_id }}">{% if t.item_ids and t.item_ids|length > 1 %}<input type="hidden" name="items" value="{{ t.item_ids|join(',') }}">{% endif %}<input type="hidden" name="step" value="{{ s.id }}"><input type="hidden" name="next" value="{{ back }}"><button class="wt-box go" name="action" value="done" title="Predau mai departe">Predau</button></form>
         {% else %}<span class="wt-box"></span>{% endif %}
       </span>
       {% elif is_lab() %}

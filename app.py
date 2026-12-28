@@ -7289,6 +7289,25 @@ def step_side_ok(c, step_id, user=None):
     return True
 
 
+def mark_behind(steps):
+    """Etapă nepredată, deși o etapă de după ea a fost deja preluată / predată: „lucrarea a trecut deja la …”."""
+    ahead = None
+    for x in reversed(steps):
+        x["behind"] = ahead if (ahead and not x["done"]) else None
+        if x["taken"] and not x["skipped"]:
+            ahead = ahead or x["name"]
+
+
+def jump_ok(c, step_id, dept_id, done):
+    """Departamentele de după CAD/CAM (ex. Ceramică) pot prelua / preda etapa lor chiar dacă CAD sau CAM au uitat să
+    apese „Predau”. Etapele rămase nepredate stau deschise pentru cei care le-au făcut (și se plătesc la predare)."""
+    if done or not g.get("user") or c["division"] != "lab" or not dept_id:
+        return False
+    if dept_id not in user_dept_ids(g.user):
+        return False
+    return step_id not in cam_step_ids() and step_id not in design_step_ids()
+
+
 def open_cam_ids(steps, cur, c):
     """La 1LAB CAM intră toate etapele CAM odată (modele la printare, transfer check la sinter…): când lucrarea a ajuns
     la prima etapă CAM, toate etapele CAM nefăcute se pot prelua / preda în orice ordine."""
@@ -7459,9 +7478,11 @@ def case_tracks(c, items=None):
                           "skip_reason": (d["skip_reason"] if d and "skip_reason" in d.keys() else ""),
                           "dept_id": st["dept_id"] if "dept_id" in st.keys() else None,
                           "side_ok": step_side_ok(c, st["id"]) if lab else True,
+                          "jump": jump_ok(c, st["id"], st["dept_id"] if "dept_id" in st.keys() else None, bool(d)) if lab else False,
                           "op": st["operation_id"]})
         n_done = sum(1 for x in steps if x["done"])
         cur = next((x for x in steps if not x["done"]), None)
+        mark_behind(steps)
         # grupuri pe departamente: etape vecine din același departament (ordinea etapelor rămâne neschimbată)
         groups = []
         for x in steps:
@@ -7539,12 +7560,14 @@ def group_tracks(c, tracks):
             st["mine"] = all(x["mine"] for x in ss if x["done"]) if st["done"] else False
             st["redos"] = [r for x in ss for r in x["redos"]]
             st["need_files"] = any(x.get("need_files") for x in ss)
+            st["jump"] = all(x.get("jump") for x in ss)
             if not st["done"]:
                 st["at"] = None
             steps.append(st)
         t["steps"] = steps
         t["n_done"] = sum(1 for x in steps if x["done"])
         cur = next((x for x in steps if not x["done"]), None)
+        mark_behind(steps)
         t["current"], t["current_id"] = (cur["name"], cur["id"]) if cur else (None, None)
         t["current_taken"] = bool(cur and cur["taken"])
         t["finished"] = bool(steps) and cur is None
@@ -7835,8 +7858,14 @@ def _case_step(case_id, item_override=None):
         flash("Încarcă întâi fișierele de producție (STL / constructionInfo) la „Fișiere”, tip „Design (laborator)”, apoi predă etapa.", "error")
         return redirect(dest)
     # ordinea departamentelor: se preia / se predă doar etapa la care a ajuns lucrarea (administratorul poate corecta oricare)
+    jumped = action in ("take", "done") and not existing and track["current_id"] != step_id \
+        and step_id not in track.get("open_ids", []) and jump_ok(c, step_id, st["dept_id"] if "dept_id" in st.keys() else None, False)
+    if jumped and action == "take" or (jumped and action == "done" and not took):
+        left = [x["name"] for x in track["steps"] if not x["done"] and x["id"] != step_id
+                and track["steps"].index(x) < [y["id"] for y in track["steps"]].index(step_id)]
+        log_event(case_id, f"Preluat peste rând la {st['name']} ({label}) — nepredate încă: {', '.join(left)}")
     if action in ("take", "done", "skip") and not existing and not unskipped and track["current_id"] != step_id \
-            and step_id not in track.get("open_ids", []) and g.user["role"] != "admin":
+            and step_id not in track.get("open_ids", []) and g.user["role"] != "admin" and not jumped:
         flash(f"Lucrarea e acum la etapa „{track['current']}”. Etapele se preiau și se predau în ordine.", "error")
         return redirect(dest)
     if action == "redo":
