@@ -145,13 +145,21 @@ def rotate(m, deg):
 
 
 # ---------------------------------------------------------------- așezarea
-def pack(pieces, diameter=150.0, margin=0.05, gap=2.0):
-    """pieces: [{id, mask}] → dict(pct, used, usable, placed=[{id,x,y,deg,mask,pad}], left=[id], G). pct include distanța dintre piese."""
-    R = diameter / 2 * (1 - margin)
-    G = int(np.ceil(2 * R / CELL)) + 1
-    yy, xx = np.mgrid[0:G, 0:G]
-    c = (G - 1) / 2
-    occ = ((xx - c) ** 2 + (yy - c) ** 2) * CELL * CELL > R * R      # în afara zonei utile = ocupat
+def pack(pieces, diameter=150.0, margin=0.05, gap=2.0, rect=None):
+    """pieces: [{id, mask}] → dict(pct, used, usable, placed=[{id,x,y,deg,mask,pad}], left=[id], G). pct include distanța dintre piese.
+    rect=(lățime, adâncime) mm: platformă dreptunghiulară (printerele 3D), altfel disc cu diametrul dat."""
+    if rect:
+        Gw, Gh = int(np.ceil(rect[0] / CELL)), int(np.ceil(rect[1] / CELL))
+        mw, mh = int(round(rect[0] * margin / 2 / CELL)), int(round(rect[1] * margin / 2 / CELL))
+        occ = np.ones((Gh, Gw), bool)
+        occ[mh:Gh - mh, mw:Gw - mw] = False
+    else:
+        R = diameter / 2 * (1 - margin)
+        Gw = Gh = int(np.ceil(2 * R / CELL)) + 1
+        yy, xx = np.mgrid[0:Gh, 0:Gw]
+        c = (Gh - 1) / 2
+        occ = ((xx - c) ** 2 + (yy - c) ** 2) * CELL * CELL > R * R      # în afara zonei utile = ocupat
+    G = Gw
     half = max(1, int(round(gap / 2 / CELL)))
     usable = float((~occ).sum()) * CELL * CELL
     order = sorted(pieces, key=lambda p: -p["mask"].sum())
@@ -164,11 +172,11 @@ def pack(pieces, diameter=150.0, margin=0.05, gap=2.0):
             body = rotate(p["mask"], deg)
             pad = _shift_or(body, half)                    # piesa + jumătate din distanța dintre piese
             ph, pw = pad.shape
-            if ph > G or pw > G:
+            if ph > Gh or pw > Gw:
                 continue
-            shape = (G + ph, G + pw)
+            shape = (Gh + ph, Gw + pw)
             corr = np.fft.irfft2(F(occ.astype(np.float32), shape) * np.conj(F(pad.astype(np.float32), shape)), shape)
-            valid = corr[: G - ph + 1, : G - pw + 1] < 0.5
+            valid = corr[: Gh - ph + 1, : Gw - pw + 1] < 0.5
             if not valid.any():
                 continue
             ys, xs = np.nonzero(valid)
@@ -185,34 +193,40 @@ def pack(pieces, diameter=150.0, margin=0.05, gap=2.0):
         placed.append(dict(id=p["id"], x=x + half, y=y + half, deg=deg, mask=body, pad=float(pad.sum()) * CELL * CELL))
         used += float(pad.sum()) * CELL * CELL       # ocuparea reală: piesa + distanța față de vecini
     return dict(pct=round(100 * used / usable, 1) if usable else 0, used=round(used), usable=round(usable),
-                placed=placed, left=left, G=G)
+                placed=placed, left=left, G=G, Gh=Gh, rect=bool(rect))
 
 
 # ---------------------------------------------------------------- imaginea (PNG fără biblioteci)
 def png(res, colors, size=None):
     """Harta platformei: discul util, piesele colorate după id (colors: id → (r,g,b))."""
     G = res["G"]
-    img = np.full((G, G, 3), 255, np.uint8)
-    yy, xx = np.mgrid[0:G, 0:G]
-    c = (G - 1) / 2
-    d2 = (xx - c) ** 2 + (yy - c) ** 2
-    rr = (G - 1) / 2
-    img[d2 <= rr * rr] = (241, 239, 234)
-    ring = np.abs(np.sqrt(d2) - rr) < 1.2
-    img[ring] = (180, 178, 169)
+    Gh = res.get("Gh", G)
+    img = np.full((Gh, G, 3), 255, np.uint8)
+    if res.get("rect"):
+        img[:, :] = (241, 239, 234)
+        img[:2, :] = img[-2:, :] = (180, 178, 169)
+        img[:, :2] = img[:, -2:] = (180, 178, 169)
+    else:
+        yy, xx = np.mgrid[0:G, 0:G]
+        c = (G - 1) / 2
+        d2 = (xx - c) ** 2 + (yy - c) ** 2
+        rr = (G - 1) / 2
+        img[d2 <= rr * rr] = (241, 239, 234)
+        ring = np.abs(np.sqrt(d2) - rr) < 1.2
+        img[ring] = (180, 178, 169)
     for p in res["placed"]:
         m = p["mask"]
         h, w = m.shape
         y0, x0 = p["y"], p["x"]
-        y1, x1 = min(G, y0 + h), min(G, x0 + w)
+        y1, x1 = min(Gh, y0 + h), min(G, x0 + w)
         sub = m[: y1 - y0, : x1 - x0]
         img[y0:y1, x0:x1][sub] = colors.get(p["id"], (127, 119, 221))
         edge = sub & ~_erode(sub, 1)
         img[y0:y1, x0:x1][edge] = tuple(int(v * 0.6) for v in colors.get(p["id"], (127, 119, 221)))
-    raw = b"".join(b"\x00" + img[i].tobytes() for i in range(G))
+    raw = b"".join(b"\x00" + img[i].tobytes() for i in range(Gh))
 
     def chunk(t, d):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", G, G, 8, 2, 0, 0, 0))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", G, Gh, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
     return "data:image/png;base64," + base64.b64encode(data).decode()

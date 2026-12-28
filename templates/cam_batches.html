@@ -38,7 +38,92 @@
           </details>{% endif %}</td>
     </tr>
 {% endmacro %}
-{% if board %}{% set b = board %}
+{% if pboard %}
+{% macro prow(r, inp) %}
+    <tr class="{{ 'pr-miss' if r.missed }}">
+      <td class="m-chk">{{ inp }}</td>
+      <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}{{ taker(r) }}</div></div>
+        {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td>
+      <td class="m-work">{{ r.work }}<div class="muted small">{% if r.c.patient_code %}<b class="bt-pat">{{ r.c.patient_code }}</b> · {% endif %}{{ r.sub if r.lab else r.client }} · {{ r.files_n }} {{ 'fișier' if r.files_n == 1 else 'fișiere' }}</div>
+        {% if r.missed %}<div class="sh-tag sh-redo">↻ neprintat la {{ r.missed }}</div>{% endif %}
+        {% if r.defect %}<div class="sh-tag sh-redo">↻ refacere: „{{ r.defect.reason }}”</div>{% endif %}</td>
+      <td class="nowrap m-in" title="{{ r.arrived }}"><b>{{ (r.arrived_label or '—')|replace('intrat ', '') }}</b></td>
+      <td class="nowrap m-due">{{ r.c.due_date|d if r.c.due_date else '—' }}</td>
+    </tr>
+{% endmacro %}
+<div class="pr-grid">
+{% for b in pboard.boards %}{% set m = b.machine %}{% set t = b.cur %}
+  <div class="card pr-card {{ 'pr-busy' if t else 'pr-free' }}{{ ' sh-alarm' if t and t.timer and t.timer.done }}">
+    <div class="pr-h"><b>🖨 {{ m.name }}</b><span class="muted small">{{ 'gingie' if m.pool == 'gingie' else 'rășină V3' }}</span></div>
+    {% if t %}<div class="pr-st">{% if t.timer %}<span class="sh-timer{{ ' done' if t.timer.done }}" data-end="{{ t.timer.ms }}" data-what="Printul">{% if t.timer.done %}✓ Printul a terminat la {{ t.timer.at }}{% else %}gata la <b>{{ t.timer.at }}</b> · mai sunt {{ t.timer.left // 60 ~ ' h ' if t.timer.left >= 60 }}{{ t.timer.left % 60 }} min{% endif %}</span>{% endif %}</div>
+      <div class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · pus la {{ t.put }} de <b>{{ t.sh.loaded_name or '—' }}</b></div>
+    {% else %}<div class="pr-st pr-ok">● liber</div>{% endif %}
+  </div>
+{% endfor %}
+</div>
+{% for b in pboard.boards if b.cur %}{% set m = b.machine %}{% set t = b.cur %}
+<form method="post" id="pr{{ t.sh.id }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="Printare"><input type="hidden" name="printer" value="{{ m.id }}"></form>
+<div class="card table-card sh-card sh-in{{ ' sh-alarm' if t.timer and t.timer.done }}">
+  <div class="sh-h"><b>🖨 Printează · {{ m.name }} · pornit la {{ t.put }}</b><span class="muted small">{{ t.rows|length }} {{ 'lucrare' if t.rows|length == 1 else 'lucrări' }} · pus de {{ t.sh.loaded_name or '—' }}</span>
+    <a class="btn sm sh-zip" href="{{ url_for('shift_files_zip', k=t.rows|map(attribute='key')|join(','), pool=m.pool, n=m.name|replace('#', '') ~ '-' ~ t.sh.slot_at|replace(' ', '-')|replace(':', '')) }}">⬇ Fișierele printului</a></div>
+  {% set sid = t.sh.id %}
+  <table class="bt bt-m"><thead><tr><th style="width:34px"></th><th>Caz</th><th>Lucrare</th><th>Intrat la CAM</th><th>Termen</th></tr></thead>
+    <tbody>{% for gr in t.groups %}
+      <tr class="bt-grp"><td></td><td colspan="4">{{ gr.client }} · {{ gr.rows|length }} {{ 'lucrare' if gr.rows|length == 1 else 'lucrări' }}{% if gr.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td></tr>
+      {% for r in gr.rows %}{% set inp %}<input type="checkbox" form="pr{{ sid }}" name="ok_{{ sid }}" value="{{ r.key }}" checked title="S-a printat">{% endset %}{{ prow(r, inp) }}{% endfor %}
+    {% endfor %}</tbody></table>
+  <div class="sh-btns"><span class="muted small" style="margin-right:auto">Debifează ce <b>nu</b> s-a printat: se întoarce primul în coadă, marcat roșu.</span>
+    <button class="btn" form="pr{{ sid }}" name="action" value="pextend">+30 min</button>
+    <button class="btn primary" form="pr{{ sid }}" name="action" value="prelease" onclick="return confirm('Eliberezi lucrările bifate de pe {{ m.name }}? Cele debifate se întorc în coadă ca neprintate.')">✓ Eliberez ce s-a printat</button></div>
+</div>
+{% endfor %}
+{% for pl in pboard.pools %}
+<form method="post" id="pf_{{ pl.pool }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="Printare"><input type="hidden" name="action" value="pstart"></form>
+<div class="card table-card sh-card sh-next">
+  <div class="sh-h"><b>⏭ De printat · {{ pl.label }}</b><span class="muted small">{{ pl.pending|length }} {{ 'lucrare' if pl.pending|length == 1 else 'lucrări' }} · {{ pl.printers|map(attribute='machine.name')|join(', ') }}</span>
+    {% if pl.pending %}<a class="btn sm primary sh-zip" href="{{ url_for('shift_files_zip', k=pl.pending|map(attribute='key')|join(','), pool=pl.pool, n='print-' ~ pl.pool) }}">⬇ Fișierele (.zip)</a>{% endif %}</div>
+  {% if pl.pending %}
+  <div class="pr-plats" data-pool="{{ pl.pool }}" data-u="{{ url_for('print_platform') }}">{% for pb in pl.printers %}
+    <div class="pr-plat{{ ' pr-plat-busy' if pb.cur }}" data-m="{{ pb.machine.id }}"><div class="pr-plat-h"><b>{{ pb.machine.name }}</b>{% if pb.cur %}<span class="muted small">printează acum</span>{% else %}<span class="plat-pct">—</span>{% endif %}</div>
+      {% if not pb.cur %}<div class="plat-bar"><div class="pr-fill"></div></div><div class="pr-img"><img alt="" hidden><span class="muted small pr-wait">nimic alocat</span></div><div class="small pr-msg"></div>{% endif %}</div>{% endfor %}
+    <div class="pr-plat-tools"><button type="button" class="btn sm pr-auto">⚖ Împarte automat pe printere</button><span class="muted small">Platformă 228 × 128 mm · 2 mm între piese · ce nu încape rămâne „—” pentru printul următor</span></div>
+  </div>
+  <table class="bt bt-m"><thead><tr><th style="width:120px">Printer</th><th>Caz</th><th>Lucrare</th><th>Intrat la CAM</th><th>Termen</th></tr></thead>
+    <tbody>{% for gr in pl.groups %}
+      <tr class="bt-grp"><td></td><td colspan="4">{{ gr.client }} · {{ gr.rows|length }} {{ 'lucrare' if gr.rows|length == 1 else 'lucrări' }}{% if gr.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td></tr>
+      {% for r in gr.rows %}{% set inp %}<span class="pr-pick">{% for pb in pl.printers %}<label title="{{ pb.machine.name }}{{ ' — printează acum' if pb.cur }}"><input type="radio" form="pf_{{ pl.pool }}" name="p_{{ r.key }}" value="{{ pb.machine.id }}" data-k="{{ r.key }}" class="prsel" {{ 'disabled' if pb.cur }} {{ 'checked' if loop.first and not pb.cur and pl.printers|selectattr('cur')|list|length == 0 }}><span>#{{ pb.machine.name.split('#')[-1] }}</span></label>{% endfor %}<label title="Rămâne pentru printul următor"><input type="radio" form="pf_{{ pl.pool }}" name="p_{{ r.key }}" value="" data-k="{{ r.key }}" class="prsel"><span>—</span></label></span>{% endset %}{{ prow(r, inp) }}{% endfor %}
+    {% endfor %}</tbody></table>
+  <div class="sh-dur"><b>Cât durează printul:</b>
+    {% for mn in (60, 120, 180, 240) %}<label class="sh-chip"><input type="radio" form="pf_{{ pl.pool }}" name="dur_{{ pl.pool }}" value="{{ mn }}"><span>{{ mn // 60 }} h</span></label>{% endfor %}
+    <span class="sh-alt">alt: <input type="number" form="pf_{{ pl.pool }}" name="dh_{{ pl.pool }}" min="0" max="24" placeholder="h"> h <input type="number" form="pf_{{ pl.pool }}" name="dm_{{ pl.pool }}" min="0" max="59" step="5" placeholder="min"> min</span>
+    <span class="muted small">la final sună alarma pe TV</span></div>
+  <div class="sh-btns"><span class="muted small" style="margin-right:auto">Fiecare buton pornește doar lucrările alocate printerului lui.</span>
+    {% for pb in pl.printers %}{% if pb.cur %}<span class="btn dis" title="Eliberează întâi printul de pe el">{{ pb.machine.name }} printează</span>
+    {% else %}<button class="btn primary" form="pf_{{ pl.pool }}" name="printer" value="{{ pb.machine.id }}" onclick="return confirm('Ai pus la print pe {{ pb.machine.name }} lucrările bifate?')">▶ Am pus la print pe {{ pb.machine.name }}</button>{% endif %}{% endfor %}</div>
+  {% else %}<div class="empty" style="padding:22px;text-align:center">Nimic de printat aici. ✓</div>{% endif %}
+</div>
+{% endfor %}
+<script>(function(){var tick=function(){document.querySelectorAll('.sh-timer[data-end]').forEach(function(el){var m=Math.ceil((+el.dataset.end-Date.now())/60000);
+  if(m<=0){if(!el.classList.contains('done')){el.classList.add('done');el.textContent='✓ '+el.dataset.what+' a terminat';var c=el.closest('.card');if(c)c.classList.add('sh-alarm')}}
+  else{var b=el.querySelector('b');el.innerHTML='gata la <b>'+(b?b.textContent:'')+'</b> · mai sunt '+(m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'}})};setInterval(tick,30000)})();
+(function(){document.querySelectorAll('.pr-plats').forEach(function(box){var pool=box.dataset.pool,form=document.getElementById('pf_'+pool),t=null,seq=0;
+  var radios=function(){return [...document.querySelectorAll('input.prsel[form=pf_'+pool+']')]};
+  var keys=function(){return [...new Set(radios().map(function(r){return r.dataset.k}))]};
+  var show=function(d){Object.keys(d.printers).forEach(function(mid){var p=d.printers[mid],el=box.querySelector('.pr-plat[data-m="'+mid+'"]');if(!el||el.classList.contains('pr-plat-busy'))return;
+      var full=p.left>0||p.pct>=90;el.querySelector('.plat-pct').textContent=p.n?p.pct+'%':'—';el.querySelector('.plat-pct').style.color=full?'#A32D2D':'';
+      var f=el.querySelector('.pr-fill');f.style.width=Math.min(100,p.pct)+'%';f.style.background=full?'#A32D2D':(p.pct>=75?'#EF9F27':'#534AB7');
+      var img=el.querySelector('img');img.src=p.img;img.hidden=!p.n;el.querySelector('.pr-wait').hidden=!!p.n;
+      el.querySelector('.pr-msg').innerHTML=(p.left?'<b style="color:#A32D2D">⚠ Nu încap: '+p.left_codes.join(', ')+' — mută-le pe alt printer sau „—”.</b>':(p.n?'<span class="muted">'+p.n+(p.n==1?' lucrare':' lucrări')+'</span>':''))+(p.missing.length?'<div class="muted">Fără STL: '+p.missing.map(function(m){return m.code}).join(', ')+'</div>':'')})};
+  var run=function(){var my=++seq,by={};radios().forEach(function(r){if(r.checked&&r.value)(by[r.value]=by[r.value]||[]).push(r.dataset.k)});
+    var a=Object.keys(by).map(function(m){return m+':'+by[m].join(',')}).join(';');
+    fetch(box.dataset.u+'?pool='+pool+'&a='+encodeURIComponent(a),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){if(my===seq)show(d)})};
+  var auto=function(){var b=box.querySelector('.pr-auto');b.disabled=true;b.textContent='Se împarte…';
+    fetch(box.dataset.u+'?pool='+pool+'&auto=1&k='+encodeURIComponent(keys().join(',')),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+      radios().forEach(function(r){r.checked=(String(d.assign[r.dataset.k]||'')===r.value)});show(d);b.disabled=false;b.textContent='⚖ Împarte automat pe printere'})};
+  document.addEventListener('change',function(e){if(e.target.matches('input.prsel[form=pf_'+pool+']')){clearTimeout(t);t=setTimeout(run,500)}});
+  box.querySelector('.pr-auto').addEventListener('click',auto);auto();});})();
+document.querySelectorAll('[name^=dur_]').forEach(function(c){c.addEventListener('change',function(){var p=c.name.slice(4);document.querySelectorAll('[name=dh_'+p+'],[name=dm_'+p+']').forEach(function(i){i.value=''})})});</script>
+{% elif board %}{% set b = board %}
 <form method="post" id="btform"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="done"><input type="hidden" name="m" value="{{ mat }}"></form>
 <form method="post" id="ldform"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="m" value="{{ mat }}"></form>
 {% macro gtable(groups, mode, cls) %}

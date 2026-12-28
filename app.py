@@ -300,6 +300,7 @@ def init_db():
 
 MIGRATIONS = {
     "inbox_files": [("link_url", "TEXT")],  # fișier descărcat dintr-un link din email (pentru vizualizare)
+    "machines": [("pool", "TEXT NOT NULL DEFAULT ''")],   # printere 3D: 'model' (rășină V3) sau 'gingie'
     "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''"),
                        ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT"),
                        ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER"),
@@ -692,6 +693,13 @@ def migrate():
             cur.add("cad")
             db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
         db.execute("INSERT INTO app_meta (k, v) VALUES ('cad_access_v1', '1')")
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='printers_v1'").fetchone():
+        # cele 3 printere 3D (cerute de proprietar): #1, #2 rășină V3 (modele, machete) · #3 gingie
+        if not db.execute("SELECT 1 FROM machines WHERE material='Printare' AND COALESCE(pool,'')!=''").fetchone():
+            for n, p in (("Printer #1", "model"), ("Printer #2", "model"), ("Printer #3", "gingie")):
+                db.execute("INSERT INTO machines (name, material, schedule, pool) VALUES (?, 'Printare', '{}', ?)", (n, p))
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('printers_v1', '1')")
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='tw_step_link'").fetchone():
         # plățile vechi pe etape: legăm rândul de plată de etapa bifată (pentru „nu se plătește a doua oară”)
@@ -4888,7 +4896,7 @@ WEEKDAYS_RO = ["Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă", "Dum
 
 
 def machine_for(mat):
-    return q("SELECT * FROM machines WHERE active=1 AND material=? ORDER BY id LIMIT 1", (mat,), one=True)
+    return q("SELECT * FROM machines WHERE active=1 AND material=? AND COALESCE(pool,'')='' ORDER BY id LIMIT 1", (mat,), one=True)
 
 
 def machine_slots(m, start, days=9):
@@ -5041,7 +5049,7 @@ def shift_marks(sh):
 def machine_alarms():
     """Pentru ecranul TV CAM: sinter/cuptor terminat (alarmă roșie) și cronometrele care rulează."""
     alarms, timers = [], []
-    for sh in q("""SELECT s.*, m.name AS mname FROM machine_shifts s JOIN machines m ON m.id=s.machine_id
+    for sh in q("""SELECT s.*, m.name AS mname, COALESCE(m.pool,'') AS mpool FROM machine_shifts s JOIN machines m ON m.id=s.machine_id
                    WHERE s.status IN ('in','oven') ORDER BY s.slot_at"""):
         t = timer_info(sh["sinter_end"] if sh["status"] == "in" else sh["oven_end"])
         if not t:
@@ -5049,8 +5057,12 @@ def machine_alarms():
         tura = ("tura urgentă " if sh["extra"] else "tura ") + sh["slot_at"][11:]
         n = len(json.loads(sh["keys"] or "[]"))
         what = sh["mname"] if sh["status"] == "in" else "Cuptorul"
+        printer = bool(sh["mpool"])
+        if printer:
+            tura = "print pornit la " + sh["slot_at"][11:]
         item = dict(id=f"{sh['id']}-{sh['status']}", what=what, tura=tura, n=n, at=t["at"], left=t["left"], ms=t["ms"],
-                    todo="Scoateți lucrările din sinter și puneți-le în cuptor." if sh["status"] == "in" else "Scoateți lucrările din cuptor.")
+                    todo=("Printul s-a terminat: scoateți platforma, verificați ce s-a printat și eliberați." if printer else
+                          "Scoateți lucrările din sinter și puneți-le în cuptor." if sh["status"] == "in" else "Scoateți lucrările din cuptor."))
         (alarms if t["done"] else timers).append(item)
     return alarms, timers
 
@@ -5660,6 +5672,7 @@ def shift_files_zip():
         return re.sub(r"[^A-Za-z0-9.]+", "-", t).strip("-.")[:n] or "x"
 
     ids = sorted({int(k.split(":")[0]) for k in request.args.get("k", "").split(",") if k.split(":")[0].isdigit()})
+    pool = request.args.get("pool", "")
     dest = request.args.get("dest", "")
     dest = dest if dest in file_dest.DESTS else ""
     who = {}
@@ -5676,6 +5689,10 @@ def shift_files_zip():
             dm = sort_case_files(q("SELECT * FROM cases WHERE id=?", (cid,), one=True)) if dest else {}
             if dm:    # doar ce merge la utilajul turei (și ce n-a putut fi împărțit)
                 fl = [f for f in fl if f["id"] not in dm or dm[f["id"]][0] in (dest, file_dest.UNSORTED)]
+            if pool == "gingie":
+                fl = [f for f in fl if GUM_RE.search(f["filename"] or "")]
+            elif pool == "model":
+                fl = [f for f in fl if not GUM_RE.search(f["filename"] or "")]
             for f in fl:
                 path = os.path.join(upload_dir(cid), f["stored_name"])
                 if not storage.ensure_local_file(cid, f["stored_name"], path):
@@ -5727,6 +5744,196 @@ def machines_admin():
         return redirect(url_for("machines_admin"))
     ms = [dict(m, sched=json.loads(m["schedule"] or "{}")) for m in q("SELECT * FROM machines WHERE active=1 ORDER BY id")]
     return render_template("admin/machines.html", machines=ms, days=WEEKDAYS_RO, materials=CAM_MATERIALS[:-1])
+
+
+# ---------- Printare 3D: printere cu șarje la cerere (#1, #2 rășină V3 pentru modele/machete · #3 gingie) ----------
+GUM_RE = re.compile(r"gingiv|gingie|gum", re.I)
+PRINT_POOLS = {"model": "Rășină V3 · modele și machete", "gingie": "Gingie"}
+
+
+def printers():
+    return q("SELECT * FROM machines WHERE active=1 AND material='Printare' AND COALESCE(pool,'')!='' ORDER BY name, id")
+
+
+def print_parts(rows):
+    """Lucrările de printat împărțite pe printere: modelele/machetele (cheia lucrării) și gingia (cheia + „:g”,
+    din fișierele cu „gingiva” în nume). Un caz cu model și gingie apare în ambele liste."""
+    ids = sorted({r["c"]["id"] for r in rows})
+    files = {}
+    if ids:
+        for f in q(f"SELECT case_id, filename, kind FROM files WHERE case_id IN ({','.join('?' * len(ids))})", ids):
+            if os.path.splitext(f["filename"] or "")[1].lower() in (".stl", ".ply", ".obj", ".3mf", ".zip"):
+                files.setdefault(f["case_id"], []).append(f)
+    rel = {r["key"] for r in q("SELECT key FROM print_rel")}
+    out = []
+    for r in rows:
+        fs = files.get(r["c"]["id"], [])
+        if r["lab"]:
+            fs = [f for f in fs if f["kind"] == "design"] or fs
+        gum = [f for f in fs if GUM_RE.search(f["filename"] or "")]
+        model = [f for f in fs if not GUM_RE.search(f["filename"] or "")]
+        if model or not gum:
+            if r["key"] not in rel:
+                out.append(dict(r, pool="model", base=r["key"], files_n=len(model)))
+        if gum and r["key"] + ":g" not in rel:
+            out.append(dict(r, key=r["key"] + ":g", pool="gingie", base=r["key"], files_n=len(gum), work=r["work"] + " · gingie"))
+    return out
+
+
+def printer_board(rows):
+    parts = print_parts(rows)
+    live = {p["key"]: p for p in parts}
+    placed, boards = set(), []
+    for m in printers():
+        sh = q("""SELECT s.*, u.name AS loaded_name FROM machine_shifts s LEFT JOIN users u ON u.id=s.loaded_by
+                  WHERE s.machine_id=? AND s.status='in' ORDER BY s.id DESC LIMIT 1""", (m["id"],), one=True)
+        cur = None
+        if sh:
+            keys = [k for k in json.loads(sh["keys"] or "[]") if k in live]
+            if not keys:
+                ex("UPDATE machine_shifts SET status='done' WHERE id=?", (sh["id"],))
+            else:
+                placed.update(keys)
+                trs = sorted((live[k] for k in keys), key=lambda r: r.get("arrived") or "")
+                cur = dict(sh=sh, rows=trs, groups=group_by_client(trs), timer=timer_info(sh["sinter_end"]),
+                           put=to_local(datetime.fromisoformat(sh["loaded_at"])).strftime("%H:%M") if sh["loaded_at"] else "")
+        boards.append(dict(machine=m, cur=cur))
+    missed = {}
+    for sh in q("""SELECT s.slot_at, s.left_keys, m.name AS mname, u.name AS who FROM machine_shifts s JOIN machines m ON m.id=s.machine_id
+                   LEFT JOIN users u ON u.id=s.loaded_by WHERE m.material='Printare' AND COALESCE(m.pool,'')!='' ORDER BY s.id"""):
+        for k in json.loads(sh["left_keys"] or "[]"):
+            missed[k] = f"{sh['mname']} · {sh['slot_at'][11:]}" + (f" ({(sh['who'] or '').split(' ')[0]})" if sh["who"] else "")
+    pools = []
+    for pool, label in PRINT_POOLS.items():
+        pend = [dict(p, missed=missed.get(p["key"])) for p in parts if p["pool"] == pool and p["key"] not in placed]
+        pend.sort(key=lambda r: (not r["missed"], not r["c"]["urgent"], r.get("arrived") or ""))
+        pools.append(dict(pool=pool, label=label, pending=pend, groups=group_by_client(pend),
+                          printers=[b for b in boards if b["machine"]["pool"] == pool]))
+    return dict(pools=pools, boards=boards, count=len([p for p in parts if p["key"] not in placed]))
+
+
+PRINT_PLATFORM = dict(rect=(228.0, 128.0), margin=0.04, gap=2.0)   # Riton RXDent-L230: 228 × 128 mm
+
+
+def print_pieces(part, ci):
+    """Amprentele fișierelor de printat ale unei părți (model/machetă sau gingie)."""
+    c = part["c"]
+    fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
+          if (f["filename"] or "").lower().endswith((".stl", ".zip"))]
+    des = [f for f in fs if f["kind"] == "design"]
+    fs = des or fs
+    gum = part["key"].endswith(":g")
+    fs = [f for f in fs if bool(GUM_RE.search(f["filename"] or "")) == gum]
+    loose = {f["filename"].lower() for f in fs if f["filename"].lower().endswith(".stl")}
+    out = []
+    for f in fs:
+        for n, fp in enumerate(file_footprint(f, c["id"], loose)):
+            if fp and not fp.get("err"):
+                out.append(dict(id=f"{part['key']}|{f['id']}:{n}", mask=platform_pack.decode(fp), key=part["key"]))
+    return out, fs
+
+
+def pack_print(parts):
+    pieces, colors, ci, missing = [], {}, {}, []
+    for p in parts:
+        cl = p["client"] if not p["lab"] else "1LAB · " + (p.get("sub") or "")
+        if cl not in ci:
+            ci[cl] = PLAT_COLORS[len(ci) % len(PLAT_COLORS)]
+        pcs, fs = print_pieces(p, ci)
+        if not pcs:
+            missing.append(dict(code=p["c"]["code"], why=est_reason(p["c"], fs)))
+        for x in pcs:
+            colors[x["id"]] = ci[cl]
+        pieces += pcs
+    res = platform_pack.pack(pieces, **PRINT_PLATFORM)
+    left_keys = sorted({x.split("|")[0] for x in res["left"]})
+    return res, colors, missing, left_keys
+
+
+@app.route("/cam/printare/platforma")
+@perm_required("production")
+def print_platform():
+    """Ocuparea platformelor printerelor (228 × 128 mm). a=<id printer>:<cheie>,<cheie>;… — sau auto=1: împarte singur
+    lucrările bifate pe printerele libere din coadă, în ordine (ce nu încape pe primul trece pe al doilea…)."""
+    pool = request.args.get("pool", "model")
+    rows = [r for r in batch_rows() if "Printare" in r["materials"]]
+    pb = printer_board(rows)
+    pl = next((x for x in pb["pools"] if x["pool"] == pool), None) or abort(404)
+    by_key = {p["key"]: p for p in pl["pending"]}
+    free = [b["machine"]["id"] for b in pl["printers"] if not b["cur"]]
+    assign = {}
+    if request.args.get("auto"):
+        rest = [k for k in request.args.get("k", "").split(",") if k in by_key]
+        for mid in free:
+            if not rest:
+                break
+            # cele mai multe lucrări din capul cozii (urgente, apoi cele mai vechi) care încap întregi pe platformă
+            lo, hi = 0, len(rest)
+            while lo < hi:
+                mid_n = (lo + hi + 1) // 2
+                if pack_print([by_key[k] for k in rest[:mid_n]])[3]:
+                    hi = mid_n - 1
+                else:
+                    lo = mid_n
+            if lo == 0:      # prima lucrare nu încape nici singură: o lăsăm, încercăm restul
+                rest = rest[1:]
+                continue
+            for k in rest[:lo]:
+                assign[k] = mid
+            rest = rest[lo:]
+    else:
+        for grp in request.args.get("a", "").split(";"):
+            if ":" not in grp:
+                continue
+            mid, _, ks = grp.partition(":")
+            if mid.isdigit():
+                for k in ks.split(","):
+                    if k in by_key:
+                        assign[k] = int(mid)
+    out = {}
+    for b in pl["printers"]:
+        mid = b["machine"]["id"]
+        ks = [k for k, v in assign.items() if v == mid]
+        res, colors, missing, left = pack_print([by_key[k] for k in ks])
+        out[str(mid)] = dict(pct=res["pct"], img=platform_pack.png(res, colors), left=len(res["left"]), left_codes=[by_key[k]["c"]["code"] for k in left],
+                             missing=missing, n=len(ks))
+    return jsonify(printers=out, assign={k: v for k, v in assign.items()})
+
+
+def release_keys(keys, printing=False):
+    """Predă etapa CAM a lucrărilor bifate (din șarje). La printare, o lucrare cu model și gingie se predă
+    abia când au ieșit amândouă; până atunci partea eliberată se ține minte."""
+    me, ok, fail = dict(g.user), 0, []
+    for key in keys:
+        parts = key.split(":")
+        gum = len(parts) == 4 and parts[3] == "g"
+        parts = parts[:3]
+        if len(parts) != 3 or not all(p.isdigit() for p in parts):
+            continue
+        base = ":".join(parts)
+        if printing or gum:
+            # printare pe părți (model + gingie): marcăm partea; predăm când nu mai rămâne nicio parte la printat
+            ex("DELETE FROM print_rel WHERE key=?", (key,))
+            ex("INSERT INTO print_rel (key) VALUES (?)", (key,))
+            c0 = q(BOARD_SQL + " WHERE c.id=?", (int(parts[0]),), one=True)
+            if c0 and print_parts([dict(key=base, c=c0, lab=c0["division"] == "lab", work="", client="")]):
+                ok += 1
+                continue
+        cid, item, step = (int(p) for p in parts)
+        with app.test_request_context(method="POST", data={"item": item, "step": step, "action": "done", "next": "/"}):
+            g.user = me
+            try:
+                _case_step(cid)
+            except Exception as e:  # noqa: BLE001
+                app.logger.warning("șarjă: predarea %s a eșuat: %r", cid, e)
+        if q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (cid, item, step), one=True):
+            ok += 1
+            ex("UPDATE cam_defects SET resolved=1 WHERE case_id=? AND item_id=? AND step_id=? AND resolved=0", (cid, item, step))
+            ex("DELETE FROM print_rel WHERE key LIKE ?", (base + "%",))
+        else:
+            c = q("SELECT code FROM cases WHERE id=?", (cid,), one=True)
+            fail.append(c["code"] if c else str(cid))
+    return ok, fail
 
 
 @app.route("/cam/sarje", methods=["GET", "POST"])
@@ -5812,7 +6019,8 @@ def cam_batches():
             return redirect(url_for("cam_batches", m=mat))
         if action == "defect":
             key = request.form.get("key", "")
-            parts = key.split(":")
+            parts = key.split(":")[:3]
+            key = ":".join(parts)
             if len(parts) == 3 and all(p.isdigit() for p in parts):
                 reason = request.form.get("reason", "").strip()[:300] or "defect la verificare"
                 ex("INSERT INTO cam_defects (case_id, item_id, step_id, reason, by_id) VALUES (?,?,?,?,?)",
@@ -5824,25 +6032,54 @@ def cam_batches():
                 drop_from_shifts(key)
                 cc = q("SELECT code FROM cases WHERE id=?", (int(parts[0]),), one=True)
                 flash(f"{cc['code'] if cc else 'Piesa'} trimisă la refacere: a ieșit din tura ei și apare la „Tura următoare”, marcată ↻ refacere.", "ok")
-        elif action == "done":
-            me, ok, fail = dict(g.user), 0, []
-            for key in request.form.getlist("sel"):
-                parts = key.split(":")
-                if len(parts) != 3 or not all(p.isdigit() for p in parts):
-                    continue
-                cid, item, step = (int(p) for p in parts)
-                with app.test_request_context(method="POST", data={"item": item, "step": step, "action": "done", "next": "/"}):
-                    g.user = me
-                    try:
-                        _case_step(cid)
-                    except Exception as e:
-                        app.logger.warning("șarjă: predarea %s a eșuat: %r", cid, e)
-                if q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (cid, item, step), one=True):
-                    ok += 1
-                    ex("UPDATE cam_defects SET resolved=1 WHERE case_id=? AND item_id=? AND step_id=? AND resolved=0", (cid, item, step))
+        elif action in ("pstart", "prelease", "pextend"):
+            pm = q("SELECT * FROM machines WHERE id=? AND active=1 AND COALESCE(pool,'')!=''", (request.form.get("printer", type=int),), one=True)
+            if not pm:
+                return redirect(url_for("cam_batches", m="Printare"))
+            busy = q("SELECT * FROM machine_shifts WHERE machine_id=? AND status='in' ORDER BY id DESC LIMIT 1", (pm["id"],), one=True)
+            pb = printer_board([r for r in batch_rows() if "Printare" in r["materials"]])
+            if action == "pstart":
+                pend = {p["key"] for pl in pb["pools"] if pl["pool"] == pm["pool"] for p in pl["pending"]}
+                sel = [k for k in pend if request.form.get("p_" + k) == str(pm["id"])]
+                custom = (request.form.get(f"dh_{pm['pool']}", 0, type=int) or 0) * 60 + (request.form.get(f"dm_{pm['pool']}", 0, type=int) or 0)
+                dur = custom or request.form.get(f"dur_{pm['pool']}", type=int) or 0
+                if busy:
+                    flash(f"{pm['name']} printează deja: eliberează întâi printul de pe el.", "error")
+                elif not sel:
+                    flash("Bifează lucrările puse la print.", "error")
+                elif not 0 < dur <= 24 * 60:
+                    flash("Alege cât durează printul (ex. 2 h) ca să pornească cronometrul.", "error")
                 else:
-                    c = q("SELECT code FROM cases WHERE id=?", (cid,), one=True)
-                    fail.append(c["code"] if c else str(cid))
+                    slot = now_local().strftime("%Y-%m-%d %H:%M")
+                    ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by, extra, sinter_end)
+                          VALUES (?,?,'in',?,'[]',?,1,?)""", (pm["id"], slot, json.dumps(sel), g.user["id"], utc_plus(dur)))
+                    for k in sel:
+                        log_event(int(k.split(":")[0]), f"Pus la print pe {pm['name']} · {slot[11:]}" + (" (gingie)" if k.endswith(":g") else ""))
+                        cc = q(BOARD_SQL + " WHERE c.id=?", (int(k.split(":")[0]),), one=True)
+                        if cc:
+                            mark_in_production(cc)
+                    flash(f"▶ Print pornit pe {pm['name']}: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}, gata la {(now_local() + timedelta(minutes=dur)):%H:%M}.", "ok")
+            elif action == "pextend" and busy:
+                base = max(datetime.fromisoformat(busy["sinter_end"] or datetime.utcnow().isoformat(" ")[:19]), datetime.utcnow())
+                ex("UPDATE machine_shifts SET sinter_end=? WHERE id=?", ((base + timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M:%S"), busy["id"]))
+            elif action == "prelease" and busy:
+                keys = json.loads(busy["keys"] or "[]")
+                good = [k for k in request.form.getlist(f"ok_{busy['id']}") if k in keys]
+                miss = [k for k in keys if k not in good]
+                ok, fail = release_keys(good, printing=True)
+                ex("UPDATE machine_shifts SET status='done', keys=?, left_keys=?, out_by=?, out_at=datetime('now') WHERE id=?",
+                   (json.dumps(good), json.dumps(miss), g.user["id"], busy["id"]))
+                for k in miss:
+                    log_event(int(k.split(":")[0]), f"Neprintat pe {pm['name']} (print {busy['slot_at'][11:]}) · înapoi la coadă")
+                msg = f"✓ Eliberate de pe {pm['name']}: {ok}."
+                if miss:
+                    msg += f" Neprintate: {len(miss)} — s-au întors primele în coadă, marcate roșu."
+                flash(msg, "ok")
+                if fail:
+                    flash("Nu s-au putut preda: " + ", ".join(fail[:8]) + ". Deschide cazul ca să vezi de ce.", "error")
+            return redirect(url_for("cam_batches", m="Printare"))
+        elif action == "done":
+            ok, fail = release_keys(request.form.getlist("sel"), printing=(mat == "Printare" and bool(printers())))
             if ok:
                 flash(f"✓ Eliberate: {ok} {'lucrare' if ok == 1 else 'lucrări'}.", "ok")
             if fail:
@@ -5870,8 +6107,9 @@ def cam_batches():
     fix_today = sum(w["defects"] for w in prod.values() if w["material"] == mat)
     m = machine_for(mat)
     board = machine_board(m, sel) if m else None
+    pboard = printer_board(sel) if mat == "Printare" and printers() else None
     return render_template("cam_batches.html", tabs=tabs, counts=counts, fixes=fixes, mat=mat, groups=groups,
-                           done_today=done_today, fix_today=fix_today, left=counts[mat], board=board)
+                           done_today=done_today, fix_today=fix_today, left=counts[mat], board=board, pboard=pboard)
 
 
 @app.route("/rapoarte/productie-cam")

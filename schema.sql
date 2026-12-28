@@ -462,3 +462,9 @@ CREATE TABLE IF NOT EXISTS case_seen (
   seen_at TEXT NOT NULL,
   PRIMARY KEY (user_id, case_id)
 );
+
+-- Printare 3D: partea (model sau gingie „:g”) a unei lucrări deja eliberată de pe printer, cât așteaptă cealaltă parte
+CREATE TABLE IF NOT EXISTS print_rel (
+  key TEXT PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT (datetime('now'))
+);
