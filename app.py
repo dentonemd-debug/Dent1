@@ -8029,7 +8029,7 @@ def admin_steps():
         first = f.get("step", "").strip()[:80] or (name[:80] if cur_div() == "cam" else "")
         if first:
             ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency) VALUES (?,?,0,?,?,?)",
-               (wt_id, first, parse_price(f.get("price")), f.get("sunit") if f.get("sunit") in OP_UNITS else "dinte",
+               (wt_id, first, parse_price(f.get("price")), f.get("sunit") if f.get("sunit") in STEP_UNITS else "dinte",
                 f.get("scur") if f.get("scur") in CURRENCIES else "EUR"))
         elif cur_div() == "lab":
             insert_flow(get_db(), wt_id, suggest_flow(name))
@@ -8199,7 +8199,7 @@ def admin_steps_edit(wt_id):
         action = f.get("action")
         steps = q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (wt_id,))
         price = parse_price(f.get("price"))
-        unit = f.get("unit") if f.get("unit") in OP_UNITS else "dinte"
+        unit = f.get("unit") if f.get("unit") in STEP_UNITS else "dinte"
         if action == "rename":
             name = f.get("wt_name", "").strip()[:120]
             if not name:
@@ -8229,7 +8229,7 @@ def admin_steps_edit(wt_id):
                     continue
                 nm = f.get(f"name_{st['id']}", "").strip()[:80] or st["name"]
                 pr = parse_price(f.get(f"price_{st['id']}"))
-                un = f.get(f"unit_{st['id']}") if f.get(f"unit_{st['id']}") in OP_UNITS else st["unit"]
+                un = f.get(f"unit_{st['id']}") if f.get(f"unit_{st['id']}") in STEP_UNITS else st["unit"]
                 cu = f.get(f"cur_{st['id']}") if f.get(f"cur_{st['id']}") in CURRENCIES else st["currency"]
                 dp = (int(f.get(f"dept_{st['id']}")) if (f.get(f"dept_{st['id']}") or "").isdigit() else None) \
                     if f"dept_{st['id']}" in f else st["dept_id"]
@@ -8241,7 +8241,7 @@ def admin_steps_edit(wt_id):
             if added:
                 ex("INSERT INTO work_steps (work_type_id, name, pos, price, unit, currency, dept_id) VALUES (?,?,?,?,?,?,?)",
                    (wt_id, added, (steps[-1]["pos"] + 1) if steps else 0, parse_price(f.get("new_price")),
-                    f.get("new_unit") if f.get("new_unit") in OP_UNITS else "dinte",
+                    f.get("new_unit") if f.get("new_unit") in STEP_UNITS else "dinte",
                     f.get("new_cur") if f.get("new_cur") in CURRENCIES else "EUR",
                     int(f.get("new_dept")) if (f.get("new_dept") or "").isdigit() else None))
             msg = [f"{changed} etape modificate" if changed else "", f"etapa „{added}” adăugată" if added else ""]
