@@ -45,6 +45,7 @@
       <td class="m-code"><div class="th-cell">{{ thumb(r) }}<div><a href="{{ url_for('case_detail', case_id=r.c.id) }}"><b>{{ r.c.code }}</b></a>{% if r.c.urgent %} <span class="badge" style="background:#A8213F;color:#fff">URGENT</span>{% endif %}{{ taker(r) }}</div></div>
         {% if r.lab %} <span class="bt-lab">DE LA 1LAB</span>{% endif %}</td>
       <td class="m-work">{{ r.work }}<div class="muted small">{% if r.c.patient_code %}<b class="bt-pat">{{ r.c.patient_code }}</b> · {% endif %}{{ r.sub if r.lab else r.client }} · {{ r.files_n }} {{ 'fișier' if r.files_n == 1 else 'fișiere' }}</div>
+        {% if r.reprint %}<div class="sh-tag sh-redo">↻ reprint: „{{ r.reprint.reason }}” · cerut de {{ r.reprint.req_name or '—' }}</div>{% endif %}
         {% if r.missed %}<div class="sh-tag sh-redo">↻ neprintat la {{ r.missed }}</div>{% endif %}
         {% if r.defect %}<div class="sh-tag sh-redo">↻ refacere: „{{ r.defect.reason }}”</div>{% endif %}</td>
       <td class="nowrap m-in" title="{{ r.arrived }}"><b>{{ (r.arrived_label or '—')|replace('intrat ', '') }}</b></td>

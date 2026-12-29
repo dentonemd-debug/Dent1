@@ -468,3 +468,17 @@ CREATE TABLE IF NOT EXISTS print_rel (
   key TEXT PRIMARY KEY,
   at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Reprint: un singur fișier de printat din nou (ex. un model cu defect descoperit după eliberare), fără să se refacă etapa
+CREATE TABLE IF NOT EXISTS print_redo (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+  file_id INTEGER NOT NULL,
+  filename TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL DEFAULT '',
+  requested_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  status TEXT NOT NULL DEFAULT 'open',
+  done_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  done_at TEXT
+);

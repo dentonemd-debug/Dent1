@@ -3319,7 +3319,8 @@ def case_detail(case_id):
         tooth_color = {t: ITEM_COLORS[0] for t in teeth_set(c["teeth"])}
     reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
                    WHERE r.case_id=? ORDER BY r.id""", (case_id,))
-    return render_template("case_detail.html", c=c, mods_new=mods_new, qc_who=qc_who, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
+    reprints = {r["file_id"]: r for r in q("SELECT p.*, u.name AS req_name FROM print_redo p LEFT JOIN users u ON u.id=p.requested_by WHERE p.case_id=? AND p.status='open'", (case_id,))} if is_lab() else {}
+    return render_template("case_detail.html", c=c, reprints=reprints, mods_new=mods_new, qc_who=qc_who, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
                            techs=techs, stock=stock, models=models, tex_files=tex_files, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
@@ -4850,7 +4851,27 @@ def batch_rows():
         cid, item = (int(x) for x in r["key"].split(":")[:2])
         r["arrived"] = _local_str(last.get((cid, item)) or r["c"]["created_at"])
         r["arrived_label"] = arrived_label(r["arrived"], today_s)
+    # Reprint: fișiere trimise din nou la printare din lista de fișiere a cazului (fără refacerea etapei)
+    for p in q("""SELECT p.*, u.name AS req_name FROM print_redo p LEFT JOIN users u ON u.id=p.requested_by
+                  WHERE p.status='open' ORDER BY p.id"""):
+        c = q(BOARD_SQL + " WHERE c.id=?", (p["case_id"],), one=True)
+        if not c:
+            continue
+        lab = c["division"] == "lab"
+        arr = _local_str(p["created_at"])
+        rows.append(dict(key=f"r:{p['id']}", c=c, lab=lab, client="1LAB" if lab else cam_client_label(c),
+                         sub=(c["clinic"] or c["doctor_name"] or "") if lab else "", taken=False, taker=None,
+                         work=f"↻ Reprint · {p['filename']}", qty="1", materials=["Printare"], defect=None,
+                         reprint=dict(p), arrived=arr, arrived_label=arrived_label(arr, today_s)))
     return rows
+
+
+def key_case(k):
+    """Id-ul cazului dintr-o cheie de șarjă („caz:element:etapă[:g]” sau „r:<reprint>”)."""
+    if k.startswith("r:"):
+        r = q("SELECT case_id FROM print_redo WHERE id=?", (int(k[2:]) if k[2:].isdigit() else 0,), one=True)
+        return r["case_id"] if r else None
+    return int(k.split(":")[0]) if k.split(":")[0].isdigit() else None
 
 
 def cam_production(start, end):
@@ -5679,7 +5700,15 @@ def shift_files_zip():
         t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode()
         return re.sub(r"[^A-Za-z0-9.]+", "-", t).strip("-.")[:n] or "x"
 
-    ids = sorted({int(k.split(":")[0]) for k in request.args.get("k", "").split(",") if k.split(":")[0].isdigit()})
+    ks = [k for k in request.args.get("k", "").split(",") if k]
+    ids = {int(k.split(":")[0]) for k in ks if k.split(":")[0].isdigit()}
+    only = {}      # reprint: doar fișierul cerut (dacă lucrarea nu e și întreagă în tură)
+    for k in ks:
+        if k.startswith("r:") and k[2:].isdigit():
+            p = q("SELECT case_id, file_id FROM print_redo WHERE id=?", (int(k[2:]),), one=True)
+            if p and p["case_id"] not in ids:
+                only.setdefault(p["case_id"], set()).add(p["file_id"])
+    ids = sorted(ids | set(only))
     pool = request.args.get("pool", "")
     dest = request.args.get("dest", "")
     dest = dest if dest in file_dest.DESTS else ""
@@ -5697,7 +5726,9 @@ def shift_files_zip():
             dm = sort_case_files(q("SELECT * FROM cases WHERE id=?", (cid,), one=True)) if dest else {}
             if dm:    # doar ce merge la utilajul turei (și ce n-a putut fi împărțit)
                 fl = [f for f in fl if f["id"] not in dm or dm[f["id"]][0] in (dest, file_dest.UNSORTED)]
-            if pool == "gingie":
+            if cid in only:
+                fl = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (cid,)) if f["id"] in only[cid]]
+            elif pool == "gingie":
                 fl = [f for f in fl if GUM_RE.search(f["filename"] or "")]
             elif pool == "model":
                 fl = [f for f in fl if not GUM_RE.search(f["filename"] or "")]
@@ -5754,6 +5785,35 @@ def machines_admin():
     return render_template("admin/machines.html", machines=ms, days=WEEKDAYS_RO, materials=CAM_MATERIALS[:-1])
 
 
+@app.route("/fisiere/<int:file_id>/reprint", methods=["POST"])
+@perm_required("production")
+def file_reprint(file_id):
+    """Un singur fișier (ex. un model cu defect descoperit după eliberare) trimis din nou la printare.
+    Etapa nu se reface și nu se plătește din nou; apare în Șarje → Printare marcat „↻ Reprint”."""
+    f = q("SELECT * FROM files WHERE id=?", (file_id,), one=True) or abort(404)
+    c = get_case_or_404(f["case_id"])
+    if not is_lab():
+        abort(403)
+    back = url_for("case_detail", case_id=c["id"]) + "#fisiere"
+    if request.form.get("act") == "anuleaza":
+        ex("UPDATE print_redo SET status='anulat' WHERE file_id=? AND status='open'", (file_id,))
+        log_event(c["id"], f"Reprint anulat: {f['filename']}")
+        flash(f"Reprintul pentru {f['filename']} a fost anulat.", "ok")
+        return redirect(back)
+    if q("SELECT 1 FROM print_redo WHERE file_id=? AND status='open'", (file_id,), one=True):
+        flash("Fișierul e deja în coada de reprint.", "error")
+        return redirect(back)
+    reason = request.form.get("reason", "").strip()[:300]
+    if not reason:
+        flash("Scrie de ce se reprintează (ex. model deformat).", "error")
+        return redirect(back)
+    ex("INSERT INTO print_redo (case_id, file_id, filename, reason, requested_by) VALUES (?,?,?,?,?)",
+       (c["id"], file_id, f["filename"], reason, g.user["id"]))
+    log_event(c["id"], f"↻ Reprint cerut: {f['filename']} — {reason}")
+    flash(f"↻ {f['filename']} a fost trimis la reprint. Îl găsești în Șarje → Printare.", "ok")
+    return redirect(back)
+
+
 # ---------- Printare 3D: printere cu șarje la cerere (#1, #2 rășină V3 pentru modele/machete · #3 gingie) ----------
 GUM_RE = re.compile(r"gingiv|gingie|gum", re.I)
 PRINT_POOLS = {"model": "Rășină V3 · modele și machete", "gingie": "Gingie"}
@@ -5775,6 +5835,9 @@ def print_parts(rows):
     rel = {r["key"] for r in q("SELECT key FROM print_rel")}
     out = []
     for r in rows:
+        if r.get("reprint"):
+            out.append(dict(r, pool="gingie" if GUM_RE.search(r["reprint"]["filename"]) else "model", base=r["key"], files_n=1))
+            continue
         fs = files.get(r["c"]["id"], [])
         if r["lab"]:
             fs = [f for f in fs if f["kind"] == "design"] or fs
@@ -5831,7 +5894,10 @@ def print_pieces(part, ci):
     des = [f for f in fs if f["kind"] == "design"]
     fs = des or fs
     gum = part["key"].endswith(":g")
-    fs = [f for f in fs if bool(GUM_RE.search(f["filename"] or "")) == gum]
+    if part.get("reprint"):
+        fs = [f for f in q("SELECT * FROM files WHERE id=?", (part["reprint"]["file_id"],))]
+    else:
+        fs = [f for f in fs if bool(GUM_RE.search(f["filename"] or "")) == gum]
     loose = {f["filename"].lower() for f in fs if f["filename"].lower().endswith(".stl")}
     out = []
     for f in fs:
@@ -5913,6 +5979,13 @@ def release_keys(keys, printing=False):
     abia când au ieșit amândouă; până atunci partea eliberată se ține minte."""
     me, ok, fail = dict(g.user), 0, []
     for key in keys:
+        if key.startswith("r:"):
+            p = q("SELECT * FROM print_redo WHERE id=? AND status='open'", (int(key[2:]) if key[2:].isdigit() else 0,), one=True)
+            if p:
+                ex("UPDATE print_redo SET status='done', done_by=?, done_at=datetime('now') WHERE id=?", (me["id"], p["id"]))
+                log_event(p["case_id"], f"Reprint gata: {p['filename']}")
+                ok += 1
+            continue
         parts = key.split(":")
         gum = len(parts) == 4 and parts[3] == "g"
         parts = parts[:3]
@@ -6062,10 +6135,14 @@ def cam_batches():
                     ex("""INSERT INTO machine_shifts (machine_id, slot_at, status, keys, left_keys, loaded_by, extra, sinter_end)
                           VALUES (?,?,'in',?,'[]',?,1,?)""", (pm["id"], slot, json.dumps(sel), g.user["id"], utc_plus(dur)))
                     for k in sel:
-                        log_event(int(k.split(":")[0]), f"Pus la print pe {pm['name']} · {slot[11:]}" + (" (gingie)" if k.endswith(":g") else ""))
-                        cc = q(BOARD_SQL + " WHERE c.id=?", (int(k.split(":")[0]),), one=True)
-                        if cc:
-                            mark_in_production(cc)
+                        kc = key_case(k)
+                        if not kc:
+                            continue
+                        log_event(kc, f"Pus la print pe {pm['name']} · {slot[11:]}" + (" (gingie)" if k.endswith(":g") else " (reprint)" if k.startswith("r:") else ""))
+                        if not k.startswith("r:"):
+                            cc = q(BOARD_SQL + " WHERE c.id=?", (kc,), one=True)
+                            if cc:
+                                mark_in_production(cc)
                     flash(f"▶ Print pornit pe {pm['name']}: {len(sel)} {'lucrare' if len(sel) == 1 else 'lucrări'}, gata la {(now_local() + timedelta(minutes=dur)):%H:%M}.", "ok")
             elif action == "pextend" and busy:
                 base = max(datetime.fromisoformat(busy["sinter_end"] or datetime.utcnow().isoformat(" ")[:19]), datetime.utcnow())
@@ -6078,7 +6155,8 @@ def cam_batches():
                 ex("UPDATE machine_shifts SET status='done', keys=?, left_keys=?, out_by=?, out_at=datetime('now') WHERE id=?",
                    (json.dumps(good), json.dumps(miss), g.user["id"], busy["id"]))
                 for k in miss:
-                    log_event(int(k.split(":")[0]), f"Neprintat pe {pm['name']} (print {busy['slot_at'][11:]}) · înapoi la coadă")
+                    if key_case(k):
+                        log_event(key_case(k), f"Neprintat pe {pm['name']} (print {busy['slot_at'][11:]}) · înapoi la coadă")
                 msg = f"✓ Eliberate de pe {pm['name']}: {ok}."
                 if miss:
                     msg += f" Neprintate: {len(miss)} — s-au întors primele în coadă, marcate roșu."

@@ -166,6 +166,13 @@
             <select name="dest" onchange="this.form.submit()" title="Mută la alt grup"><option value="">Mută…</option>
               {% for d in FILE_GROUPS %}<option value="{{ d }}">{{ FILE_GROUP_LABEL[d] }}</option>{% endfor %}
               {% if f.why == 'mutat manual' %}<option value="auto">↺ Din nou automat</option>{% endif %}</select></form>{% endif %}
+          {% if is_lab() and can('production') and f.filename.lower().endswith(('.stl', '.3mf', '.obj', '.ply')) %}
+            {% set rp = reprints.get(f.id) %}
+            {% if rp %}<form class="inline" method="post" action="{{ url_for('file_reprint', file_id=f.id) }}" title="Cerut de {{ rp.req_name or '—' }}: {{ rp.reason }} · apasă ca să anulezi"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="fd-reprint" name="act" value="anuleaza" onclick="return confirm('Anulezi reprintul pentru {{ f.filename|e }}?')">↻ la reprint ✕</button></form>
+            {% else %}<form class="inline fd-rp" method="post" action="{{ url_for('file_reprint', file_id=f.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="reason">
+              <button class="btn sm" title="Printează din nou doar acest fișier (etapa nu se reface)" onclick="var r=prompt('De ce se reprintează {{ f.filename|e }}?\n(ex. model deformat, bază crăpată)');if(!r)return false;this.form.reason.value=r">↻ Reprint</button></form>{% endif %}
+          {% endif %}
           <a class="btn sm" href="{{ url_for('file_download', file_id=f.id) }}">Descarcă</a>
           {% if f.uploader_id == g.user.id or g.user.role == 'admin' %}
           <form class="inline" method="post" action="{{ url_for('file_delete', file_id=f.id) }}" data-confirm="Ștergi fișierul {{ f.filename }}?">

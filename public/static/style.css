@@ -1026,3 +1026,5 @@ tr.pr-miss td{background:#fdf1f3}.btn.dis{opacity:.5;cursor:not-allowed}
 .pr-pick span{display:inline-block;min-width:28px;text-align:center;padding:3px 6px;border:1px solid #d6d3ca;border-radius:6px;font-size:12px;font-weight:600}
 .pr-pick input:checked+span{background:#111;color:#fff;border-color:#111}.pr-pick input:disabled+span{opacity:.35;cursor:not-allowed}
 .plat-bar .pr-fill{height:100%;width:0;border-radius:4px;transition:width .3s}
+.fd-reprint{display:inline-block;font-size:12px;font-weight:600;color:#A8213F;background:#fdf1f3;border-radius:6px;padding:3px 7px;margin-right:2px}
+.fd-reprint{border:0;cursor:pointer;white-space:nowrap}.fd-rp .btn{white-space:nowrap}
