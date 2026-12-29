@@ -492,3 +492,19 @@ CREATE TABLE IF NOT EXISTS login_fail (
 );
 CREATE INDEX IF NOT EXISTS idx_login_fail_email ON login_fail(email, at);
 CREATE INDEX IF NOT EXISTS idx_login_fail_ip ON login_fail(ip, at);
+
+-- 1LAB CAD Separare: separările bară titan / zirconiu (fișierele stau în Blob, sub sep/<id>/)
+CREATE TABLE IF NOT EXISTS sep_jobs (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'simpla',
+  wax_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'nou',
+  stage TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  zip_name TEXT NOT NULL DEFAULT '',
+  report TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sep_jobs_created ON sep_jobs(created_at);

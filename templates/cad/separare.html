@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1LAB CAD Separare</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg0:#0e0f12;--bg1:#15161a;--bg2:#1a1b20;--bg3:#202227;--bg4:#2a2d33;--line:#25272d;--line2:#2f3239;--ink:#ecebe8;--ink2:#b7bac1;--mute:#8b8f97;--acc:#a11d33;--acc2:#c8324c;--acc3:#2a1419;--ok:#5fc48f;--warn:#f2c230}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg0);color:var(--ink);font:13px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;display:grid;grid-template-rows:48px minmax(0,1fr) 28px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:34px;padding:0 14px;border-radius:8px;background:var(--bg3);border:1px solid #3a3e46;font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){background:var(--bg4)}
+.btn.pri{background:var(--acc);border-color:#b8273f;color:#fff;font-weight:600}
+.btn.pri:hover:not(:disabled){background:#b3223b}
+.btn.sm{height:28px;padding:0 10px;font-size:12px}
+.btn.w{width:100%}
+.ibtn{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;color:var(--ink2)}
+.ibtn:hover{background:var(--bg3);color:var(--ink)}
+.ibtn.on{background:var(--acc3);color:#ffd6dd;box-shadow:inset 0 0 0 1px #6b1a29}
+.hint{color:var(--mute);font-size:12px}
+.top{display:flex;align-items:center;gap:6px;padding:0 12px 0 16px;background:var(--bg1);border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:7px;margin-right:14px;user-select:none}
+.logo i{width:7px;height:7px;background:var(--acc2)}
+.logo b{font-weight:700;font-size:16px;letter-spacing:.05em}
+.logo span{font-size:11px;font-weight:600;color:var(--mute);letter-spacing:.14em}
+.logo em{font-style:normal;font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--acc3);color:#ffb8c5;margin-left:4px}
+.top .sp{flex:1}
+.vsep{width:1px;height:22px;background:var(--line2);margin:0 6px}
+main{display:grid;grid-template-columns:310px minmax(0,1fr) 330px;min-height:0}
+aside{background:var(--bg1);overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#33373f transparent}
+#left{border-right:1px solid var(--line)}
+#right{border-left:1px solid var(--line);display:flex;flex-direction:column}
+.grp{padding:14px 14px 10px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.gh{display:flex;align-items:center;gap:8px}
+.gh b{font-size:13px}
+.gh small{color:var(--mute);font-size:11.5px}
+.gh .tag{font-size:10.5px;font-weight:600;letter-spacing:.06em;padding:2px 7px;border-radius:9px}
+.tag.ref{background:#22262c;color:#c9ccd1}.tag.tgt{background:#3a2a16;color:#f0b46a}
+.gh .btn{margin-left:auto}
+.drop{border:1.5px dashed #33373f;border-radius:10px;padding:12px;text-align:center;color:var(--mute);font-size:12px;transition:.15s}
+.drop.over{border-color:var(--acc2);background:#1b1215;color:var(--ink)}
+.row{display:grid;grid-template-columns:14px 26px 1fr auto;gap:6px;align-items:center;padding:6px 8px;border-radius:9px;border:1px solid transparent;cursor:pointer}
+.row:hover{background:var(--bg2)}
+.row.act{background:var(--acc3);border-color:#5a1a27}
+.row .dot{width:12px;height:12px;border-radius:4px;background:var(--c);box-shadow:inset 0 0 0 1px #0004}
+.row .dot.sc{background:conic-gradient(#e0a,#fa3,#3c9,#39f,#e0a)}
+.row .nm{display:grid;line-height:1.3}
+.row .nm b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm span{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .ops{display:flex;align-items:center;gap:2px}
+.row .ops .ibtn{width:26px;height:26px}
+.row .ops svg{width:15px;height:15px}
+.row .op{width:44px}
+.rms{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:8px;background:#1f3a2c;color:#9fdcbb}
+.rms.w{background:#3a2e14;color:var(--warn)}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:16px;margin:0;width:100%}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--acc2) var(--p,50%),#30333a var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#f1eeea;margin-top:-4.5px}
+input[type=range]::-moz-range-track{height:3px;background:#30333a}
+input[type=range]::-moz-range-progress{height:3px;background:var(--acc2)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#f1eeea}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);flex:none}
+.tabs button{height:42px;color:var(--mute);font-weight:500;border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc2)}
+.pane{display:none;padding:14px;gap:12px;overflow-y:auto}
+.pane.on{display:grid;align-content:start}
+.card{background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:12px;display:grid;gap:10px}
+.card>h3{margin:0;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;background:var(--bg0);border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg button{height:28px;border-radius:6px;color:var(--mute);font-size:12px;padding:0 6px}
+.seg button.on{background:var(--bg4);color:var(--ink)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:12.5px}
+.kv span:nth-child(odd){color:var(--ink2)}
+.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+.fl{display:grid;grid-template-columns:1fr 70px;gap:6px 10px;align-items:center;font-size:12.5px;color:var(--ink2)}
+.fl.w2{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
+.fl input[type=text]{background:var(--bg0);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:12.5px;padding:4px 6px;width:100%}
+.meas div{justify-content:space-between}.meas button{color:var(--mute);padding:0 4px}.meas button:hover{color:var(--ink)}
+.tagz{font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:8px;background:#123b38;color:#8fe3da}
+.fl input[type=number],select{background:var(--bg0);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:12.5px;padding:4px 6px;width:100%}
+.fl input[type=number]{text-align:right}
+.tgl{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink2);font-size:12.5px;cursor:pointer}
+.tgl input{appearance:none;width:32px;height:18px;border-radius:9px;background:#30333a;position:relative;cursor:pointer;flex:none;margin:0}
+.tgl input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#cfd1d5;transition:.15s}
+.tgl input:checked{background:var(--acc)}.tgl input:checked::after{left:16px;background:#fff}
+details>summary{cursor:pointer;color:var(--ink2);font-size:12px;font-weight:600;list-style:none}
+details>summary::before{content:"› ";display:inline-block;transition:.15s}
+details[open]>summary::before{transform:rotate(90deg)}
+details>div{display:grid;gap:8px;margin-top:8px}
+.pairs{display:grid;gap:4px;font-size:12px;font-variant-numeric:tabular-nums}
+.pairs div{display:flex;gap:8px;align-items:center}
+.pairs i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;background:var(--bg4)}
+.res{font-size:12.5px}
+.good{color:var(--ok)}.bad{color:var(--warn)}
+#vp{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 40%,#2a3038,#101317)}
+#vp canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
+#ov{pointer-events:none}
+.glass{background:#17181ce6;backdrop-filter:blur(16px);border:1px solid #ffffff14;border-radius:12px;box-shadow:0 10px 30px #0007}
+.vbar{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;z-index:3}
+.vbar .vsep{height:20px;margin:0 4px}
+.vbar .txt{font-size:11.5px;font-weight:600;padding:0 9px;width:auto}
+#legend{position:absolute;right:14px;top:62px;padding:10px 12px;display:none;gap:6px;width:92px;z-index:2}
+#legend.on{display:grid}
+#legend .bar{height:180px;width:14px;border-radius:4px}
+#legend .lg{display:grid;grid-template-columns:14px 1fr;gap:8px}
+#legend .tk{display:flex;flex-direction:column;justify-content:space-between;font-size:10.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+#tip{position:absolute;pointer-events:none;padding:4px 8px;font-size:12px;font-weight:600;display:none;z-index:4;border-radius:7px;font-variant-numeric:tabular-nums}
+#modeBar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:9px 14px;display:none;font-weight:500;z-index:3;border-color:#6b1a29}
+#empty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+#empty div{text-align:center;color:var(--ink2);display:grid;gap:6px;justify-items:center}
+#empty b{font-size:18px;color:var(--ink)}
+.status{display:flex;align-items:center;gap:18px;padding:0 16px;background:#121317;border-top:1px solid var(--line);font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;font-variant-numeric:tabular-nums}
+.status .r{margin-left:auto}
+#toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%) translateY(8px);background:#202328f2;border:1px solid var(--line2);padding:10px 16px;border-radius:9px;opacity:0;transition:.2s;pointer-events:none;z-index:60;font-weight:500;max-width:80vw}
+#toast.show{opacity:1;transform:translateX(-50%)}
+.modal{position:fixed;inset:0;background:#05060799;backdrop-filter:blur(3px);display:none;place-items:center;z-index:50}
+.modal.on{display:grid}
+.modal>div{width:min(460px,92vw);padding:22px;display:grid;gap:14px}
+.modal h2{margin:0;font-size:17px}
+.busy{position:fixed;inset:0;display:none;place-items:center;z-index:55;background:#05060766}
+.busy.on{display:grid}
+.busy div{padding:16px 20px;display:flex;gap:12px;align-items:center;font-weight:500}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--acc2);border-top-color:transparent;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+canvas.hist{width:100%;height:90px;display:block}
+html[lang=ru] .tabs button{font-size:12px;letter-spacing:-.15px}
+/* ===== ecranul pe 4 pași ===== */
+main{grid-template-columns:340px minmax(0,1fr) 320px}
+.sec{padding:14px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+.sec.drop-over{background:#1b1215}
+.step{display:flex;align-items:center;gap:8px;font-weight:600}
+.step i{width:22px;height:22px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-style:normal;font-size:12px;color:#fff;flex:none}
+.step .sh{font-weight:400;margin-left:auto;font-size:11.5px;color:var(--mute)}
+.drop2{border:1.5px dashed #4a3a40;border-radius:10px;padding:14px;text-align:center;color:var(--ink2);font-size:12px;background:#1b1215;cursor:pointer}
+.drop2:hover{border-color:var(--acc2)}
+.drop2 b{display:block;color:var(--ink);font-size:12.5px;margin-bottom:3px}
+.artbadge{position:absolute;left:14px;top:14px;padding:6px 10px;font-size:11px;font-weight:700;letter-spacing:.08em;color:#ffd6dd;z-index:3;display:none}
+.opt{font-weight:400;font-size:11px;color:var(--mute);margin-left:6px}
+.box .x{margin-left:auto;color:var(--mute);padding:4px}.box .x:hover{color:var(--ink)}
+.swapw{position:relative;height:0;z-index:2}
+.swapb{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:var(--bg3);border:1px solid #3a3e46;display:grid;place-items:center;color:var(--ink2);box-shadow:0 2px 10px #0008}
+.swapb:hover{background:var(--bg4);color:#fff;border-color:var(--acc2)}
+.tray{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fc{position:relative;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);padding:5px;cursor:pointer;user-select:none}
+.fc:hover{border-color:#454a53}
+.fc img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px;background:#14161a;pointer-events:none}
+.fc .fn{display:block;font-size:11px;font-weight:500;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc .fs{display:block;font-size:10.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc.sel{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2)}
+.fc.hid img{opacity:.3}
+.fc .th{position:relative}
+.fc .ck{position:absolute;top:5px;right:5px;width:19px;height:19px;border-radius:50%;background:#000a;border:1.5px solid #fff9;display:grid;place-items:center;font-size:11px;color:#fff;font-style:normal}
+.fc .ck.on{background:var(--acc2);border-color:var(--acc2)}
+.fc .mini{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);display:none;gap:1px;padding:2px;border-radius:8px;background:#0b0c0ee6;box-shadow:0 2px 8px #0008}
+.fc:hover .mini{display:flex}
+.fc .mini button{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:#cfd1d5}
+.fc .mini button:hover{background:#2a2d33;color:#fff}.fc .mini button[data-del]:hover{background:var(--acc);color:#fff}.fc .mini svg{width:13px;height:13px}
+.fc .ok{position:absolute;left:9px;bottom:42px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:7px;background:#1f3a2c;color:#9fdcbb}
+.fc.add{display:grid;place-items:center;border-style:dashed;color:var(--mute);font-size:12px;min-height:110px;text-align:center;padding:8px}
+.fc.add.wide{grid-column:1/-1;min-height:120px}
+.gbox{border:1px solid var(--line2);border-radius:12px;padding:8px;display:grid;gap:8px}
+.gbox.grp{border-color:#5a1a27;background:#1b1215}
+.gbox.act{box-shadow:0 0 0 1.5px var(--acc2);border-color:var(--acc2)}
+.gbox.dragover{outline:2px dashed var(--acc2)}
+.gh2{display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer}
+.gh2 b{font-size:12px}.gh2 .hint{font-size:11px}.gh2 button{margin-left:auto;color:var(--mute);font-size:11.5px}.gh2 button:hover{color:var(--ink)}
+.flow{display:grid;gap:8px}
+.box{border:1px solid var(--line2);border-radius:10px;padding:9px;display:flex;gap:9px;align-items:center;background:var(--bg0);min-height:58px}
+.box img{width:40px;height:40px;border-radius:6px;object-fit:cover;background:#14161a;flex:none}
+.box .t{display:grid;line-height:1.35;min-width:0}.box .t b{font-size:12.5px}.box .t span{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arrow{text-align:center;color:var(--mute);font-size:12px}
+.big{height:44px;font-size:14px}
+.res2{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:#13261c;border:1px solid #1f4a33}
+.res2.warn{background:#2b2312;border-color:#4d3d17}
+#ocLg .bar{height:8px;border-radius:4px}#ocLg .tk{display:flex;justify-content:space-between;font-size:10.5px;color:var(--mute);margin-top:3px}
+#ocRes{display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--bg0);border:1px solid var(--line)}#ocRes .rw{display:flex;justify-content:space-between;gap:8px;font-size:12.5px}#ocRes .rw span{color:var(--mute)}
+.res2 b{color:#9fdcbb;font-size:18px;white-space:nowrap;flex:none}
+#vp #toolPane canvas.hist{position:static;inset:auto;width:100%;height:90px}.res2.warn b{color:var(--warn)}
+.res2 span{font-size:12px;color:var(--ink2)}
+.rlist{display:grid;gap:6px;font-size:12.5px}
+.rlist div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--bg0);border:1px solid var(--line);cursor:pointer}
+.rlist div.act{border-color:var(--acc2)}
+.rlist .okc{color:var(--ok);font-weight:600;white-space:nowrap}.rlist .hint{white-space:nowrap}
+.lnk{color:var(--mute);font-size:12px;justify-self:start;padding:2px 0}.lnk:hover{color:var(--ink)}
+.tools{position:absolute;left:14px;top:50%;transform:translateY(-50%);display:grid;gap:2px;padding:4px;z-index:3}
+#toolPane{position:absolute;left:62px;top:50%;transform:translateY(-50%);width:300px;max-height:calc(100% - 120px);overflow:auto;padding:12px;display:none;z-index:4}
+#toolPane.on{display:grid;gap:10px}
+#toolPane .tp{display:none;gap:10px}#toolPane .tp.on{display:grid}
+#toolPane h3{margin:0;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between;align-items:center}
+#toolPane h3 button{color:var(--mute);font-size:14px}
+details.adv{padding:10px 14px}
+#expDlg>div{width:min(480px,94vw);max-height:90vh;overflow:auto}
+@media (max-width:1100px){main{grid-template-columns:260px minmax(0,1fr) 290px}}
+.btn .mi{display:none}
+#mtabs{display:none}
+/* ===== telefon: o secțiune pe ecran, comutată din bara de jos ===== */
+@media (max-width:820px){
+  body{grid-template-rows:48px minmax(0,1fr) 56px}
+  .status{display:none}
+  .top{padding:0 6px 0 10px;gap:2px}
+  .logo{margin-right:4px;gap:5px}.logo span,.logo em{display:none}
+  .top .btn.sm{width:34px;height:32px;padding:0}.top .btn .t{display:none}.top .btn .mi{display:block}
+  main{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)}
+  main>aside,main>#vp{display:none!important;grid-area:1/1}
+  body.mt-left #left,body.mt-vp #vp{display:block!important}
+  body.mt-right #right{display:flex!important}
+  #left,#right{border:0}
+  #mtabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg1);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  #mtabs button{display:grid;place-items:center;gap:2px;padding:6px 0;color:var(--mute);font-size:11px;font-weight:600}
+  #mtabs button.on{color:#ffd6dd}#mtabs button.on svg{color:var(--acc2)}
+  .vbar{top:8px;width:max-content;max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
+  .vbar{gap:0;padding:3px}.vbar .vsep{display:none}.vbar .ibtn{width:29px;height:30px}.vbar .ibtn.txt{width:auto;padding:0 5px;font-size:10.5px}
+  .tools{left:8px;top:auto;bottom:10px;transform:none;grid-auto-flow:column}
+  #toolPane{left:8px;right:8px;width:auto;top:auto;bottom:58px;transform:none;max-height:55%}
+  #legend{right:8px;top:54px;width:80px}#legend .bar{height:120px}
+  #modeBar{bottom:60px;max-width:calc(100% - 24px);font-size:12px;text-align:center}
+  .fc .mini{display:flex}
+}
+@media (hover:none){.fc .mini{display:flex}}
+
+
+/* macheta: elemente noi, în același stil */
+.step{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+.step i{font-style:normal;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;background:var(--acc3);color:#ffb8c5;font-size:11px}
+.step .sh{color:var(--mute);font-weight:400;font-size:11.5px;margin-left:auto}
+.sec{padding:14px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+.file{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:8px 10px;border-radius:9px;background:var(--bg2);border:1px solid var(--line2)}
+.file .ic{width:26px;height:26px;border-radius:7px;background:#2a2016;display:grid;place-items:center;color:#e3b768;font-size:10px;font-weight:700}
+.file>span:nth-child(2){overflow:hidden}.file b{display:block;font-weight:500;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file small{display:block;color:var(--mute);font-size:11px}
+.opt{display:grid;grid-template-columns:18px 1fr;gap:10px;padding:10px 11px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);cursor:pointer;text-align:left}
+.opt.on{border-color:#6b1a29;background:var(--acc3)}
+.opt .rd{width:16px;height:16px;border-radius:50%;border:2px solid #555b64;margin-top:2px}
+.opt.on .rd{border-color:var(--acc2);box-shadow:inset 0 0 0 3px var(--acc3);background:var(--acc2)}
+.opt b{font-weight:600;font-size:12.5px}.opt span{display:block;color:var(--mute);font-size:11.5px;line-height:1.4;margin-top:2px}
+.opt.dis{opacity:.45;cursor:default}
+.opt b{white-space:nowrap}.soon{font-size:10px;font-weight:600;padding:1px 6px;border-radius:8px;background:#22262c;color:#c9ccd1;margin-left:6px}
+.fld{display:grid;gap:5px}.fld label{font-size:11.5px;color:var(--mute)}
+.fld input{height:32px;border-radius:8px;border:1px solid #3a3e46;background:var(--bg0);color:var(--ink);padding:0 10px;font:inherit}
+#vp{position:relative;background:var(--bg0);overflow:hidden;display:grid;place-items:center}
+#vp img{max-width:94%;max-height:88%;object-fit:contain}
+.vtools{position:absolute;top:12px;left:12px;display:flex;gap:4px;background:var(--bg1);border:1px solid var(--line);border-radius:10px;padding:4px}
+.vtools .ibtn{width:30px;height:30px;font-size:11px;font-weight:600}
+.legend{position:absolute;bottom:14px;left:14px;display:flex;gap:14px;font-size:11.5px;color:var(--ink2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.prog{display:grid;gap:7px}
+.pl{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;font-size:12.5px}
+.pl .s{width:14px;height:14px;border-radius:50%;border:2px solid #3a3e46}
+.pl.ok .s{border-color:var(--ok);background:var(--ok)}
+.pl.run .s{border-color:var(--acc2);border-top-color:transparent;animation:sp 1s linear infinite}
+.pl small{color:var(--mute);font-size:11px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.bar{height:6px;border-radius:4px;background:var(--bg4);overflow:hidden}.bar i{display:block;height:100%;width:58%;background:var(--acc2)}
+.chk{display:grid;grid-template-columns:16px 1fr auto;gap:8px;font-size:12.5px;align-items:center}
+.chk .v{width:14px;height:14px;border-radius:4px;background:#1f3a2c;color:#9fdcbb;display:grid;place-items:center;font-size:10px;font-weight:700}
+.chk em{font-style:normal;color:var(--ink2)}
+.ovl{position:absolute;inset:0;display:grid;place-items:center;background:#0e0f12cc}
+.ovl div{display:grid;gap:8px;text-align:center;color:var(--ink2)}
+.ovl b{font-size:15px;color:var(--ink)}
+.state{display:none}.state.on{display:contents}
+
+#vp canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vmsg{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--ink2);text-align:center}
+.vtools,.legend{z-index:3}
+.vtools .ibtn.on{background:var(--acc3);color:#ffd6dd;box-shadow:inset 0 0 0 1px #6b1a29}
+.drop{cursor:pointer}
+.err{background:#2a1419;border:1px solid #6b1a29;color:#ffd6dd;border-radius:9px;padding:8px 10px;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto}
+.jobs{display:grid;gap:4px}
+.job{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 9px;border-radius:9px;border:1px solid transparent;text-align:left}
+.job:hover{background:var(--bg2)}.job.act{background:var(--acc3);border-color:#5a1a27}
+.job b{font-weight:500;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job small{color:var(--mute);font-size:11px}
+.job i{font-style:normal;font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:8px;align-self:center}
+.job i.gata{background:#1f3a2c;color:#9fdcbb}.job i.lucru{background:#3a2e14;color:var(--warn)}.job i.eroare{background:#3a1a20;color:#ffb8c5}.job i.nou{background:#22262c;color:#c9ccd1}
+.chk .v.no{background:#3a1a20;color:#ffb8c5}
+#sbl{display:inline-block;height:3px;background:var(--ink2);vertical-align:middle;margin-left:6px}
+.pl.err .s{border-color:#e0607a;background:#e0607a}
+.bar i{transition:width .4s}
+.opt .soon{display:inline;margin-top:0}
+.status{display:flex;align-items:center;gap:16px;padding:0 14px;background:var(--bg1);border-top:1px solid var(--line);color:var(--mute);font-size:11.5px}.status .r{margin-left:auto}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="ibtn" href="/" title="Înapoi în 1lab" aria-label="Înapoi în 1lab" style="margin-left:-6px;margin-right:4px;text-decoration:none">‹</a><div class="logo"><i></i><b>1LAB</b><span>CAD</span><em>Separare</em></div>
+  <span class="sp"></span>
+  <span class="hint" id="hdrCase"></span>
+  <span class="vsep"></span>
+  <a class="btn sm" href="/cad/align" style="text-decoration:none">Align</a>
+  <input type="file" id="fWax" hidden accept=".stl">
+</header>
+<main>
+<aside id="left">
+  <section class="sec">
+    <div class="step"><i>1</i>Wax-up<span class="sh">STL din exocad, o arcadă</span></div>
+    <div class="state" data-s="0 3"><div class="drop" id="drop">Trage aici fișierul STL al wax-up-ului<br><span class="hint">sau apasă pentru a-l alege</span></div></div>
+    <div class="state" data-s="1 2"><div class="file"><span class="ic">STL</span><span><b id="fName"></b><small id="fSize"></small></span><button class="ibtn" id="fClear" title="Schimbă fișierul">×</button></div></div>
+    <div class="fld"><label for="label">Lucrarea (pentru numele fișierelor)</label><input id="label" maxlength="80" placeholder="ex. 2026-12-17_00004 17-27"></div>
+  </section>
+  <section class="sec">
+    <div class="step"><i>2</i>Tipul separării</div>
+    <button class="opt on" type="button"><span class="rd"></span><span><b>Separare simplă (Blender)</b><span>Bară de titan + suprastructură de zirconiu. Conexiuni protejate, ax vertical, prăguleț fin, brațe pterigoidiene din titan.</span></span></button>
+    <button class="opt dis" type="button" disabled><span class="rd"></span><span><b>Thimble / Toronto <span class="soon">în curând</span></b><span>Bară cu bonturi + coroane unitare.</span></span></button>
+  </section>
+  <section class="sec">
+    <div class="step"><i>3</i>Separare</div>
+    <div class="state" data-s="0 3"><button class="btn pri w" disabled>Separă</button><span class="hint">Încarcă întâi wax-up-ul.</span></div>
+    <div class="state" data-s="1"><button class="btn pri w" id="bRun">Separă</button><span class="hint" id="runHint"></span></div>
+    <div class="state" data-s="2">
+      <div class="prog" id="prog"></div>
+      <div class="bar"><i id="pbar" style="width:0"></i></div>
+      <div class="err" id="runErr" hidden></div>
+      <button class="btn w" id="bRun2" hidden>Încearcă din nou</button>
+    </div>
+  </section>
+  <section class="sec" style="border-bottom:0">
+    <div class="step">Separări recente<span class="sh">rezultatele rămân salvate</span></div>
+    <div class="jobs" id="jobs"><span class="hint">Se încarcă…</span></div>
+  </section>
+</aside>
+<section id="vp">
+  <canvas id="gl" tabindex="0"></canvas>
+  <div class="vmsg"><div id="vpMsg"><b style="color:var(--ink);font-size:15px">1LAB CAD Separare</b><br>1. Încarcă wax-up-ul · 2. Alege tipul · 3. Apasă „Separă”.</div></div>
+  <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axul de inserție">Ax</button></div>
+  <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint">click dreapta: rotire · rotița: zoom · rotița apăsată: mutare</span></div>
+</section>
+<aside id="right">
+  <div class="pane on" style="display:grid">
+    <div class="card"><h3>Vizualizare</h3>
+      <div class="seg" id="show"><button class="on" data-m="both">Ambele</button><button data-m="bar">Bară</button><button data-m="zr">Zirconiu</button></div>
+      <div class="fld"><label for="lift">Ridică zirconiul de pe bară</label><input type="range" id="lift" min="0" max="12" step="0.1" value="0"></div>
+      <div class="fld"><label for="zop">Transparență zirconiu</label><input type="range" id="zop" min="0" max="90" value="0"></div>
+      <div class="fld"><label>Secțiune prin implant</label><div class="seg" id="imps"><button class="on" data-i="-1">Fără</button></div></div>
+    </div>
+    <div class="card"><h3>Verificări automate</h3>
+      <div class="state" data-s="0 1 2"><span class="hint">Apar după separare.</span></div>
+      <div class="state" data-s="3"><div id="checks" style="display:grid;gap:8px"></div></div>
+    </div>
+    <div class="card"><h3>Export</h3>
+      <div class="state" data-s="0 1 2"><button class="btn w" disabled>Descarcă ZIP</button></div>
+      <div class="state" data-s="3"><button class="btn pri w" id="bZip">Descarcă ZIP</button><span class="hint" id="zipName"></span></div>
+    </div>
+  </div>
+</aside>
+</main>
+<footer class="status" id="status"><span id="stL">Separare simplă (Blender)</span><span></span><span class="r">mm</span></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const CSRF='__CSRF__', READY='__READY__'==='1';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let file=null, job=null, running=false, files=null;
+function show(st){$$('.state').forEach(e=>e.classList.toggle('on',e.dataset.s.split(' ').includes(String(st))));}
+function post(url,data){const fd=new FormData();fd.append('csrf_token',CSRF);for(const k in data)fd.append(k,data[k]);
+  return fetch(url,{method:'POST',body:fd,credentials:'same-origin'}).then(async r=>{let j={};try{j=await r.json()}catch(e){}if(!r.ok&&!j.error)j.error='HTTP '+r.status;if(!r.ok)j.ok=false;return j})}
+function status(t){$('#stL').textContent=t}
+// ---------------- fișier
+const fin=$('#fWax');
+function pick(f){if(!f)return;if(!/\.stl$/i.test(f.name)){alert('Alege un fișier STL.');return}file=f;job=null;
+  $('#fName').textContent=f.name;$('#fSize').textContent=(f.size/1e6).toFixed(1).replace('.',',')+' MB';
+  if(!$('#label').value.trim())$('#label').value=f.name.replace(/\.stl$/i,'').replace(/[-_](waxup|wax)[-_]?(cad|slm)?$/i,'').slice(0,60);
+  show(1);$('#bRun').disabled=!READY;$('#runHint').textContent=READY?'Durează ~3–4 minute. Nu închide pagina până se termină.':'Serviciul de calcul nu e configurat încă.';}
+$('#drop').addEventListener('click',()=>fin.click());fin.addEventListener('change',()=>pick(fin.files[0]));
+$('#fClear').addEventListener('click',()=>{file=null;fin.value='';show(0)});
+for(const el of [$('#drop'),$('#vp')]){el.addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add('over')});
+  el.addEventListener('dragleave',()=>$('#drop').classList.remove('over'));
+  el.addEventListener('drop',e=>{e.preventDefault();$('#drop').classList.remove('over');if(!running)pick(e.dataTransfer.files[0])});}
+// ---------------- progres
+const steps={up:'Încărcare wax-up',an:'Analiză: implanturi, ax de inserție',tl:'Segmente 0 / 4 (în paralel)',as:'Asamblare și verificare'};
+function setStep(id,cls,txt,tm){const e=$('#p_'+id);e.className='pl '+(cls||'');if(txt)e.querySelector('span.t').textContent=txt;if(tm!==undefined)e.querySelector('small').textContent=tm}
+function resetSteps(){$('#prog').innerHTML=Object.entries(steps).map(([k,v])=>`<div class="pl" id="p_${k}"><span class="s"></span><span class="t">${v}</span><small></small></div>`).join('');$('#pbar').style.width='0%';$('#runErr').hidden=true}
+let T0=0,tick=null;function el(){const s=Math.round((Date.now()-T0)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function pct(p){$('#pbar').style.width=p+'%'}
+async function stage(j,st,k){const t=await post(`/cad/separare/api/${j}/bilet`,k===undefined?{stage:st}:{stage:st,k});
+  if(!t.ok)throw new Error(t.error||'Nu am primit biletul pentru etapa '+st);
+  let r;try{r=await fetch(t.url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(t.body)})}catch(e){throw new Error('Serviciul de calcul nu răspunde ('+st+').')}
+  let o={};try{o=await r.json()}catch(e){o={ok:false,error:'HTTP '+r.status}}
+  if(!o.ok)throw new Error((o.error||('HTTP '+r.status)));return o}
+function upload(url,headers,f){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',url);
+  for(const k in headers)x.setRequestHeader(k,headers[k]);x.setRequestHeader('content-type','application/octet-stream');
+  x.upload.onprogress=e=>{if(e.lengthComputable){setStep('up','run',null,Math.round(e.loaded/e.total*100)+'%');pct(e.loaded/e.total*8)}};
+  x.onload=()=>x.status<300?res():rej(new Error('Încărcarea a eșuat (HTTP '+x.status+')'));x.onerror=()=>rej(new Error('Încărcarea a eșuat (rețea)'));x.send(f)})}
+async function run(){if(running||!file)return;running=true;show(2);resetSteps();T0=Date.now();tick=setInterval(()=>status('Se separă… '+el()),1000);
+  $('#vpMsg').textContent='Se separă…';files=null;clearModel();
+  try{
+    setStep('up','run');const n=await post('/cad/separare/api/nou',{label:$('#label').value.trim(),name:file.name});
+    if(!n.ok)throw new Error(n.error||'Nu am putut crea lucrarea');job=n.job;
+    await upload(n.put,n.headers,file);setStep('up','ok',null,el());pct(8);
+    setStep('an','run');const a=await stage(job,'analyze');setStep('an','ok','Analiză: '+a.implants+' implanturi detectate',el());pct(18);
+    let done=0;setStep('tl','run');
+    await Promise.all([0,1,2,3].map(k=>stage(job,'tile',k).then(()=>{done++;setStep('tl',done<4?'run':'ok','Segmente '+done+' / 4 (în paralel)',done<4?'':el());pct(18+done*16)})));
+    setStep('as','run');const s=await stage(job,'assemble');
+    await post(`/cad/separare/api/${job}/stare`,{status:'gata',report:JSON.stringify(s.report)});
+    setStep('as','ok',null,el());pct(100);clearInterval(tick);status('Gata în '+el());
+    await loadJobs();await openJob(job);
+  }catch(e){clearInterval(tick);const st=$$('#prog .pl.run')[0];if(st)st.className='pl err';
+    $('#runErr').hidden=false;$('#runErr').textContent=e.message;status('Eroare');$('#vpMsg').textContent='Separarea nu s-a terminat.';
+    if(job)post(`/cad/separare/api/${job}/stare`,{status:'eroare',error:e.message});loadJobs();}
+  running=false;$('#bRun2').hidden=false}
+$('#bRun').addEventListener('click',run);$('#bRun2').addEventListener('click',()=>{if(file){$('#bRun2').hidden=true;run()}else{show(0)}});
+// ---------------- lista
+async function loadJobs(){const r=await fetch('/cad/separare/api/lista',{credentials:'same-origin'}).then(r=>r.json()).catch(()=>null);if(!r)return;
+  const L=$('#jobs');const lab={gata:'gata',lucru:'în lucru',eroare:'eroare',nou:'nou'};
+  L.innerHTML=r.jobs.length?r.jobs.map(j=>`<button class="job${j.id===job?' act':''}" data-id="${j.id}" data-st="${j.status}"><b>${esc(j.label)}</b><i class="${j.status}">${lab[j.status]||j.status}</i><small>${esc((j.created||'').slice(0,16).replace('T',' '))} UTC</small><small></small></button>`).join(''):'<span class="hint">Nicio separare încă.</span>';}
+$('#jobs').addEventListener('click',e=>{const b=e.target.closest('.job');if(!b||running)return;if(b.dataset.st!=='gata'){alert(b.dataset.st==='eroare'?'Separarea aceasta s-a oprit cu o eroare. Încarcă din nou wax-up-ul.':'Separarea nu e gata.');return}openJob(b.dataset.id)});
+async function openJob(id){job=id;$$('.job').forEach(b=>b.classList.toggle('act',b.dataset.id===id));
+  const f=await fetch(`/cad/separare/api/${id}/fisiere`,{credentials:'same-origin'}).then(r=>r.json()).catch(()=>null);if(!f||!f.ok)return;
+  files=f;const r=await fetch('/cad/separare/api/lista',{credentials:'same-origin'}).then(r=>r.json());const J=r.jobs.find(x=>x.id===id);
+  show(3);$('#hdrCase').textContent='Lucrarea '+(J?J.label:'');$('#vpMsg').textContent='Se încarcă modelul…';
+  report(J&&J.report);$('#zipName').textContent=f.zip_name;await loadModel(f.preview);}
+function report(R){const c=$('#checks');if(!R){c.innerHTML='<span class="hint">—</span>';return}
+  const k=R.checks||{},cn=k.connections||{},ch=k.channels||{};
+  const row=(ok,t,v)=>`<div class="chk"><span class="v${ok?'':' no'}">${ok?'✓':'!'}</span>${t}<em>${v}</em></div>`;
+  const fmt=x=>String(x).replace('.',',');
+  c.innerHTML=row(cn.ok===cn.n,'Conexiuni exacte',`${cn.ok} / ${cn.n}`)+
+    row(R.bar.watertight&&R.zr.watertight&&R.bar.bodies===1&&R.zr.bodies===1,'Fișiere închise, un corp','bară · zr')+
+    row((k.undercut_mm2||0)<0.5,'Retenții pe axul de inserție',fmt(k.undercut_mm2)+' mm²')+
+    row(ch.open===ch.n,'Canale deschise prin zirconiu',`${ch.open} / ${ch.n}`)+
+    `<div class="kv"><span>Volum bară</span><span>${Math.round(R.bar.volume)} mm³</span><span>Volum zirconiu</span><span>${Math.round(R.zr.volume)} mm³</span></div>`;}
+$('#bZip').addEventListener('click',()=>{if(files)location.href=files.zip});
+// ---------------- vizualizare 3D (ortogonal 1:1, mouse ca în exocad)
+const vp=$('#vp'),cv=$('#gl');const R3=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R3.setPixelRatio(Math.min(2,devicePixelRatio));R3.localClippingEnabled=true;
+const scene=new THREE.Scene();const FH=34;const cam=new THREE.OrthographicCamera(-FH,FH,FH,-FH,-1000,1000);
+const ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.dampingFactor=.14;ctl.rotateSpeed=.8;ctl.screenSpacePanning=true;ctl.mouseButtons={LEFT:-1,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,.75));const dl=new THREE.DirectionalLight(0xffffff,.65);cam.add(dl);dl.position.set(20,30,40);scene.add(cam);
+const clip=new THREE.Plane(new THREE.Vector3(0,0,-1),1000);let clipOn=false;
+const G={bar:null,zr:null};let INFO=null;
+function resize(){const r=vp.getBoundingClientRect();R3.setSize(r.width,r.height,false);const a=r.width/Math.max(1,r.height);cam.left=-FH*a;cam.right=FH*a;cam.top=FH;cam.bottom=-FH;cam.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(vp);resize();
+function geom(d,s){const q=new Int16Array(Uint8Array.from(atob(d.v),c=>c.charCodeAt(0)).buffer);const f=new Uint32Array(Uint8Array.from(atob(d.f),c=>c.charCodeAt(0)).buffer);
+  const p=new Float32Array(q.length);for(let i=0;i<q.length;i++)p[i]=q[i]*s;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setIndex(new THREE.BufferAttribute(f,1));g.computeVertexNormals();return g}
+function solid(g,color,metal){const grp=new THREE.Group();const front=new THREE.MeshStandardMaterial({color,roughness:.55,metalness:metal||0,clippingPlanes:[clip]});
+  const back=new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(.62),clippingPlanes:[clip],side:THREE.BackSide});
+  grp.add(new THREE.Mesh(g,back),new THREE.Mesh(g,front));grp.userData.mats=[front,back];return grp}
+function clearModel(){for(const k of ['bar','zr'])if(G[k]){scene.remove(G[k]);G[k].children.forEach(m=>m.geometry.dispose());G[k]=null}}
+async function loadModel(url){clearModel();const D=await fetch(url).then(r=>r.json());INFO=D;
+  G.bar=solid(geom(D.bar,D.scale),0xd6a848,.25);G.zr=solid(geom(D.zr,D.scale),0xece8de,0);scene.add(G.bar,G.zr);
+  $('#imps').innerHTML='<button class="on" data-i="-1">Fără</button>'+D.implants.map((m,i)=>`<button data-i="${i}">${m.name}</button>`).join('');
+  $('#vpMsg').textContent='';setView('3d');applyVis()}
+function applyVis(){if(!G.bar)return;const m=$('#show .on').dataset.m;G.bar.visible=m!=='zr';G.zr.visible=m!=='bar';
+  const lift=+$('#lift').value;G.zr.position.z=lift;const op=1-(+$('#zop').value)/100;
+  G.zr.userData.mats.forEach(x=>{x.opacity=op;x.transparent=op<1;x.depthWrite=op>=1;x.needsUpdate=true});
+  for(const id of ['lift','zop'])$('#'+id).style.setProperty('--p',(+$('#'+id).value/+$('#'+id).max*100)+'%');}
+$('#show').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$$('#show button').forEach(x=>x.classList.toggle('on',x===b));applyVis()});
+['lift','zop'].forEach(id=>$('#'+id).addEventListener('input',applyVis));
+$('#imps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!INFO)return;$$('#imps button').forEach(x=>x.classList.toggle('on',x===b));const i=+b.dataset.i;
+  if(i<0){clipOn=false;clip.set(new THREE.Vector3(0,0,-1),1000);setView('3d');return}
+  const m=INFO.implants[i],n=new THREE.Vector3(...m.n),p=new THREE.Vector3(...m.p);clip.setFromNormalAndCoplanarPoint(n,p);clipOn=true;
+  cam.up.set(...m.u);cam.position.copy(p.clone().add(n.clone().multiplyScalar(-60)));ctl.target.copy(p);ctl.update();status('Secțiune prin implantul '+m.name)});
+function setView(k){const d=70,T=[0,0,-2];let V={'3d':[-30,-55,40],oc:[0,0,d],ve:[0,-d,0],ax:[0,0,d]}[k];
+  cam.up.set(0,0,1);if(k==='oc'||k==='ax')cam.up.set(0,1,0);cam.position.set(V[0]+T[0],V[1]+T[1],V[2]+T[2]);cam.zoom=1;cam.updateProjectionMatrix();ctl.target.set(...T);ctl.update();
+  $$('.vtools .ibtn').forEach(b=>b.classList.toggle('on',b.dataset.v===k))}
+$$('.vtools .ibtn').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+R3.setAnimationLoop(()=>{ctl.update();R3.render(scene,cam);const h=cv.clientHeight||1;$('#sbl').style.width=(5*cam.zoom*h/(2*FH))+'px'});
+// ---------------- start
+show(0);loadJobs();if(!READY)status('Serviciul de calcul nu e configurat încă (SEP_URL / SEP_SECRET).');
+
+</script>
+</body>
+</html>

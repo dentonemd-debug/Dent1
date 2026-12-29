@@ -9,6 +9,7 @@ Rulare locală:
 import csv
 import io
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -2640,6 +2641,155 @@ def cad_align():
     resp = Response(html, mimetype="text/html")
     resp.headers["Cache-Control"] = "private, no-cache"
     return resp
+
+
+# ------------------------------------------------------------------ 1LAB CAD Separare
+# Separarea wax-up-ului în bară de titan + zirconiu („separare de tip Blender simplă”). Calculul rulează în proiectul
+# Vercel separat „1lab-sep” (folderul sep/), pe compartimente sub 4 GB: analiză → 4 segmente în paralel → asamblare.
+# 1lab doar emite bilete semnate (HMAC, SEP_SECRET) cu linkuri Blob semnate pentru fiecare etapă; browserul le duce la serviciu.
+SEP_URL = os.environ.get("SEP_URL", "").rstrip("/")
+SEP_SECRET = os.environ.get("SEP_SECRET", "")
+SEP_STAGES = ("analyze", "tile", "assemble")
+SEP_TMP = ["ctx.pkl", "_w.stl"] + [f"tile_{i}.npz" for i in range(4)]
+
+
+def sep_now(minutes=0):
+    return (datetime.utcnow() + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def sep_ready():
+    import blobsign
+    return bool(SEP_URL and SEP_SECRET and storage.ENABLED and blobsign.ENABLED)
+
+
+def sep_key(job, name):
+    return storage.PREFIX + f"sep/{job}/{name}"
+
+
+def sep_safe(label):
+    return re.sub(r"[^0-9A-Za-z._ -]+", "_", label or "").strip().replace(" ", "_")[:80] or "lucrare"
+
+
+def sep_job_or_404(job):
+    if not re.fullmatch(r"[0-9a-f]{20}", job or ""):
+        abort(404)
+    r = q("SELECT * FROM sep_jobs WHERE id=?", (job,), one=True)
+    if not r:
+        abort(404)
+    return r
+
+
+def sep_row(r):
+    try:
+        rep = json.loads(r["report"]) if r["report"] else None
+    except ValueError:
+        rep = None
+    return dict(id=r["id"], label=r["label"], status=r["status"], stage=r["stage"], wax=r["wax_name"],
+                created=r["created_at"], updated=r["updated_at"], report=rep)
+
+
+@app.route("/cad/separare")
+@perm_required("cad")
+def cad_separare():
+    """1LAB CAD Separare (doar echipa internă cu dreptul CAD)."""
+    with open(os.path.join(BASE_DIR, "templates", "cad", "separare.html"), encoding="utf-8") as fh:
+        html = fh.read()
+    html = html.replace("__CSRF__", csrf_token()).replace("__READY__", "1" if sep_ready() else "0")
+    resp = Response(html, mimetype="text/html")
+    resp.headers["Cache-Control"] = "private, no-cache"
+    return resp
+
+
+@app.route("/cad/separare/api/lista")
+@perm_required("cad")
+def cad_sep_list():
+    rows = q("SELECT * FROM sep_jobs ORDER BY created_at DESC LIMIT 30")
+    return jsonify(ok=True, ready=sep_ready(), jobs=[sep_row(r) for r in rows])
+
+
+@app.route("/cad/separare/api/nou", methods=["POST"])
+@perm_required("cad")
+def cad_sep_new():
+    """Lucrare nouă: întoarce linkul semnat pentru încărcarea wax-up-ului direct în Blob.
+    O singură separare odată (fiecare segment are 4 GB; două lucrări simultane s-ar putea încurca)."""
+    import blobsign
+    if not sep_ready():
+        return jsonify(ok=False, error="Serviciul de calcul nu e configurat (SEP_URL / SEP_SECRET)."), 503
+    busy = q("SELECT label FROM sep_jobs WHERE status='lucru' AND updated_at > ? ORDER BY updated_at DESC LIMIT 1",
+             (sep_now(-15),), one=True)
+    if busy:
+        return jsonify(ok=False, error=f"Rulează deja o separare ({busy['label']}). Încearcă peste câteva minute."), 409
+    label = (request.form.get("label") or "").strip()[:120]
+    wax_name = secure_filename(request.form.get("name") or "waxup.stl")[:160] or "waxup.stl"
+    job = uuid.uuid4().hex[:20]
+    lbl = label or os.path.splitext(wax_name)[0]
+    ex("INSERT INTO sep_jobs (id, label, wax_name, status, stage, user_id, zip_name, created_at, updated_at) VALUES (?, ?, ?, 'nou', '', ?, ?, ?, ?)",
+       (job, lbl, wax_name, g.user["id"], sep_safe(lbl) + "_separare_AUTO.zip", sep_now(), sep_now()))
+    url = blobsign.presign_put(sep_key(job, "in.stl"), 2 * 3600)
+    return jsonify(ok=True, job=job, put=url, headers=blobsign.PUT_HEADERS)
+
+
+@app.route("/cad/separare/api/<job>/bilet", methods=["POST"])
+@perm_required("cad")
+def cad_sep_ticket(job):
+    """Biletul pentru o etapă: linkurile semnate de citire / scriere ale etapei + semnătura HMAC, valabil 20 de minute."""
+    import blobsign
+    r = sep_job_or_404(job)
+    stage = request.form.get("stage", "")
+    if stage not in SEP_STAGES or not sep_ready():
+        abort(400)
+    k = int(request.form.get("k", "0")) if stage == "tile" else None
+    if k is not None and not 0 <= k <= 3:
+        abort(400)
+    tok = blobsign.issue()
+    G = lambda n: blobsign.presign_get(sep_key(job, n), 3600, tok)          # noqa: E731
+    W = lambda n: blobsign.presign_put(sep_key(job, n), 3600, tok)          # noqa: E731
+    if stage == "analyze":
+        get, put = {"wax": G("in.stl")}, {"ctx.pkl": W("ctx.pkl"), "_w.stl": W("_w.stl")}
+    elif stage == "tile":
+        get, put = {"ctx.pkl": G("ctx.pkl"), "_w.stl": G("_w.stl")}, {"tile": W(f"tile_{k}.npz")}
+    else:
+        get = {n: G(n) for n in SEP_TMP}
+        put = {"result.zip": W(r["zip_name"]), "preview.json": W("preview.json"), "report.json": W("report.json")}
+    payload = json.dumps(dict(job=job, stage=stage, k=k, exp=int(time.time()) + 1200, label=r["label"],
+                              get=get, put=put, headers=blobsign.PUT_HEADERS), separators=(",", ":"))
+    sig = hmac.new(SEP_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    ex("UPDATE sep_jobs SET status='lucru', stage=?, updated_at=? WHERE id=?",
+       (stage + ("" if k is None else str(k)), sep_now(), job))
+    name = "sep_tile%d" % k if stage == "tile" else "sep_" + stage
+    return jsonify(ok=True, url=f"{SEP_URL}/api/{name}", body={"p": payload, "s": sig})
+
+
+@app.route("/cad/separare/api/<job>/stare", methods=["POST"])
+@perm_required("cad")
+def cad_sep_state(job):
+    """Rezultatul final (gata / eroare). La „gata” se șterg din Blob fișierele intermediare."""
+    sep_job_or_404(job)
+    st = request.form.get("status", "")
+    if st == "gata":
+        rep = request.form.get("report", "")[:20000]
+        ex("UPDATE sep_jobs SET status='gata', stage='', report=?, updated_at=? WHERE id=?", (rep, sep_now(), job))
+        for n in SEP_TMP:
+            storage.delete(f"sep/{job}/{n}")
+    elif st == "eroare":
+        msg = request.form.get("error", "")[:2000]
+        ex("UPDATE sep_jobs SET status='eroare', report=?, updated_at=? WHERE id=?",
+           (json.dumps({"error": msg}), sep_now(), job))
+    else:
+        abort(400)
+    return jsonify(ok=True)
+
+
+@app.route("/cad/separare/api/<job>/fisiere")
+@perm_required("cad")
+def cad_sep_files(job):
+    import blobsign
+    r = sep_job_or_404(job)
+    if r["status"] != "gata":
+        return jsonify(ok=False), 409
+    tok = blobsign.issue()
+    return jsonify(ok=True, preview=blobsign.presign_get(sep_key(job, "preview.json"), 3600, tok),
+                   zip=blobsign.presign_get(sep_key(job, r["zip_name"]), 3600, tok), zip_name=r["zip_name"])
 
 
 @app.route("/cam/comenzi-1lab")
