@@ -721,10 +721,11 @@ if MODE == 'assemble':
         if len(m.faces) and not m.is_watertight:
             # valori exact pe nivel (float16) / cusături între felii -> refacem dintr-o bucată, cu nivel ușor decalat
             f = np.concatenate([full_y(np.load(os.path.join(a.out, 'tile_%d.npz' % k_)), key) for k_ in range(NT)], 0)
-            f = np.pad(f, 1, constant_values=1.0)
-            v_, f_ = mc_slab(f, np.array([tiles[0]['c0'] - 1, -1, -1], float), level=0.003); del f
-            m2 = trimesh.Trimesh(v_, f_, process=False)
-            m2.merge_vertices(digits_vertex=6); m2.update_faces(m2.nondegenerate_faces()); m2.update_faces(m2.unique_faces()); m2.remove_unreferenced_vertices()
+            f = np.pad(np.nan_to_num(f.astype(np.float32), nan=3.0, posinf=3.0, neginf=-3.0), 1, constant_values=1.0)
+            log('  field %s: nan %d' % (key, int(np.isnan(f).sum())))
+            v_, f_, _, _ = measure.marching_cubes(f, 0.003, spacing=(1.0, 1.0, 1.0)); del f   # o singură trecere: vârfuri deja comune, fără „merge”
+            v_ = LO + (v_.astype(np.float64) + np.array([tiles[0]['c0'] - 1, -1, -1], float) + 0.5) * h
+            m2 = trimesh.Trimesh(v_, f_[:, ::-1], process=False)
             if len(m2.faces) and m2.volume < 0: m2.invert()
             log('  re-meshed %s in one piece: %d faces, watertight %s' % (key, len(m2.faces), m2.is_watertight))
             if m2.is_watertight or not m.is_watertight: m = m2
@@ -745,6 +746,12 @@ if MODE == 'assemble':
             return _mk(m)
         except Exception as e_:                      # noqa: BLE001
             log('   mesh not manifold (%s) -> repair' % e_)
+        try:                                         # manifold3d își unește singur vârfurile dublate / marginile apropiate
+            M_ = mf.Manifold(mf.Mesh(vert_properties=np.asarray(m.vertices, np.float32), tri_verts=np.asarray(m.faces, np.uint32)).merge())
+            if not M_.is_empty():
+                log('   repaired by merge'); return M_
+        except Exception as e_:                      # noqa: BLE001
+            log('   merge failed (%s)' % e_)
         r = m.copy(); r.merge_vertices(); r.update_faces(r.nondegenerate_faces()); r.update_faces(r.unique_faces())
         r.remove_unreferenced_vertices(); trimesh.repair.fill_holes(r); trimesh.repair.fix_normals(r)
         try:
