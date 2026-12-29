@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="{{ 'ru' if ru else 'ro' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1LAB CAD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg0:#0e0f12;--bg1:#15161a;--bg2:#1a1b20;--bg3:#202227;--line:#25272d;--line2:#2f3239;--ink:#ecebe8;--ink2:#b7bac1;--mute:#8b8f97;--acc:#a11d33;--acc2:#c8324c;--acc3:#2a1419}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg0);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;display:grid;grid-template-rows:48px 1fr}
+a{color:inherit;text-decoration:none}
+.top{display:flex;align-items:center;gap:6px;padding:0 12px 0 16px;background:var(--bg1);border-bottom:1px solid var(--line)}
+.ibtn{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;color:var(--ink2);margin-left:-6px;margin-right:4px;font-size:20px}
+.ibtn:hover{background:var(--bg3);color:var(--ink)}
+.logo{display:flex;align-items:center;gap:7px;user-select:none}
+.logo i{width:7px;height:7px;background:var(--acc2)}
+.logo b{font-weight:700;font-size:16px;letter-spacing:.05em}
+.logo span{font-size:11px;font-weight:600;color:var(--mute);letter-spacing:.14em}
+main{display:grid;place-items:center;padding:32px 20px}
+.wrap{width:min(760px,100%)}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{display:grid;gap:14px;align-content:start;padding:22px;border-radius:14px;background:var(--bg1);border:1px solid var(--line);transition:.15s}
+.card:hover{border-color:#5a1a27;background:#17141a}
+.card:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.ic{width:52px;height:52px;border-radius:12px;background:var(--acc3);display:grid;place-items:center;color:#ffb8c5}
+.ic svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.card b{font-size:17px;font-weight:600;display:block}
+.card p{margin:4px 0 0;color:var(--ink2);font-size:13px}
+.go{color:var(--acc2);font-weight:600;font-size:13px}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="ibtn" href="/" title="{{ 'Назад в 1lab' if ru else 'Înapoi în 1lab' }}" aria-label="{{ 'Назад в 1lab' if ru else 'Înapoi în 1lab' }}">‹</a>
+  <div class="logo"><i></i><b>1LAB</b><span>CAD</span></div>
+</header>
+<main>
+  <div class="wrap">
+    <h1>1LAB CAD</h1>
+    <p class="sub">{{ 'Выберите модуль.' if ru else 'Alege modulul.' }}</p>
+    <div class="cards">
+      <a class="card" href="/cad/align">
+        <span class="ic"><svg viewBox="0 0 28 28"><rect x="4" y="6" width="13" height="13" rx="2"/><rect x="11" y="10" width="13" height="13" rx="2" stroke-dasharray="3 2"/></svg></span>
+        <span><b>Align</b>
+        <p>{{ 'Совмещение сканов в координатах exocad и артикулятора Artex.' if ru else 'Suprapunerea scanărilor în coordonatele exocad și ale articulatorului Artex.' }}</p></span>
+        <span class="go">{{ 'Открыть' if ru else 'Deschide' }} ›</span>
+      </a>
+      <a class="card" href="/cad/separare">
+        <span class="ic"><svg viewBox="0 0 28 28"><path d="M4 9c3-3 6-4 10-4s7 1 10 4"/><path d="M4 15c3-3 6-4 10-4s7 1 10 4" stroke-dasharray="3 2"/><path d="M7 21h14M9 15v6M14 11v10M19 15v6"/></svg></span>
+        <span><b>Split Bar</b>
+        <p>{{ 'Разделение wax-up All-on-X на титановую балку и циркониевую супраструктуру.' if ru else 'Separarea wax-up-ului All-on-X în bară de titan și suprastructură de zirconiu.' }}</p></span>
+        <span class="go">{{ 'Открыть' if ru else 'Deschide' }} ›</span>
+      </a>
+    </div>
+  </div>
+</main>
+</body>
+</html>
