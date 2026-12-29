@@ -290,6 +290,7 @@ details.adv{padding:10px 14px}
 .drop{cursor:pointer}
 .err{background:#2a1419;border:1px solid #6b1a29;color:#ffd6dd;border-radius:9px;padding:8px 10px;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:160px;overflow:auto}
 .jobs{display:grid;gap:4px}
+.jdel{opacity:.45;cursor:pointer;padding:0 2px;font-size:13px}.jdel:hover{opacity:1}.job small:last-child{text-align:right}
 .job{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 9px;border-radius:9px;border:1px solid transparent;text-align:left}
 .job:hover{background:var(--bg2)}.job.act{background:var(--acc3);border-color:#5a1a27}
 .job b{font-weight:500;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -351,7 +352,7 @@ details.adv{padding:10px 14px}
   <div class="vmsg"><div id="vpMsg"><b style="color:var(--ink);font-size:15px">1LAB CAD Split Bar</b><br>1. Încarcă wax-up-ul · 2. Alege tipul · 3. Apasă „Separă”.</div></div>
   <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axul de inserție">Ax</button><button class="ibtn draw" id="vDraw" title="Trasează limita de separare">✏ Limită</button></div>
   <div class="objbar" id="objbar"></div>
-  <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint" id="mouseHint">click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează</span></div>
+  <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint" id="mouseHint">click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent</span></div>
 </section>
 <aside id="right">
   <div class="pane on" style="display:grid">
@@ -462,8 +463,12 @@ $('#bRun').addEventListener('click',run);$('#bRun2').addEventListener('click',()
 async function loadJobs(){const r=await fetch('/cad/separare/api/lista',{credentials:'same-origin'}).then(r=>r.json()).catch(()=>null);if(!r)return;
   if(r.params&&!PARAMS.length)buildSet(r.params);
   const L=$('#jobs');const lab={gata:'gata',lucru:'în lucru',eroare:'eroare',nou:'nou'};
-  L.innerHTML=r.jobs.length?r.jobs.map(j=>`<button class="job${j.id===job?' act':''}" data-id="${j.id}" data-st="${j.status}"><b>${esc(j.label)}</b><i class="${j.status}">${lab[j.status]||j.status}</i><small>${esc((j.created||'').slice(0,16).replace('T',' '))} UTC</small><small></small></button>`).join(''):'<span class="hint">Nicio separare încă.</span>';}
-$('#jobs').addEventListener('click',e=>{const b=e.target.closest('.job');if(!b||running)return;if(b.dataset.st!=='gata'){alert(b.dataset.st==='eroare'?'Separarea aceasta s-a oprit cu o eroare. Încarcă din nou wax-up-ul.':'Separarea nu e gata.');return}openJob(b.dataset.id)});
+  L.innerHTML=r.jobs.length?r.jobs.map(j=>`<button class="job${j.id===job?' act':''}" data-id="${j.id}" data-st="${j.status}"><b>${esc(j.label)}</b><i class="${j.status}">${lab[j.status]||j.status}</i><small>${esc((j.created||'').slice(0,16).replace('T',' '))} UTC</small><small><span class="jdel" title="Șterge separarea" data-id="${j.id}">🗑</span></small></button>`).join(''):'<span class="hint">Nicio separare încă.</span>';}
+$('#jobs').addEventListener('click',async e=>{const d=e.target.closest('.jdel');
+  if(d){e.stopPropagation();const b=d.closest('.job');if(!confirm('Ștergi separarea „'+b.querySelector('b').textContent+'” cu toate fișierele ei?'))return;
+    const r=await post('/cad/separare/api/'+d.dataset.id+'/sterge',{}).catch(()=>null);
+    if(!r||!r.ok){alert((r&&r.error)||'Nu s-a putut șterge.');return}if(d.dataset.id===job){job=null;clearModel()}loadJobs();return}
+  const b=e.target.closest('.job');if(!b||running)return;if(b.dataset.st!=='gata'){alert(b.dataset.st==='eroare'?'Separarea aceasta s-a oprit cu o eroare. Încarcă din nou wax-up-ul.':'Separarea nu e gata.');return}openJob(b.dataset.id)});
 async function openJob(id){job=id;$$('.job').forEach(b=>b.classList.toggle('act',b.dataset.id===id));
   const f=await fetch(`/cad/separare/api/${id}/fisiere`,{credentials:'same-origin'}).then(r=>r.json()).catch(()=>null);if(!f||!f.ok)return;
   files=f;const r=await fetch('/cad/separare/api/lista',{credentials:'same-origin'}).then(r=>r.json());const J=r.jobs.find(x=>x.id===id);
@@ -601,7 +606,7 @@ const OBJ={wax:{nm:'Wax-up',c:'#e8b37a',g:()=>WAX,vis:true,op:1},gum:{nm:'Gingie
 const HID=[];
 function objApply(){for(const k in OBJ){const o=OBJ[k],g=o.g();if(!g)continue;g.visible=o.vis;if(k==='lim')continue;
     (g.userData.mats||[]).forEach(m=>{m.opacity=o.op;m.transparent=o.op<.999;m.depthWrite=o.op>=.999;m.needsUpdate=true})}
-  $('#objbar').innerHTML=Object.entries(OBJ).filter(([k,o])=>o.g()).map(([k,o])=>`<span class="ob${o.vis?'':' off'}" data-k="${k}"><span class="eye" title="Arată / ascunde (Ctrl + rotiță pe obiect)">${o.vis?'👁':'—'}</span><i class="sw" style="background:${o.c}"></i><span class="nm">${o.nm}</span>${k==='lim'?'':`<input type="range" min="10" max="100" value="${Math.round(o.op*100)}" title="Transparență (Shift + rotiță pe obiect)">`}</span>`).join('')}
+  $('#objbar').innerHTML=Object.entries(OBJ).filter(([k,o])=>o.g()).map(([k,o])=>`<span class="ob${o.vis?'':' off'}" data-k="${k}"><span class="eye" title="Arată / ascunde (Ctrl + click cu rotița pe obiect)">${o.vis?'👁':'—'}</span><i class="sw" style="background:${o.c}"></i><span class="nm">${o.nm}</span>${k==='lim'?'':`<input type="range" min="10" max="100" value="${Math.round(o.op*100)}" title="Transparență (Shift + click cu rotița pe obiect)">`}</span>`).join('')}
 $('#objbar').addEventListener('click',e=>{const b=e.target.closest('.eye');if(!b)return;const k=b.closest('.ob').dataset.k;OBJ[k].vis=!OBJ[k].vis;if(!OBJ[k].vis)HID.push(k);objApply()});
 $('#objbar').addEventListener('input',e=>{if(e.target.type!=='range')return;const k=e.target.closest('.ob').dataset.k;OBJ[k].op=+e.target.value/100;
   const g=OBJ[k].g();if(g)(g.userData.mats||[]).forEach(m=>{m.opacity=OBJ[k].op;m.transparent=OBJ[k].op<.999;m.depthWrite=OBJ[k].op>=.999})});
@@ -612,6 +617,15 @@ cv.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.shiftKey||e.altKey))return;e.p
   if(e.ctrlKey){if(d>0){const k=objAt(e);if(k){OBJ[k].vis=false;HID.push(k);objApply();status(OBJ[k].nm+' ascuns · Ctrl + rotița în sus îl readuce')}}
     else{const k=HID.pop();if(k){OBJ[k].vis=true;objApply();status(OBJ[k].nm+' arătat din nou')}}return}
   const k=objAt(e);if(!k)return;OBJ[k].op=Math.min(1,Math.max(.1,OBJ[k].op+(d>0?-.1:.1)));objApply();status(OBJ[k].nm+': '+Math.round(OBJ[k].op*100)+'% opac')},{passive:false,capture:true});
+// ca în exocad: Ctrl + click cu rotița apăsată = ascunde obiectul (pe fundal: le arată pe toate) · Shift + click cu rotița = transparent / opac
+let midMod=null;
+cv.addEventListener('mousedown',e=>{if(e.button!==1||!(e.ctrlKey||e.shiftKey))return;e.preventDefault();e.stopImmediatePropagation();midMod={x:e.clientX,y:e.clientY,c:e.ctrlKey}},{capture:true});
+addEventListener('mouseup',e=>{if(e.button!==1||!midMod)return;const m=midMod;midMod=null;e.preventDefault();if(Math.hypot(e.clientX-m.x,e.clientY-m.y)>6)return;
+  const k=objAt(e);
+  if(m.c){if(k){OBJ[k].vis=false;HID.push(k);objApply();status(OBJ[k].nm+' ascuns · Ctrl + click cu rotița pe fundal le arată pe toate')}
+    else{let n=0;for(const q in OBJ)if(!OBJ[q].vis&&OBJ[q].g()){OBJ[q].vis=true;n++}HID.length=0;objApply();if(n)status('Toate obiectele sunt din nou vizibile')}return}
+  if(k){OBJ[k].op=OBJ[k].op>.6?.3:1;objApply();status(OBJ[k].nm+(OBJ[k].op<1?' transparent':' opac'))}},true);
+cv.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
 // ---------------- limita de separare desenată de tehnician (puncte pe suprafață, în coordonatele STL-ului)
 // click stânga: punct nou · click pe un punct: îl selectezi (galben) și îl tragi ca să-l muți · Delete / Shift+click: îl ștergi
 if(window.MeshBVHLib){THREE.Mesh.prototype.raycast=MeshBVHLib.acceleratedRaycast;THREE.BufferGeometry.prototype.computeBoundsTree=MeshBVHLib.computeBoundsTree;THREE.BufferGeometry.prototype.disposeBoundsTree=MeshBVHLib.disposeBoundsTree}

@@ -2830,6 +2830,20 @@ def cad_sep_state(job):
     return jsonify(ok=True)
 
 
+@app.route("/cad/separare/api/<job>/sterge", methods=["POST"])
+@perm_required("cad")
+def cad_sep_delete(job):
+    """Șterge o separare din listă, cu toate fișierele ei din Blob (nu și dacă rulează chiar acum)."""
+    r = sep_job_or_404(job)
+    if r["status"] == "lucru" and r["updated_at"] > sep_now(-15):
+        return jsonify(ok=False, error="Separarea rulează acum. O poți șterge după ce se termină."), 409
+    for n in SEP_TMP + ["in.stl", "gum.stl", "preview.json", "report.json", r["zip_name"]]:
+        storage.delete(f"sep/{job}/{n}")
+    ex("DELETE FROM sep_jobs WHERE id=?", (job,))
+    print(f"[sep] sters {job} ({r['label']}) de {g.user['id']}", flush=True)
+    return jsonify(ok=True)
+
+
 @app.route("/cad/separare/api/limita", methods=["POST"])
 @perm_required("cad")
 def cad_sep_mark():
