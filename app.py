@@ -304,7 +304,7 @@ def init_db():
 MIGRATIONS = {
     "inbox_files": [("link_url", "TEXT")],  # fișier descărcat dintr-un link din email (pentru vizualizare)
     "machines": [("pool", "TEXT NOT NULL DEFAULT ''")],
-    "sep_jobs": [("params", "TEXT NOT NULL DEFAULT ''"), ("gum_name", "TEXT NOT NULL DEFAULT ''")],   # Split Bar: setări + gingia   # printere 3D: 'model' (rășină V3) sau 'gingie'
+    "sep_jobs": [("params", "TEXT NOT NULL DEFAULT ''"), ("gum_name", "TEXT NOT NULL DEFAULT ''"), ("src_job", "TEXT NOT NULL DEFAULT ''")],   # Split Bar: setări + gingia   # printere 3D: 'model' (rășină V3) sau 'gingie'
     "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''"),
                        ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT"),
                        ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER"),
@@ -2727,7 +2727,8 @@ def sep_row(r):
         rep = None
     return dict(id=r["id"], label=r["label"], status=r["status"], stage=r["stage"], wax=r["wax_name"],
                 created=r["created_at"], updated=r["updated_at"], report=rep,
-                params=sep_params(r["params"]) if "params" in r.keys() else {}, gum=r["gum_name"] if "gum_name" in r.keys() else "")
+                params=sep_params(r["params"]) if "params" in r.keys() else {}, gum=r["gum_name"] if "gum_name" in r.keys() else "",
+                src=r["src_job"] if "src_job" in r.keys() else "")
 
 
 @app.route("/cad/separare")
@@ -2794,7 +2795,9 @@ def cad_sep_ticket(job):
     G = lambda n: blobsign.presign_get(sep_key(job, n), 3600, tok)          # noqa: E731
     W = lambda n: blobsign.presign_put(sep_key(job, n), 3600, tok)          # noqa: E731
     if stage == "analyze":
-        get, put = {"wax": G("in.stl")}, {"ctx.pkl": W("ctx.pkl"), "_w.stl": W("_w.stl")}
+        src = (r["src_job"] if "src_job" in r.keys() else "") or job   # ajustare după separare: același wax-up ca la prima separare
+        get = {"wax": blobsign.presign_get(sep_key(src, "in.stl"), 3600, tok)}
+        put = {"ctx.pkl": W("ctx.pkl"), "_w.stl": W("_w.stl")}
         if r["gum_name"]:
             get["gum"] = G("gum.stl")
     elif stage == "tile":
@@ -2839,11 +2842,34 @@ def cad_sep_delete(job):
     r = sep_job_or_404(job)
     if r["status"] == "lucru" and r["updated_at"] > sep_now(-15):
         return jsonify(ok=False, error="Separarea rulează acum. O poți șterge după ce se termină."), 409
-    for n in SEP_TMP + ["in.stl", "gum.stl", "preview.json", "report.json", r["zip_name"]]:
+    keep_in = q("SELECT 1 FROM sep_jobs WHERE src_job=? LIMIT 1", (job,), one=True)   # wax-up-ul folosit și de o versiune ajustată rămâne
+    for n in SEP_TMP + ([] if keep_in else ["in.stl"]) + ["gum.stl", "preview.json", "report.json", r["zip_name"]]:
         storage.delete(f"sep/{job}/{n}")
     ex("DELETE FROM sep_jobs WHERE id=?", (job,))
     print(f"[sep] sters {job} ({r['label']}) de {g.user['id']}", flush=True)
     return jsonify(ok=True)
+
+
+@app.route("/cad/separare/api/<job>/ajusteaza", methods=["POST"])
+@perm_required("cad")
+def cad_sep_adjust(job):
+    """Ajustări după separare: o versiune nouă a aceleiași lucrări, cu alte valori, din același wax-up (fără reîncărcare)."""
+    r = sep_job_or_404(job)
+    if not sep_ready():
+        return jsonify(ok=False, error="Serviciul de calcul nu e configurat (SEP_URL / SEP_SECRET)."), 503
+    busy = q("SELECT label FROM sep_jobs WHERE status='lucru' AND updated_at > ? LIMIT 1", (sep_now(-15),), one=True)
+    if busy:
+        return jsonify(ok=False, error=f"Rulează deja o separare ({busy['label']}). Încearcă peste câteva minute."), 409
+    src = (r["src_job"] if "src_job" in r.keys() else "") or job
+    base = re.sub(r"\s·\sv\d+$", "", r["label"])
+    n = (q("SELECT COUNT(*) AS c FROM sep_jobs WHERE id=? OR src_job=?", (src, src), one=True) or {"c": 1})["c"] + 1
+    label = f"{base} · v{n}"
+    params = sep_params(request.form.get("params"))
+    new = uuid.uuid4().hex[:20]
+    ex("""INSERT INTO sep_jobs (id, label, wax_name, status, stage, user_id, zip_name, created_at, updated_at, params, gum_name, src_job)
+          VALUES (?, ?, ?, 'nou', '', ?, ?, ?, ?, ?, '', ?)""",
+       (new, label, r["wax_name"], g.user["id"], sep_safe(label) + "_separare_AUTO.zip", sep_now(), sep_now(), json.dumps(params), src))
+    return jsonify(ok=True, job=new, label=label)
 
 
 @app.route("/cad/separare/api/limita", methods=["POST"])

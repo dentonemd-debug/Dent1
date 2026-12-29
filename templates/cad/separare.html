@@ -248,6 +248,11 @@ details.adv{padding:10px 14px}
 .fld{display:grid;gap:5px}.fld label{font-size:11.5px;color:var(--mute)}
 .fld input{height:32px;border-radius:8px;border:1px solid #3a3e46;background:var(--bg0);color:var(--ink);padding:0 10px;font:inherit}
 .gumrow{display:flex;gap:6px;align-items:center}.gumrow .drop{flex:1;padding:8px;font-size:11.5px}
+.adjleg{display:grid;gap:6px;font-size:11.5px;color:var(--ink2);padding:8px 10px;border-radius:9px;background:#16181c;border:1px solid #2a2d33}
+.adjleg>div{display:flex;gap:8px;align-items:center}.adjleg i{width:18px;height:0;flex:none}.adjleg b{width:12px;height:12px;border-radius:3px;flex:none}
+#adjCard .card[hidden],#adjCard[hidden],#setCard[hidden],#limCard[hidden],.verbar[hidden]{display:none}
+.verbar{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:3px;border-radius:10px;background:#15171bdd;border:1px solid #2a2d33;z-index:3}
+.verbar button{padding:5px 12px;border-radius:7px;color:var(--ink2);font:inherit;font-size:12px}.verbar button.on{background:#3a1720;color:#ffd6dd;border:1px solid #6b2433}
 .set{display:grid;gap:9px}.set .r{display:grid;grid-template-columns:1fr 64px;gap:8px;align-items:center}
 .set .r label{font-size:11.5px;color:var(--ink2);line-height:1.3}.set .r label small{display:block;color:var(--mute);font-size:10.5px}
 .set .r input{height:28px;border-radius:7px;border:1px solid #3a3e46;background:var(--bg0);color:var(--ink);padding:0 6px;font:inherit;font-size:12px;text-align:right}
@@ -352,19 +357,25 @@ details.adv{padding:10px 14px}
   <canvas id="gl" tabindex="0"></canvas>
   <div class="vmsg"><div id="vpMsg"><b style="color:var(--ink);font-size:15px">1LAB CAD Split Bar</b><br>1. Încarcă wax-up-ul · 2. Alege tipul · 3. Apasă „Separă”.</div></div>
   <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axa de inserție a separării (click din nou: partea opusă)">Ax</button><button class="ibtn draw" id="vDraw" title="Trasează limita de separare">✏ Limită</button></div>
-  <div class="objbar" id="objbar"></div>
+  <div class="objbar" id="objbar"></div><div class="verbar" id="verBar" hidden></div>
   <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint" id="mouseHint">click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent · G gingie · W wax-up · H limită</span></div>
 </section>
 <aside id="right">
   <div class="pane on" style="display:grid">
-    <div class="card"><h3 class="sethd" id="setHd">Setări separare <span class="sh" id="setSum" style="text-transform:none;letter-spacing:0">standard</span></h3>
+    <div class="card" id="adjCard" hidden style="border-color:#6b2433"><h3 style="display:flex;justify-content:space-between;gap:8px">Ajustări după separare <span class="hint" id="adjSum" style="text-transform:none;letter-spacing:0;color:#ff8da1"></span></h3>
+      <div class="set"><div id="adjRows" style="display:grid;gap:9px"></div>
+        <div class="adjleg"><div><i style="border-top:2px solid #ff2d55"></i>limita actuală (separarea făcută)</div><div><i style="border-top:2px dashed #37c8ff"></i>limita nouă — se mișcă live cu valorile</div>
+          <div><b style="background:#ff5a73"></b><span id="adjThin">zirconiu: fără zone sub noul minim</span></div><div class="hint">Spațiul de cementare, conicitatea, prăgulețul și lățimea barei nu se văd live — se aplică la recalcul.</div></div>
+        <div style="display:grid;grid-template-columns:1fr 1.6fr;gap:8px"><button class="btn sm" type="button" id="adjReset">↺ Renunță</button><button class="btn sm pri" type="button" id="adjApply" disabled>✓ Aplică pe bară și zirconiu</button></div>
+        <span class="hint">„Aplică” recalculează bara și suprastructura cu valorile noi (~3 min) ca versiune nouă; cea de acum rămâne în listă.</span></div></div>
+    <div class="card" id="setCard"><h3 class="sethd" id="setHd">Setări separare <span class="sh" id="setSum" style="text-transform:none;letter-spacing:0">standard</span></h3>
       <div class="set" id="setBox">
         <div id="setRows"></div>
         <button class="btn sm" type="button" id="setStd">↺ Înapoi la standard</button>
         <span class="hint">Standardul = „separare de tip blender simplă”. Valorile schimbate apar cu roșu și se salvează cu lucrarea.</span>
       </div>
     </div>
-    <div class="card"><h3>Limita de separare <span class="hint" id="limInfo" style="text-transform:none;letter-spacing:0"></span></h3>
+    <div class="card" id="limCard"><h3>Limita de separare <span class="hint" id="limInfo" style="text-transform:none;letter-spacing:0"></span></h3>
       <span class="hint">Click stânga pune un punct (linia urmează suprafața). Un punct greșit: dă click pe el (devine galben) și trage-l unde trebuie, sau apasă <b>Delete</b> / <b>Shift+click</b> pe el ca să-l ștergi.</span>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
         <button class="btn sm" type="button" id="limDraw">✏ Trasează</button><button class="btn sm" type="button" id="limUndo" title="Șterge punctul selectat sau, dacă niciunul nu e selectat, ultimul punct">↶ Șterge punct</button>
@@ -421,7 +432,7 @@ const fin=$('#fWax');
 function pick(f){if(!f)return;if(!/\.stl$/i.test(f.name)){alert('Alege un fișier STL.');return}file=f;job=null;
   $('#fName').textContent=f.name;$('#fSize').textContent=(f.size/1e6).toFixed(1).replace('.',',')+' MB';
   if(!$('#label').value.trim())$('#label').value=f.name.replace(/\.stl$/i,'').replace(/[-_](waxup|wax)[-_]?(cad|slm)?$/i,'').slice(0,60);
-  show(1);showWax(f);$('#bRun').disabled=!READY;$('#runHint').textContent=READY?'Durează ~3–4 minute. Nu închide pagina până se termină.':'Serviciul de calcul nu e configurat încă.';}
+  show(1);if(typeof adjHide==='function')adjHide();$('#verBar').hidden=true;showWax(f);$('#bRun').disabled=!READY;$('#runHint').textContent=READY?'Durează ~3–4 minute. Nu închide pagina până se termină.':'Serviciul de calcul nu e configurat încă.';}
 $('#drop').addEventListener('click',()=>fin.click());fin.addEventListener('change',()=>pick(fin.files[0]));
 $('#fClear').addEventListener('click',()=>{file=null;fin.value='';clearWax();show(0)});
 for(const el of [$('#drop'),$('#vp')]){el.addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add('over')});
@@ -442,19 +453,22 @@ function upload(url,headers,f){return new Promise((res,rej)=>{const x=new XMLHtt
   for(const k in headers)x.setRequestHeader(k,headers[k]);x.setRequestHeader('content-type','application/octet-stream');
   x.upload.onprogress=e=>{if(e.lengthComputable){setStep('up','run',null,Math.round(e.loaded/e.total*100)+'%');pct(e.loaded/e.total*8)}};
   x.onload=()=>x.status<300?res():rej(new Error('Încărcarea a eșuat (HTTP '+x.status+')'));x.onerror=()=>rej(new Error('Încărcarea a eșuat (rețea)'));x.send(f)})}
-async function run(){if(running||!file)return;running=true;show(2);resetSteps();T0=Date.now();tick=setInterval(()=>status('Se separă… '+el()),1000);
-  $('#vpMsg').textContent=WAX?'':'Se separă…';files=null;clearModel();
+async function run(){if(running||!file)return;ADJ.prev=null;ADJ.next=null;await runStages(null,file)}
+async function runStages(existing,file){if(running)return;running=true;show(2);resetSteps();T0=Date.now();tick=setInterval(()=>status('Se separă… '+el()),1000);
+  $('#vpMsg').textContent=WAX?'':'Se separă…';files=null;clearModel();adjClear();
   try{
-    setStep('up','run');const n=await post('/cad/separare/api/nou',{label:$('#label').value.trim(),name:file.name,gum:gum?gum.name:'',params:JSON.stringify(paramVals())});
+    setStep('up','run');
+    if(existing){job=existing;setStep('up','ok','Același wax-up (ajustare)',el())}
+    else{const n=await post('/cad/separare/api/nou',{label:$('#label').value.trim(),name:file.name,gum:gum?gum.name:'',params:JSON.stringify(paramVals())});
     if(!n.ok)throw new Error(n.error||'Nu am putut crea lucrarea');job=n.job;
-    await upload(n.put,n.headers,file);if(gum&&n.gum_put)await upload(n.gum_put,n.headers,gum);setStep('up','ok',null,el());pct(8);
+    await upload(n.put,n.headers,file);if(gum&&n.gum_put)await upload(n.gum_put,n.headers,gum);setStep('up','ok',null,el())}pct(8);
     setStep('an','run');const a=await stage(job,'analyze');setStep('an','ok','Analiză: '+a.implants+' implanturi detectate',el());pct(18);
     let done=0;setStep('tl','run');
     await Promise.all([0,1,2,3].map(k=>stage(job,'tile',k).then(()=>{done++;setStep('tl',done<4?'run':'ok','Segmente '+done+' / 4 (în paralel)',done<4?'':el());pct(18+done*16)})));
     setStep('as','run');const s=await stage(job,'assemble');
     await post(`/cad/separare/api/${job}/stare`,{status:'gata',report:JSON.stringify(s.report)});
     setStep('as','ok',null,el());pct(100);clearInterval(tick);status('Gata în '+el());
-    await loadJobs();await openJob(job);
+    if(existing)ADJ.next=job;await loadJobs();await openJob(job);
   }catch(e){clearInterval(tick);const st=$$('#prog .pl.run')[0];if(st)st.className='pl err';
     $('#runErr').hidden=false;$('#runErr').textContent=e.message;status('Eroare');$('#vpMsg').textContent='Separarea nu s-a terminat.';
     if(job)post(`/cad/separare/api/${job}/stare`,{status:'eroare',error:e.message});loadJobs();}
@@ -474,7 +488,8 @@ async function openJob(id){job=id;$$('.job').forEach(b=>b.classList.toggle('act'
   const f=await fetch(`/cad/separare/api/${id}/fisiere`,{credentials:'same-origin'}).then(r=>r.json()).catch(()=>null);if(!f||!f.ok)return;
   files=f;const r=await fetch('/cad/separare/api/lista',{credentials:'same-origin'}).then(r=>r.json());const J=r.jobs.find(x=>x.id===id);
   show(3);$('#hdrCase').textContent='Lucrarea '+(J?J.label:'');$('#vpMsg').textContent='Se încarcă modelul…';
-  report(J&&J.report);$('#zipName').textContent=f.zip_name;await loadModel(f.preview);}
+  report(J&&J.report);$('#zipName').textContent=f.zip_name;await loadModel(f.preview);
+  adjBuild(J);setTimeout(()=>{adjAnalyze();adjPreview();verBar()},30);}
 function report(R){const c=$('#checks');if(!R){c.innerHTML='<span class="hint">—</span>';return}
   const k=R.checks||{},cn=k.connections||{},ch=k.channels||{};
   const row=(ok,t,v)=>`<div class="chk"><span class="v${ok?'':' no'}">${ok?'✓':'!'}</span>${t}<em>${v}</em></div>`;
@@ -682,10 +697,15 @@ function projGeom(){const o=WAX&&WAX.visible?WAX:(G.bar&&G.bar.visible?G.bar:nul
 function closest(p){const g=projGeom();if(!g)return surfAt(p);const h=g.boundsTree.closestPointToPoint(p,{});if(!h)return p;const v=h.point.clone();
   if(h.faceIndex!=null){const P=g.attributes.position,i=h.faceIndex*3,a=new THREE.Vector3().fromBufferAttribute(P,i),b=new THREE.Vector3().fromBufferAttribute(P,i+1),c=new THREE.Vector3().fromBufferAttribute(P,i+2);
     const n=b.sub(a).cross(c.sub(a)).normalize();v.addScaledVector(n,0.1)}return v}
-function interp(a,b){if(!projGeom()){const out=[],n=Math.max(1,Math.ceil(a.distanceTo(b)/0.5));for(let i=1;i<n;i++)out.push(outZone(surfAt(a.clone().lerp(b,i/n))));return out}
-  let P=[a,b];for(let it=0;it<7;it++){const Q=[P[0]];let grow=false;
-    for(let i=1;i<P.length;i++){const d=P[i].distanceTo(P[i-1]);if(d>0.25){Q.push(outZone(closest(P[i-1].clone().lerp(P[i],.5))));grow=true}Q.push(P[i])}P=Q;if(!grow)break}
-  return P.slice(1,-1)}
+function interp(a,b){
+  // linie dreaptă așa cum o vezi pe ecran, culcată pe suprafața exterioară (prima suprafață din direcția privirii);
+  // doar dacă acolo nu e suprafață (după contur), se ia cel mai apropiat punct de pe model
+  const d=new THREE.Vector3();cam.getWorldDirection(d);const n=Math.max(1,Math.ceil(a.distanceTo(b)/0.3)),out=[],L=60;
+  RC.firstHitOnly=false;const M=pmeshes();
+  for(let i=1;i<n;i++){const s=a.clone().lerp(b,i/n);RC.set(s.clone().addScaledVector(d,-L),d);const h=RC.intersectObjects(M,false);
+    let p=null;for(const x of h){if(Math.abs(x.distance-L)<6){p=x.point.clone().addScaledVector(d,-0.05);break}}
+    out.push(outZone(p||closest(s)))}
+  RC.firstHitOnly=true;return out}
 function seq(){const K=LIM.keys,out=[];K.forEach((k,i)=>{out.push({v:k,k:1,i});if(LIM.segs[i])LIM.segs[i].forEach(v=>out.push({v,k:0}))});
   if(LIM.closed&&K.length>2)out.push({v:K[0],k:1,i:0});return out}
 function limRedraw(){if(LIM.obj){scene.remove(LIM.obj);LIM.obj.traverse(o=>o.geometry&&o.geometry.dispose())}
@@ -787,6 +807,66 @@ $('#limAuto').addEventListener('click',()=>{if(LIM.keys.length&&!confirm('Înloc
 // ---------------- start
 show(0);loadJobs();if(!READY)status('Serviciul de calcul nu e configurat încă (SEP_URL / SEP_SECRET).');
 
+// ---------------- ajustări după separare: previzualizare live peste bară + „Aplică” (versiune nouă, același wax-up)
+const ADJ={job:null,J:null,cur:{},margin:[],obj:null,th:null,side:null,prev:null};
+function adjCur(J){const o={};(PARAMS||[]).forEach(p=>o[p.k]=p.std);Object.assign(o,(J&&J.params)||{});return o}
+function adjVals(){const o={};$$('#adjRows input').forEach(i=>{const v=parseFloat(String(i.value).replace(',','.'));o[i.dataset.k]=isNaN(v)?+i.dataset.cur:v});return o}
+function adjBuild(J){ADJ.J=J;ADJ.cur=adjCur(J);const card=$('#adjCard');card.hidden=false;$('#setCard').hidden=true;$('#limCard').hidden=true;
+  $('#adjRows').innerHTML=(PARAMS||[]).map(p=>{const m=p.label.match(/^(.*?)\s*\((.*)\)$/),c=ADJ.cur[p.k];
+    return `<div class="r"><label>${esc(m?m[1]:p.label)}<small>${esc(m?m[2]:'')} · era ${c}</small></label><input type="number" step="0.05" min="${p.min}" max="${p.max}" value="${c}" data-k="${p.k}" data-cur="${c}"></div>`}).join('');
+  adjSum()}
+function adjChanged(){const v=adjVals(),o={};for(const k in v)if(Math.abs(v[k]-ADJ.cur[k])>1e-9)o[k]=v[k];return o}
+function adjSum(){const n=Object.keys(adjChanged()).length;$('#adjSum').textContent=n?n+' modificat'+(n>1?'e':'ă')+' · previzualizare':'fără modificări';
+  $$('#adjRows input').forEach(i=>i.classList.toggle('chg',Math.abs(parseFloat(String(i.value).replace(',','.'))-(+i.dataset.cur))>1e-9));$('#adjApply').disabled=!n;adjPreview()}
+function adjHide(){$('#adjCard').hidden=true;$('#setCard').hidden=false;$('#limCard').hidden=false;adjClear();ADJ.margin=[];ADJ.th=null}
+function adjClear(){if(ADJ.obj){scene.remove(ADJ.obj);ADJ.obj.traverse(o=>o.geometry&&o.geometry.dispose());ADJ.obj=null}}
+// analiză o singură dată după încărcarea rezultatului: marginea zirconiului pe bară + grosimea zirconiului în fiecare vârf
+function adjAnalyze(){const bg=G.bar&&G.bar.children[0].geometry,zg=G.zr&&G.zr.children[0].geometry;if(!bg||!zg||!bg.boundsTree)return;
+  const P=zg.attributes.position,I=zg.index.array,nv=P.count,d=new Float32Array(nv),v=new THREE.Vector3(),gap=(ADJ.cur.gap||0.1);
+  for(let i=0;i<nv;i++){v.fromBufferAttribute(P,i);const h=bg.boundsTree.closestPointToPoint(v,{});d[i]=h?h.distance:99}
+  const N=zg.attributes.normal;let C=new THREE.Vector3();bg.computeBoundingBox();bg.boundingBox.getCenter(C);
+  // în contact = zirconiul stă pe bară (intradosul); marginea = muchiile dintre contact și exterior
+  const cont=t=>d[I[t]]<gap+0.08&&d[I[t+1]]<gap+0.08&&d[I[t+2]]<gap+0.08;const E=new Map();
+  for(let t=0;t<I.length;t+=3){const c=cont(t);for(let j=0;j<3;j++){const a=I[t+j],b=I[t+(j+1)%3],k=a<b?a*4294967296+b:b*4294967296+a;const u=E.get(k);if(u===undefined)E.set(k,c);else{E.set(k,u!==c?2:3)}}}
+  const adj=new Map(),add=(a,b)=>{(adj.get(a)||adj.set(a,[]).get(a)).push(b)};
+  for(const [k,s] of E)if(s===2){const a=Math.floor(k/4294967296),b=k%4294967296;add(a,b);add(b,a)}
+  const seen=new Set(),chains=[];
+  for(const s0 of adj.keys()){if(seen.has(s0))continue;const ch=[s0];seen.add(s0);let cur=s0;
+    for(;;){const nx=(adj.get(cur)||[]).find(x=>!seen.has(x));if(nx===undefined)break;seen.add(nx);ch.push(nx);cur=nx}
+    const pts=ch.map(i=>new THREE.Vector3().fromBufferAttribute(P,i));let L=0;for(let i=1;i<pts.length;i++)L+=pts[i].distanceTo(pts[i-1]);
+    if(L>15)chains.push({pts,ids:ch})}   // canalele șuruburilor (inele scurte) nu sunt margine
+  // partea vestibulară: normala exterioară a zirconiului la margine iese din arcadă
+  ADJ.margin=chains.map(c=>({pts:c.pts,buc:c.ids.map((i,j)=>{const n=new THREE.Vector3().fromBufferAttribute(N,i);const r=c.pts[j].clone().sub(C);r.z=0;return n.x*r.x+n.y*r.y>0})}));
+  ADJ.th=d;ADJ.C=C;
+  const side=new Uint8Array(nv);for(let i=0;i<nv;i++){v.fromBufferAttribute(P,i);const n=new THREE.Vector3().fromBufferAttribute(N,i);const r=v.clone().sub(C);side[i]=(n.x*r.x+n.y*r.y>0)?1:0}ADJ.side=side;
+  if(!zg.attributes.color){zg.setAttribute('color',new THREE.BufferAttribute(new Float32Array(nv*3).fill(1),3))}
+  G.zr.userData.mats.forEach(m=>{m.vertexColors=true;m.needsUpdate=true})}
+function adjPreview(){adjClear();if(!G.bar||!ADJ.th)return;const ch=adjChanged(),nv=adjVals(),grp=new THREE.Group();
+  const dm=(nv.mz||0)-(ADJ.cur.mz||0),dc=(nv.crest_off||0)-(ADJ.cur.crest_off||0);
+  const bg=G.bar.children[0].geometry,zg=G.zr.children[0].geometry,u=new THREE.Vector3(0,0,1);
+  const proj=p=>{const a=bg.boundsTree.closestPointToPoint(p,{}),b=zg.boundsTree&&zg.boundsTree.closestPointToPoint(p,{});return (b&&(!a||b.distance<a.distance)?b:a).point};
+  for(const m of ADJ.margin){
+    grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(m.pts),new THREE.LineBasicMaterial({color:0xff2d55,depthTest:false})));
+    if(Math.abs(dm)>1e-9||Math.abs(dc)>1e-9){const np=m.pts.map((p,j)=>{const q=p.clone().addScaledVector(u,dm);if(m.buc[j]&&dc){const r=p.clone().sub(ADJ.C);r.z=0;q.addScaledVector(r.normalize(),-dc)}return proj(q)});
+      const L=new THREE.Line(new THREE.BufferGeometry().setFromPoints(np),new THREE.LineDashedMaterial({color:0x37c8ff,dashSize:.8,gapSize:.5,depthTest:false}));L.computeLineDistances();grp.add(L)}}
+  grp.children.forEach(c=>c.renderOrder=20);ADJ.obj=grp;scene.add(grp);
+  // zirconiu sub minimul nou (vestibular: grosime minimă, lingual: zirconiu minim pe lingual) — doar pe exterior
+  const col=zg.attributes.color,gap=(ADJ.cur.gap||0.1);let thin=0;
+  for(let i=0;i<ADJ.th.length;i++){const t=ADJ.th[i],mn=ADJ.side[i]?nv.zmin:nv.zmin_ling,old=ADJ.side[i]?ADJ.cur.zmin:ADJ.cur.zmin_ling;
+    const bad=t>gap+0.15&&t<mn-0.02&&mn>old+1e-9;if(bad)thin++;col.setXYZ(i,1,bad?.35:1,bad?.45:1)}
+  col.needsUpdate=true;$('#adjThin').textContent=thin?`zirconiu sub noul minim: ${thin} vârfuri marcate cu roșu`:'zirconiu: fără zone sub noul minim';
+  const parts=[];if(dm)parts.push(`limita ${dm>0?'+':''}${dm.toFixed(2).replace('.',',')} mm`);if(dc)parts.push(`vestibular ${dc>0?'+':''}${dc.toFixed(2).replace('.',',')} mm`);
+  if(Object.keys(ch).length)status('Previzualizare: '+(parts.join(' · ')||'valori schimbate')+' · apasă „Aplică” ca să recalculezi bara și zirconiul')}
+$('#adjRows').addEventListener('input',adjSum);
+$('#adjReset').addEventListener('click',()=>{$$('#adjRows input').forEach(i=>i.value=i.dataset.cur);adjSum()});
+$('#adjApply').addEventListener('click',async()=>{if(running||!job)return;const ch=adjChanged();if(!Object.keys(ch).length)return;
+  const all=adjVals(),p={};(PARAMS||[]).forEach(x=>{if(Math.abs(all[x.k]-x.std)>1e-9)p[x.k]=all[x.k]});
+  const r=await post(`/cad/separare/api/${job}/ajusteaza`,{params:JSON.stringify(p)}).catch(()=>null);if(!r||!r.ok){alert((r&&r.error)||'Nu s-a putut porni recalculul.');return}
+  ADJ.prev=job;await runStages(r.job,null)});
+// comutare între versiunea anterioară și cea nouă
+function verBar(){const b=$('#verBar');if(!ADJ.prev||!ADJ.next||(job!==ADJ.prev&&job!==ADJ.next)){b.hidden=true;return}b.hidden=false;
+  b.innerHTML=`<button data-j="${ADJ.prev}" class="${job===ADJ.prev?'on':''}">Versiunea anterioară</button><button data-j="${ADJ.next}" class="${job===ADJ.next?'on':''}">Versiunea nouă</button>`}
+$('#verBar').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.j&&b.dataset.j!==job&&!running)openJob(b.dataset.j)});
 // ---------------- interfața în rusă (buton RU/RO în bara de sus; tehnicienii cu rusa pornesc direct în rusă)
 const RU={
 'Înapoi la 1LAB CAD':'Назад в 1LAB CAD','Wax-up':'Wax-up','STL din exocad, o arcadă':'STL из exocad, одна дуга','Trage aici fișierul STL al wax-up-ului':'Перетащите сюда STL-файл wax-up','sau apasă pentru a-l alege':'или нажмите, чтобы выбрать',
@@ -829,10 +909,17 @@ const RU={
 'Separarea aceasta s-a oprit cu o eroare. Încarcă din nou wax-up-ul.':'Это разделение остановилось с ошибкой. Загрузите wax-up заново.','Separarea nu e gata.':'Разделение ещё не готово.',
 'Separarea rulează acum. O poți șterge după ce se termină.':'Разделение сейчас идёт. Удалить можно после окончания.',
 'Serviciul de calcul nu e configurat încă (SEP_URL / SEP_SECRET).':'Сервис расчёта ещё не настроен (SEP_URL / SEP_SECRET).','Nu am putut crea lucrarea':'Не удалось создать работу',
+'Ajustări după separare':'Корректировки после разделения','fără modificări':'без изменений','limita actuală (separarea făcută)':'текущая граница (выполненное разделение)','limita nouă — se mișcă live cu valorile':'новая граница — двигается вживую со значениями',
+'zirconiu: fără zone sub noul minim':'цирконий: нет зон ниже нового минимума','Spațiul de cementare, conicitatea, prăgulețul și lățimea barei nu se văd live — se aplică la recalcul.':'Цементный зазор, конусность, уступ и ширина балки не видны вживую — применяются при пересчёте.',
+'↺ Renunță':'↺ Отменить','✓ Aplică pe bară și zirconiu':'✓ Применить к балке и цирконию','„Aplică” recalculează bara și suprastructura cu valorile noi (~3 min) ca versiune nouă; cea de acum rămâne în listă.':'«Применить» пересчитывает балку и суперструктуру с новыми значениями (~3 мин) как новую версию; текущая остаётся в списке.',
+'Versiunea anterioară':'Предыдущая версия','Versiunea nouă':'Новая версия','Același wax-up (ajustare)':'Тот же wax-up (корректировка)','Nu s-a putut porni recalculul.':'Не удалось запустить пересчёт.',
 'Limba / Язык':'Limba / Язык'};
 const RUX=[
  [/^(.+) · standard (\S+) · (\S+)–(\S+)$/,(m,a,b,c,d)=>`${({'mm':'мм','° pe perete':'° на стенку','mm, + spre lingual':'мм, + к язычной'})[a]||a} · стандарт ${b} · ${c}–${d}`],
  [/^(\d+) modificat[eă]$/,'изменено: $1'],
+ [/^(\d+) modificat[eă] · previzualizare$/,'изменено: $1 · предпросмотр'],[/^zirconiu sub noul minim: (\d+) vârfuri marcate cu roșu$/,'цирконий ниже нового минимума: $1 вершин отмечено красным'],
+ [/^(.+) · era (\S+)$/,(m,a,b)=>`${({'mm':'мм','° pe perete':'° на стенку','mm, + spre lingual':'мм, + к язычной'})[a]||a} · было ${b}`],
+ [/^Previzualizare: (.+) · apasă „Aplică” ca să recalculezi bara și zirconiul$/,(m,a)=>'Предпросмотр: '+a.replace('limita','граница').replace('vestibular','вестибулярно').replace('valori schimbate','значения изменены').replace(/ mm/g,' мм')+' · нажмите «Применить», чтобы пересчитать балку и цирконий'],
  [/^Segmente (\d+) \/ 4 \(în paralel\)$/,'Сегменты $1 / 4 (параллельно)'],[/^Analiză: (\d+) implanturi detectate$/,'Анализ: найдено имплантов: $1'],
  [/^Se separă… (.+)$/,'Идёт разделение… $1'],[/^Gata în (.+)$/,'Готово за $1'],[/^Lucrarea (.*)$/,'Работа $1'],
  [/^Nu am primit biletul pentru etapa (.+)$/,'Не получен билет для этапа $1'],[/^Serviciul de calcul nu răspunde \((.+)\)(.*)$/,'Сервис расчёта не отвечает ($1)$2'],[/^Încărcarea a eșuat \(HTTP (.+)\)(.*)$/,'Загрузка не удалась (HTTP $1)$2'],
