@@ -567,8 +567,12 @@ function findPlats(pos){const t0=performance.now();const nT=pos.length/9;const V
     cx/=g.a;cy/=g.a;cz/=g.a;let rmin=1e9,rmax=0;
     for(const t of g.t)for(let j=0;j<3;j++){const o=t*9+j*3;let dx=pos[o]-cx,dy=pos[o+1]-cy,dz=pos[o+2]-cz;const d=dx*nx+dy*ny+dz*nz;dx-=d*nx;dy-=d*ny;dz-=d*nz;const r=Math.hypot(dx,dy,dz);if(r<rmin)rmin=r;if(r>rmax)rmax=r}
     if(rmin>0.45&&rmax<2.4&&rmax-rmin>0.12)seats.push({c:new THREE.Vector3(cx,cy,cz),n:new THREE.Vector3(nx,ny,nz),ri:rmin,ro:rmax});   // candidat: inelul din canal pe care stă șurubul
-    if(g.a>=2&&g.t.length>=6&&rmin>0.8&&rmax>1.8&&rmax<3.2&&rmax-rmin>0.3&&out.every(z=>Math.hypot(z.c.x-cx,z.c.y-cy,z.c.z-cz)>3))   // pos e deja mutat cu OFF (translate pe același tablou)
-      out.push({c:new THREE.Vector3(cx,cy,cz),u:new THREE.Vector3(-nx,-ny,-nz),R:rmax-0.05,ro:rmax})}   // protejat = doar inelul platformei și canalul din interior
+    if(g.a>=2&&g.t.length>=6&&rmin>0.8&&rmax>1.8&&rmax<3.2&&rmax-rmin>0.3){   // pos e deja mutat cu OFF (translate pe același tablou)
+      const nz_={c:new THREE.Vector3(cx,cy,cz),u:new THREE.Vector3(-nx,-ny,-nz),R:rmax-0.05,ro:rmax,ri:rmin};
+      // în același canal pot fi mai multe inele plane (umărul conexiunii din interior); platforma = inelul cel mai spre gingie
+      const k=out.findIndex(z=>Math.hypot(z.c.x-cx,z.c.y-cy,z.c.z-cz)<4);
+      if(k<0){nz_.inner=[];out.push(nz_)}else if(nz_.c.clone().sub(out[k].c).dot(out[k].u)<-0.05){const o=out[k];nz_.inner=[...o.inner,{c:o.c,ri:o.ri,ro:o.ro}];o.inner=null;out[k]=nz_}
+      else out[k].inner.push({c:nz_.c,ri:rmin,ro:rmax})}}   // protejat = doar inelul platformei și canalul din interior
   // inelul șurubului din canal: plan, cu fața spre ocluzal (normala = axa implantului), pe axă, deasupra platformei → protejat până la 1 mm deasupra lui
   for(const z of out){let best=null;for(const q of seats){const d=q.c.clone().sub(z.c),t=d.dot(z.u);if(t<0.3||t>14||q.n.dot(z.u)<0.97)continue;
       if(d.addScaledVector(z.u,-t).length()>0.4||q.ro>=z.ro-0.1)continue;if(!best||t<best.t)best={t,ri:q.ri,ro:q.ro}}
@@ -578,7 +582,8 @@ function findPlats(pos){const t0=performance.now();const nT=pos.length/9;const V
   // vizual: inelul platformei colorat roșu transparent + conturul exterior (limita poate trece chiar lângă el)
   ZOBJ=new THREE.Group();const zm=new THREE.MeshBasicMaterial({color:0xff2d55,transparent:true,opacity:.35,depthWrite:false,side:THREE.DoubleSide}),lm=new THREE.LineBasicMaterial({color:0xff2d55});
   for(const z of out){const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),z.u);
-    const d=new THREE.Mesh(new THREE.RingGeometry(1.0,z.ro,48),zm);d.quaternion.copy(q);d.position.copy(z.c).addScaledVector(z.u,-0.02);d.renderOrder=5;ZOBJ.add(d);
+    const d=new THREE.Mesh(new THREE.RingGeometry(z.ri,z.ro,48),zm);d.quaternion.copy(q);d.position.copy(z.c).addScaledVector(z.u,-0.02);d.renderOrder=5;ZOBJ.add(d);
+    for(const w of z.inner||[]){const e=new THREE.Mesh(new THREE.RingGeometry(w.ri,w.ro,48),zm);e.quaternion.copy(q);e.position.copy(w.c).addScaledVector(z.u,-0.02);e.renderOrder=5;ZOBJ.add(e)}   // umerii conexiunii din canal
     const pts=[];for(let i=0;i<=64;i++){const a=i/64*Math.PI*2;pts.push(new THREE.Vector3(Math.cos(a)*z.ro,Math.sin(a)*z.ro,0).applyQuaternion(q).add(z.c).addScaledVector(z.u,-0.03))}
     ZOBJ.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),lm));
     if(z.seat){const S=z.seat;   // canalul de la platformă până la 1 mm deasupra inelului șurubului: roșu
@@ -664,7 +669,16 @@ function ndc(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r
 function pick3(e){RC.setFromCamera(ndc(e),cam);const h=RC.intersectObjects(pmeshes(),false);return h[0]||null}
 function surfAt(p){const dir=new THREE.Vector3();cam.getWorldDirection(dir);RC.set(p.clone().sub(dir.clone().multiplyScalar(200)),dir);
   RC.firstHitOnly=false;const h=RC.intersectObjects(pmeshes(),false);RC.firstHitOnly=true;if(!h.length)return p;let best=h[0];for(const x of h)if(x.point.distanceTo(p)<best.point.distanceTo(p))best=x;return best.point.distanceTo(p)<3?best.point:p}
-function interp(a,b){const out=[],n=Math.max(1,Math.ceil(a.distanceTo(b)/0.5));for(let i=1;i<n;i++)out.push(outZone(surfAt(a.clone().lerp(b,i/n))));return out}
+// linia dintre două puncte stă MEREU pe suprafață: fiecare punct e proiectat pe cel mai apropiat loc de pe model (BVH),
+// apoi linia se îndesește și se reproiectează (urmează curbura, nu taie prin lucrare); ridicată 0,1 mm pe normală ca să nu „clipească”
+function projGeom(){const o=WAX&&WAX.visible?WAX:(G.bar&&G.bar.visible?G.bar:null);const g=o&&o.children[0].geometry;return g&&g.boundsTree?g:null}
+function closest(p){const g=projGeom();if(!g)return surfAt(p);const h=g.boundsTree.closestPointToPoint(p,{});if(!h)return p;const v=h.point.clone();
+  if(h.faceIndex!=null){const P=g.attributes.position,i=h.faceIndex*3,a=new THREE.Vector3().fromBufferAttribute(P,i),b=new THREE.Vector3().fromBufferAttribute(P,i+1),c=new THREE.Vector3().fromBufferAttribute(P,i+2);
+    const n=b.sub(a).cross(c.sub(a)).normalize();v.addScaledVector(n,0.1)}return v}
+function interp(a,b){if(!projGeom()){const out=[],n=Math.max(1,Math.ceil(a.distanceTo(b)/0.5));for(let i=1;i<n;i++)out.push(outZone(surfAt(a.clone().lerp(b,i/n))));return out}
+  let P=[a,b];for(let it=0;it<7;it++){const Q=[P[0]];let grow=false;
+    for(let i=1;i<P.length;i++){const d=P[i].distanceTo(P[i-1]);if(d>0.25){Q.push(outZone(closest(P[i-1].clone().lerp(P[i],.5))));grow=true}Q.push(P[i])}P=Q;if(!grow)break}
+  return P.slice(1,-1)}
 function seq(){const K=LIM.keys,out=[];K.forEach((k,i)=>{out.push({v:k,k:1,i});if(LIM.segs[i])LIM.segs[i].forEach(v=>out.push({v,k:0}))});
   if(LIM.closed&&K.length>2)out.push({v:K[0],k:1,i:0});return out}
 function limRedraw(){if(LIM.obj){scene.remove(LIM.obj);LIM.obj.traverse(o=>o.geometry&&o.geometry.dispose())}
@@ -682,6 +696,15 @@ function keyVis(k){const dir=new THREE.Vector3();cam.getWorldDirection(dir);cons
 function segFix(i){const K=LIM.keys,n=K.length;   // recalculează segmentele din jurul punctului i
   for(const j of [i-1,i]){const jj=(j+n)%n;if(n<2)continue;const last=jj===n-1;if(last&&!LIM.closed){LIM.segs[jj]=null;continue}if(j<0&&!LIM.closed)continue;
     LIM.segs[jj]=interp(K[jj],K[(jj+1)%n])}}
+// segmentul i (între punctul i și i+1) cel mai apropiat de cursor pe ecran (sub 7 px, doar porțiunile vizibile)
+function nearSeg(e){const r=cv.getBoundingClientRect(),n=LIM.keys.length;let best=-1,bd=7;
+  for(let i=0;i<n;i++){if(!LIM.segs[i])continue;const pts=[LIM.keys[i],...LIM.segs[i],LIM.keys[(i+1)%n]];
+    for(let j=1;j<pts.length;j++){const a=pts[j-1].clone().project(cam),b=pts[j].clone().project(cam);
+      const ax=(a.x+1)/2*r.width+r.left,ay=(1-a.y)/2*r.height+r.top,bx=(b.x+1)/2*r.width+r.left,by=(1-b.y)/2*r.height+r.top;
+      const dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((e.clientX-ax)*dx+(e.clientY-ay)*dy)/L));
+      const d=Math.hypot(ax+dx*t-e.clientX,ay+dy*t-e.clientY);if(d<bd&&keyVis(pts[j])){bd=d;best=i}}}return best}
+function insKey(i,v){const n=LIM.keys.length;LIM.keys.splice(i+1,0,v.clone());LIM.segs.splice(i+1,0,null);
+  LIM.segs[i]=interp(LIM.keys[i],LIM.keys[i+1]);const j=(i+2)%(n+1);LIM.segs[i+1]=(i+1<n||LIM.closed)?interp(LIM.keys[i+1],LIM.keys[j]):null;LIM.sel=i+1;limRedraw()}
 function addKey(v){LIM.keys.push(v.clone());const n=LIM.keys.length;LIM.segs.length=n;if(n>1)LIM.segs[n-2]=interp(LIM.keys[n-2],LIM.keys[n-1]);
   if(LIM.closed&&n>2)LIM.segs[n-1]=interp(LIM.keys[n-1],LIM.keys[0]);limRedraw()}
 function delKey(i){if(i<0||i>=LIM.keys.length)return;LIM.keys.splice(i,1);LIM.segs.splice(i,1);const n=LIM.keys.length;
@@ -695,10 +718,12 @@ addEventListener('mousemove',e=>{if(drag<0)return;dragEv=e;if(dragRaf)return;dra
   const n=LIM.keys.length;[drag-1,drag].forEach(j=>{const jj=(j+n)%n;if(LIM.segs[jj])LIM.segs[jj]=[]});moved=true;limRedraw()})});   // în timpul tragerii: linie dreaptă, se recalculează la eliberare
 addEventListener('mouseup',()=>{if(drag>=0){if(moved){segFix(drag);limRedraw()}drag=-2;setTimeout(()=>{if(drag===-2)drag=-1},0)}});
 cv.addEventListener('click',e=>{if(!DRAW||e.button!==0)return;if(drag===-2){drag=-1;return}if(e.shiftKey)return;
-  if(nearKey(e)>=0)return;const h=pick3(e);if(h){if(inZone(h.point)){status('⛔ Aici e platforma implantului — zonă protejată, limita nu poate trece pe ea.');return}LIM.sel=-1;addKey(h.point)}});
+  if(nearKey(e)>=0)return;
+  {const sg=nearSeg(e);if(sg>=0){const h=pick3(e);if(h&&!inZone(h.point)){insKey(sg,h.point);return}}}   // click pe linie = punct intermediar
+  const h=pick3(e);if(h){if(inZone(h.point)){status('⛔ Aici e platforma implantului — zonă protejată, limita nu poate trece pe ea.');return}LIM.sel=-1;addKey(h.point)}});
 function setDraw(on){DRAW=on;if(on&&GUM&&OBJ.gum.vis&&OBJ.gum.op>.4){OBJ.gum.op=.3;objApply()}vp.classList.toggle('draw',on);$('#vDraw').classList.toggle('on',on);$('#limDraw').classList.toggle('pri',on);LIM.sel=-1;limRedraw();
   $('#limDraw').textContent=on?'✓ Gata cu trasarea':'✏ Trasează';
-  status(on?'Trasare: click stânga = punct nou · click pe un punct = îl selectezi și îl tragi · Delete sau Shift+click = ștergi punctul · Ctrl+Z = ultimul punct · click dreapta = rotire':'')}
+  status(on?'Trasare: click stânga = punct nou · click pe linie = punct intermediar · click pe un punct = îl selectezi și îl tragi · Delete sau Shift+click = ștergi punctul · Ctrl+Z = ultimul punct · click dreapta = rotire':'')}
 $('#vDraw').addEventListener('click',()=>setDraw(!DRAW));$('#limDraw').addEventListener('click',()=>setDraw(!DRAW));
 function limUndo(){if(LIM.closed){LIM.closed=false;LIM.segs[LIM.keys.length-1]=null;limRedraw()}else delKey(LIM.keys.length-1)}
 $('#limUndo').addEventListener('click',()=>{LIM.sel>=0?delKey(LIM.sel):limUndo()});
@@ -787,7 +812,7 @@ const RU={
 'Pe axa de inserție a separării (click din nou: partea opusă)':'По оси введения (повторный клик: противоположная сторона)',
 'Arată / ascunde (Ctrl + click cu rotița pe obiect)':'Показать / скрыть (Ctrl + клик колесом по объекту)','Transparență (Shift + click cu rotița pe obiect)':'Прозрачность (Shift + клик колесом по объекту)',
 'click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent':'правая кнопка: свободное вращение 360° · колесо: зум к курсору · нажатое колесо / Shift+правая: сдвиг · двойной клик: центрировать · Ctrl+клик колесом: скрыть · Shift+клик колесом: прозрачность',
-'Trasare: click stânga = punct nou · click pe un punct = îl selectezi și îl tragi · Delete sau Shift+click = ștergi punctul · Ctrl+Z = ultimul punct · click dreapta = rotire':'Разметка: левый клик = новая точка · клик по точке = выбрать и тянуть · Delete или Shift+клик = удалить точку · Ctrl+Z = последняя точка · правая кнопка = вращение',
+'Trasare: click stânga = punct nou · click pe linie = punct intermediar · click pe un punct = îl selectezi și îl tragi · Delete sau Shift+click = ștergi punctul · Ctrl+Z = ultimul punct · click dreapta = rotire':'Разметка: левый клик = новая точка · клик по линии = промежуточная точка · клик по точке = выбрать и тянуть · Delete или Shift+клик = удалить точку · Ctrl+Z = последняя точка · правая кнопка = вращение',
 '⛔ Aici e platforma implantului — zonă protejată, limita nu poate trece pe ea.':'⛔ Здесь платформа импланта — защищённая зона, граница не может проходить по ней.',
 'Caut linia gingiei pe wax-up…':'Ищу линию десны на wax-up…','Linia gingiei pe wax-up e prea fragmentată.':'Линия десны на wax-up слишком фрагментирована.',
 'Nu am găsit contactul dintre gingie și wax-up (verifică dacă sunt în aceleași coordonate).':'Не найден контакт десны и wax-up (проверьте, что они в одних координатах).',
