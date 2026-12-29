@@ -557,14 +557,17 @@ function findPlats(pos){const t0=performance.now();const nT=pos.length/9;const V
     cx/=g.a;cy/=g.a;cz/=g.a;let rmin=1e9,rmax=0;
     for(const t of g.t)for(let j=0;j<3;j++){const o=t*9+j*3;let dx=pos[o]-cx,dy=pos[o+1]-cy,dz=pos[o+2]-cz;const d=dx*nx+dy*ny+dz*nz;dx-=d*nx;dy-=d*ny;dz-=d*nz;const r=Math.hypot(dx,dy,dz);if(r<rmin)rmin=r;if(r>rmax)rmax=r}
     if(rmin>0.8&&rmax>1.8&&rmax<3.2&&rmax-rmin>0.3&&out.every(z=>Math.hypot(z.c.x-cx,z.c.y-cy,z.c.z-cz)>3))   // pos e deja mutat cu OFF (translate pe același tablou)
-      out.push({c:new THREE.Vector3(cx,cy,cz),u:new THREE.Vector3(-nx,-ny,-nz),R:rmax+0.8})}
+      out.push({c:new THREE.Vector3(cx,cy,cz),u:new THREE.Vector3(-nx,-ny,-nz),R:rmax-0.05,ro:rmax})}   // protejat = doar inelul platformei și canalul din interior
   clearZones();ZONES=out;if(!out.length)return;
   // vizual: un manșon roșu semitransparent pe fiecare platformă (zona interzisă pentru limită)
-  ZOBJ=new THREE.Group();const zm=new THREE.MeshBasicMaterial({color:0xff2d55,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
-  for(const z of out){const H=ZH[1]-ZH[0];const m=new THREE.Mesh(new THREE.CylinderGeometry(z.R,z.R,H,32,1,true),zm);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),z.u);
-    m.position.copy(z.c).addScaledVector(z.u,(ZH[0]+ZH[1])/2);m.renderOrder=5;ZOBJ.add(m)}
+  // vizual: inelul platformei colorat roșu transparent + conturul exterior (limita poate trece chiar lângă el)
+  ZOBJ=new THREE.Group();const zm=new THREE.MeshBasicMaterial({color:0xff2d55,transparent:true,opacity:.35,depthWrite:false,side:THREE.DoubleSide}),lm=new THREE.LineBasicMaterial({color:0xff2d55});
+  for(const z of out){const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),z.u);
+    const d=new THREE.Mesh(new THREE.RingGeometry(1.0,z.ro,48),zm);d.quaternion.copy(q);d.position.copy(z.c).addScaledVector(z.u,-0.02);d.renderOrder=5;ZOBJ.add(d);
+    const pts=[];for(let i=0;i<=64;i++){const a=i/64*Math.PI*2;pts.push(new THREE.Vector3(Math.cos(a)*z.ro,Math.sin(a)*z.ro,0).applyQuaternion(q).add(z.c).addScaledVector(z.u,-0.03))}
+    ZOBJ.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),lm))}
   scene.add(ZOBJ);status(`${out.length} platforme găsite — zone protejate (limita nu poate fi pusă pe ele) · ${Math.round(performance.now()-t0)} ms`)}
-const ZH=[-1.0,4.0];   // de la 1 mm sub platformă până la 4 mm deasupra ei, pe axa implantului
+const ZH=[-0.5,8.0];   // fața platformei + canalul șurubului deasupra ei; peretele exterior rămâne liber pentru limită
 function inZone(p){for(const z of ZONES){const d=p.clone().sub(z.c),t=d.dot(z.u);if(t<ZH[0]||t>ZH[1])continue;if(d.addScaledVector(z.u,-t).length()<z.R)return z}return null}
 function outZone(p){const z=inZone(p);if(!z)return p;const d=p.clone().sub(z.c),t=d.dot(z.u);const r=d.clone().addScaledVector(z.u,-t);
   if(r.length()<1e-3)r.set(1,0,0).projectOnPlane(z.u);const q=z.c.clone().addScaledVector(z.u,t).add(r.setLength(z.R+0.05));const s=surfAt(q);return inZone(s)?q:s}
