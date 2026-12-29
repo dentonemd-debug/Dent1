@@ -311,6 +311,7 @@ details.adv{padding:10px 14px}
   <span class="sp"></span>
   <span class="hint" id="hdrCase"></span>
   <span class="vsep"></span>
+  <button class="ibtn txt" id="bLang" title="Limba / Язык" data-noi18n style="width:auto;padding:0 8px;font-weight:600">RU</button>
   <a class="btn sm" href="/cad/align" style="text-decoration:none">Align</a>
   <input type="file" id="fWax" hidden accept=".stl">
 </header>
@@ -560,12 +561,18 @@ function findPlats(pos){const t0=performance.now();const nT=pos.length/9;const V
     if(N[t*4]*N[u*4]+N[t*4+1]*N[u*4+1]+N[t*4+2]*N[u*4+2]>0.99995&&Math.abs(N[t*4+3]-N[u*4+3])<0.01){const ra=fd(t),rb=fd(u);if(ra!==rb)par[ra]=rb}}}
   E.clear();const grp=new Map();for(let t=0;t<nT;t++){if(!A[t])continue;const r=fd(t);if(r===t&&par[t]===t){}let g=grp.get(r);if(!g){g={a:0,t:[]};grp.set(r,g)}g.a+=A[t];g.t.push(t)}
   const out=[];
-  for(const g of grp.values()){if(g.a<2||g.a>30||g.t.length<6)continue;const n0=g.t[0];const nx=N[n0*4],ny=N[n0*4+1],nz=N[n0*4+2];
+  const seats=[];
+  for(const g of grp.values()){if(g.a<0.4||g.a>30||g.t.length<4)continue;const n0=g.t[0];const nx=N[n0*4],ny=N[n0*4+1],nz=N[n0*4+2];
     let cx=0,cy=0,cz=0;for(const t of g.t){const o=t*9;cx+=A[t]*(pos[o]+pos[o+3]+pos[o+6])/3;cy+=A[t]*(pos[o+1]+pos[o+4]+pos[o+7])/3;cz+=A[t]*(pos[o+2]+pos[o+5]+pos[o+8])/3}
     cx/=g.a;cy/=g.a;cz/=g.a;let rmin=1e9,rmax=0;
     for(const t of g.t)for(let j=0;j<3;j++){const o=t*9+j*3;let dx=pos[o]-cx,dy=pos[o+1]-cy,dz=pos[o+2]-cz;const d=dx*nx+dy*ny+dz*nz;dx-=d*nx;dy-=d*ny;dz-=d*nz;const r=Math.hypot(dx,dy,dz);if(r<rmin)rmin=r;if(r>rmax)rmax=r}
-    if(rmin>0.8&&rmax>1.8&&rmax<3.2&&rmax-rmin>0.3&&out.every(z=>Math.hypot(z.c.x-cx,z.c.y-cy,z.c.z-cz)>3))   // pos e deja mutat cu OFF (translate pe același tablou)
+    if(rmin>0.45&&rmax<2.4&&rmax-rmin>0.12)seats.push({c:new THREE.Vector3(cx,cy,cz),n:new THREE.Vector3(nx,ny,nz),ri:rmin,ro:rmax});   // candidat: inelul din canal pe care stă șurubul
+    if(g.a>=2&&g.t.length>=6&&rmin>0.8&&rmax>1.8&&rmax<3.2&&rmax-rmin>0.3&&out.every(z=>Math.hypot(z.c.x-cx,z.c.y-cy,z.c.z-cz)>3))   // pos e deja mutat cu OFF (translate pe același tablou)
       out.push({c:new THREE.Vector3(cx,cy,cz),u:new THREE.Vector3(-nx,-ny,-nz),R:rmax-0.05,ro:rmax})}   // protejat = doar inelul platformei și canalul din interior
+  // inelul șurubului din canal: plan, cu fața spre ocluzal (normala = axa implantului), pe axă, deasupra platformei → protejat până la 1 mm deasupra lui
+  for(const z of out){let best=null;for(const q of seats){const d=q.c.clone().sub(z.c),t=d.dot(z.u);if(t<0.3||t>14||q.n.dot(z.u)<0.97)continue;
+      if(d.addScaledVector(z.u,-t).length()>0.4||q.ro>=z.ro-0.1)continue;if(!best||t<best.t)best={t,ri:q.ri,ro:q.ro}}
+    z.seat=best;z.top=best?best.t+1.0:3.0}
   clearZones();ZONES=out;if(!out.length)return;
   // vizual: un manșon roșu semitransparent pe fiecare platformă (zona interzisă pentru limită)
   // vizual: inelul platformei colorat roșu transparent + conturul exterior (limita poate trece chiar lângă el)
@@ -573,10 +580,14 @@ function findPlats(pos){const t0=performance.now();const nT=pos.length/9;const V
   for(const z of out){const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),z.u);
     const d=new THREE.Mesh(new THREE.RingGeometry(1.0,z.ro,48),zm);d.quaternion.copy(q);d.position.copy(z.c).addScaledVector(z.u,-0.02);d.renderOrder=5;ZOBJ.add(d);
     const pts=[];for(let i=0;i<=64;i++){const a=i/64*Math.PI*2;pts.push(new THREE.Vector3(Math.cos(a)*z.ro,Math.sin(a)*z.ro,0).applyQuaternion(q).add(z.c).addScaledVector(z.u,-0.03))}
-    ZOBJ.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),lm))}
-  scene.add(ZOBJ);status(`${out.length} platforme găsite — zone protejate (limita nu poate fi pusă pe ele) · ${Math.round(performance.now()-t0)} ms`)}
+    ZOBJ.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),lm));
+    if(z.seat){const S=z.seat;   // canalul de la platformă până la 1 mm deasupra inelului șurubului: roșu
+      const cyl=new THREE.Mesh(new THREE.CylinderGeometry(S.ro+0.03,S.ro+0.03,z.top,40,1,true),zm);cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),z.u);
+      cyl.position.copy(z.c).addScaledVector(z.u,z.top/2);cyl.renderOrder=5;ZOBJ.add(cyl);
+      const sd=new THREE.Mesh(new THREE.RingGeometry(S.ri,S.ro,40),zm);sd.quaternion.copy(q);sd.position.copy(z.c).addScaledVector(z.u,S.t+0.02);sd.renderOrder=5;ZOBJ.add(sd)}}
+  scene.add(ZOBJ);status(`${out.length} platforme găsite — zone protejate (limita nu poate fi pusă pe ele)${out.some(z=>z.seat)?' · canalul până la 1 mm peste inelul șurubului':''} · ${Math.round(performance.now()-t0)} ms`)}
 const ZH=[-0.5,8.0];   // fața platformei + canalul șurubului deasupra ei; peretele exterior rămâne liber pentru limită
-function inZone(p){for(const z of ZONES){const d=p.clone().sub(z.c),t=d.dot(z.u);if(t<ZH[0]||t>ZH[1])continue;if(d.addScaledVector(z.u,-t).length()<z.R)return z}return null}
+function inZone(p){for(const z of ZONES){const d=p.clone().sub(z.c),t=d.dot(z.u);if(t<ZH[0]||t>(z.top||ZH[1]))continue;if(d.addScaledVector(z.u,-t).length()<z.R)return z}return null}
 function outZone(p){const z=inZone(p);if(!z)return p;const d=p.clone().sub(z.c),t=d.dot(z.u);const r=d.clone().addScaledVector(z.u,-t);
   if(r.length()<1e-3)r.set(1,0,0).projectOnPlane(z.u);const q=z.c.clone().addScaledVector(z.u,t).add(r.setLength(z.R+0.05));const s=surfAt(q);return inZone(s)?q:s}
 let GUM=null;
@@ -744,6 +755,84 @@ $('#limAuto').addEventListener('click',()=>{if(LIM.keys.length&&!confirm('Înloc
 // ---------------- start
 show(0);loadJobs();if(!READY)status('Serviciul de calcul nu e configurat încă (SEP_URL / SEP_SECRET).');
 
+// ---------------- interfața în rusă (buton RU/RO în bara de sus; tehnicienii cu rusa pornesc direct în rusă)
+const RU={
+'Înapoi la 1LAB CAD':'Назад в 1LAB CAD','Wax-up':'Wax-up','STL din exocad, o arcadă':'STL из exocad, одна дуга','Trage aici fișierul STL al wax-up-ului':'Перетащите сюда STL-файл wax-up','sau apasă pentru a-l alege':'или нажмите, чтобы выбрать',
+'Schimbă fișierul':'Сменить файл','Lucrarea (pentru numele fișierelor)':'Работа (для имён файлов)','ex. 2026-12-17_00004 17-27':'напр. 2026-12-17_00004 17-27',
+'Gingia':'Десна','(opțional · STL din exocad, în aceleași coordonate)':'(необязательно · STL из exocad, в тех же координатах)','+ Adaugă gingia':'+ Добавить десну','Scoate gingia':'Убрать десну',
+'Tipul separării':'Тип разделения','Separare simplă (Blender)':'Простое разделение (Blender)',
+'Bară de titan + suprastructură de zirconiu. Conexiuni protejate, ax vertical, prăguleț fin, brațe pterigoidiene din titan.':'Титановая балка + циркониевая суперструктура. Защищённые соединения, вертикальная ось, тонкий уступ, птеригоидные плечи из титана.',
+'Thimble / Toronto':'Thimble / Toronto','în curând':'скоро','Bară cu bonturi + coroane unitare.':'Балка с культями + одиночные коронки.',
+'Separare':'Разделение','Separă':'Разделить','1. Încarcă wax-up-ul · 2. Alege tipul · 3. Apasă „Separă”.':'1. Загрузите wax-up · 2. Выберите тип · 3. Нажмите «Разделить».',
+'Durează ~3–4 minute. Nu închide pagina până se termină.':'Занимает ~3–4 минуты. Не закрывайте страницу до окончания.','Serviciul de calcul nu e configurat încă.':'Сервис расчёта ещё не настроен.',
+'Încărcare wax-up':'Загрузка wax-up','Analiză: implanturi, ax de inserție':'Анализ: импланты, ось введения','Segmente 0 / 4 (în paralel)':'Сегменты 0 / 4 (параллельно)','Asamblare și verificare':'Сборка и проверка',
+'Încearcă din nou':'Попробовать снова','Separarea nu s-a terminat.':'Разделение не завершилось.','Eroare':'Ошибка','Se separă…':'Идёт разделение…',
+'Separări recente':'Последние разделения','rezultatele rămân salvate':'результаты сохраняются','Nicio separare încă.':'Разделений пока нет.','Se încarcă…':'Загрузка…',
+'gata':'готово','în lucru':'в работе','eroare':'ошибка','nou':'новое','Șterge separarea':'Удалить разделение',
+'Setări separare':'Настройки разделения','standard':'стандарт','↺ Înapoi la standard':'↺ Вернуть стандарт',
+'Standardul = „separare de tip blender simplă”. Valorile schimbate apar cu roșu și se salvează cu lucrarea.':'Стандарт = «простое разделение типа Blender». Изменённые значения выделены красным и сохраняются с работой.',
+'Spațiu de cementare':'Цементный зазор','Conicitatea barei':'Конусность балки','Grosime minimă zirconiu':'Мин. толщина циркония','Zirconiu minim pe lingual':'Мин. цирконий с язычной стороны',
+'Lățimea minimă a barei la gingie':'Мин. ширина балки у десны','Prăguleț titan':'Уступ титана','Limita vestibulară față de creastă':'Вестибулярная граница относительно гребня','Înălțimea limitei deasupra gingiei':'Высота границы над десной',
+'Limita de separare':'Граница разделения','✏ Trasează':'✏ Провести','✓ Gata cu trasarea':'✓ Готово','↶ Șterge punct':'↶ Удалить точку','⟲ Închide bucla':'⟲ Замкнуть контур','Șterge linia':'Удалить линию',
+'✨ Propune automat limita (din gingie)':'✨ Авто-граница (по десне)','Salvează limita':'Сохранить границу','⬇ .json':'⬇ .json',
+'Click stânga pune un punct (linia urmează suprafața). Un punct greșit: dă click pe el (devine galben) și trage-l unde trebuie, sau apasă':'Левый клик ставит точку (линия идёт по поверхности). Неверная точка: кликните по ней (станет жёлтой) и перетащите, или нажмите',
+'pe el ca să-l ștergi.':'по ней, чтобы удалить.','Delete':'Delete','Shift+click':'Shift+клик',
+'Șterge punctul selectat sau, dacă niciunul nu e selectat, ultimul punct':'Удаляет выбранную точку, а если ничего не выбрано — последнюю',
+'Propune limita din linia gingiei pe wax-up (necesită gingia)':'Предлагает границу по линии десны на wax-up (нужна десна)','Trasează limita de separare':'Провести границу разделения',
+'Vizualizare':'Просмотр','Ridică zirconiul de pe bară':'Поднять цирконий с балки','Secțiune prin implant':'Сечение через имплант','Fără':'Без',
+'Verificări automate':'Автоматические проверки','Apar după separare.':'Появятся после разделения.','Export':'Экспорт','Descarcă ZIP':'Скачать ZIP',
+'Conexiuni exacte':'Точные соединения','Fișiere închise, un corp':'Закрытые файлы, одно тело','bară · zr':'балка · zr','Retenții pe axul de inserție':'Ретенции по оси введения','Canale deschise prin zirconiu':'Каналы открыты через цирконий',
+'Volum bară':'Объём балки','Volum zirconiu':'Объём циркония','Bară titan':'Балка титан','Zirconiu':'Цирконий','Gingie':'Десна','Limită':'Граница','✏ Limită':'✏ Граница',
+'Perspectivă 3D':'3D перспектива','Vedere ocluzală':'Окклюзионный вид','Vedere vestibulară':'Вестибулярный вид','Oc':'Ок','Ve':'Ве','Ax':'Ось',
+'Pe axa de inserție a separării (click din nou: partea opusă)':'По оси введения (повторный клик: противоположная сторона)',
+'Arată / ascunde (Ctrl + click cu rotița pe obiect)':'Показать / скрыть (Ctrl + клик колесом по объекту)','Transparență (Shift + click cu rotița pe obiect)':'Прозрачность (Shift + клик колесом по объекту)',
+'click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent':'правая кнопка: свободное вращение 360° · колесо: зум к курсору · нажатое колесо / Shift+правая: сдвиг · двойной клик: центрировать · Ctrl+клик колесом: скрыть · Shift+клик колесом: прозрачность',
+'Trasare: click stânga = punct nou · click pe un punct = îl selectezi și îl tragi · Delete sau Shift+click = ștergi punctul · Ctrl+Z = ultimul punct · click dreapta = rotire':'Разметка: левый клик = новая точка · клик по точке = выбрать и тянуть · Delete или Shift+клик = удалить точку · Ctrl+Z = последняя точка · правая кнопка = вращение',
+'⛔ Aici e platforma implantului — zonă protejată, limita nu poate trece pe ea.':'⛔ Здесь платформа импланта — защищённая зона, граница не может проходить по ней.',
+'Caut linia gingiei pe wax-up…':'Ищу линию десны на wax-up…','Linia gingiei pe wax-up e prea fragmentată.':'Линия десны на wax-up слишком фрагментирована.',
+'Nu am găsit contactul dintre gingie și wax-up (verifică dacă sunt în aceleași coordonate).':'Не найден контакт десны и wax-up (проверьте, что они в одних координатах).',
+'Toate obiectele sunt din nou vizibile':'Все объекты снова видны','Alege un fișier STL.':'Выберите STL-файл.','Încarcă întâi wax-up-ul.':'Сначала загрузите wax-up.','Nu pot citi STL-ul.':'Не удаётся прочитать STL.',
+'Se deschide wax-up-ul…':'Открываю wax-up…','Se încarcă modelul…':'Загрузка модели…','Trasează întâi limita.':'Сначала проведите границу.','Nu am putut salva limita.':'Не удалось сохранить границу.',
+'Ștergi linia trasată?':'Удалить проведённую линию?','Înlocuiești linia trasată cu propunerea automată?':'Заменить проведённую линию автоматическим предложением?','Nu s-a putut șterge.':'Не удалось удалить.',
+'Separarea aceasta s-a oprit cu o eroare. Încarcă din nou wax-up-ul.':'Это разделение остановилось с ошибкой. Загрузите wax-up заново.','Separarea nu e gata.':'Разделение ещё не готово.',
+'Separarea rulează acum. O poți șterge după ce se termină.':'Разделение сейчас идёт. Удалить можно после окончания.',
+'Serviciul de calcul nu e configurat încă (SEP_URL / SEP_SECRET).':'Сервис расчёта ещё не настроен (SEP_URL / SEP_SECRET).','Nu am putut crea lucrarea':'Не удалось создать работу',
+'Limba / Язык':'Limba / Язык'};
+const RUX=[
+ [/^(.+) · standard (\S+) · (\S+)–(\S+)$/,(m,a,b,c,d)=>`${({'mm':'мм','° pe perete':'° на стенку','mm, + spre lingual':'мм, + к язычной'})[a]||a} · стандарт ${b} · ${c}–${d}`],
+ [/^(\d+) modificat[eă]$/,'изменено: $1'],
+ [/^Segmente (\d+) \/ 4 \(în paralel\)$/,'Сегменты $1 / 4 (параллельно)'],[/^Analiză: (\d+) implanturi detectate$/,'Анализ: найдено имплантов: $1'],
+ [/^Se separă… (.+)$/,'Идёт разделение… $1'],[/^Gata în (.+)$/,'Готово за $1'],[/^Lucrarea (.*)$/,'Работа $1'],
+ [/^Nu am primit biletul pentru etapa (.+)$/,'Не получен билет для этапа $1'],[/^Serviciul de calcul nu răspunde \((.+)\)(.*)$/,'Сервис расчёта не отвечает ($1)$2'],[/^Încărcarea a eșuat \(HTTP (.+)\)(.*)$/,'Загрузка не удалась (HTTP $1)$2'],
+ [/^(\d+) puncte · ([\d.]+) mm(.*)$/,(m,a,b,c)=>`${a} точек · ${b} мм`+c.replace(' · închisă',' · замкнута').replace(' · punct selectat',' · точка выбрана')],
+ [/^Limita a fost salvată \((\d+) puncte\)(.*)$/,'Граница сохранена ($1 точек)$2'],
+ [/^(\d+) platforme găsite — zone protejate \(limita nu poate fi pusă pe ele\)( · canalul până la 1 mm peste inelul șurubului)? · (\d+) ms$/,(m,a,b,c)=>`Найдено платформ: ${a} — защищённые зоны (граница не может проходить по ним)${b?' · канал до 1 мм над кольцом винта':''} · ${c} мс`],
+ [/^Limită propusă din gingie: (\d+) puncte, (\d+) mm · trage punctele ca s-o ajustezi \((\d+) ms\)$/,'Граница по десне: $1 точек, $2 мм · тяните точки, чтобы скорректировать ($3 мс)'],
+ [/^Vedere pe axa de inserție dinspre (gingie|ocluzal) \(media a (\d+) implanturi(?:, fără (\d+) înclinate)?\) · click din nou pe „Ax” = partea opusă$/,(m,a,b,c)=>`Вид по оси введения со стороны ${a==='gingie'?'десны':'окклюзии'} (среднее ${b} имплантов${c?', без '+c+' наклонных':''}) · повторный клик «Ось» = противоположная сторона`],
+ [/^Secțiune prin implantul (.+)$/,'Сечение через имплант $1'],
+ [/^(.+) ascuns · Ctrl \+ click cu rotița pe fundal le arată pe toate$/,(m,a)=>`${RU[a]||a} скрыт · Ctrl + клик колесом по фону показывает все`],
+ [/^(.+) ascuns · Ctrl \+ rotița în sus îl readuce$/,(m,a)=>`${RU[a]||a} скрыт · Ctrl + колесо вверх возвращает`],[/^(.+) arătat din nou$/,(m,a)=>`${RU[a]||a} снова виден`],
+ [/^(.+) (transparent|opac)$/,(m,a,b)=>RU[a]?`${RU[a]} ${b==='opac'?'непрозрачный':'прозрачный'}`:null],[/^(.+): (\d+)% opac$/,(m,a,b)=>`${RU[a]||a}: ${b}% непрозр.`],
+ [/^Ștergi separarea „(.+)” cu toate fișierele ei\?$/,'Удалить разделение «$1» со всеми файлами?'],
+];
+let LANG='ro';const ORIG=new WeakMap(),SKIP=/^(SCRIPT|STYLE|svg|path)$/;
+function trS(s){if(LANG!=='ru'||!s)return s;const t=s.trim();if(!t)return s;let r=RU[t];
+  if(r===undefined){for(const [re,rep] of RUX){const m=t.match(re);if(m){r=typeof rep==='function'?rep(...m):t.replace(re,rep);if(r==null)r=undefined;break}}}
+  if(r===undefined){if(/\d mm\b/.test(t))r=t.replace(/(\d) mm\b/g,'$1 мм');else return s}
+  return s.replace(t,r)}
+function trNode(n){
+  if(n.nodeType===3){const p=n.parentNode;if(!p||SKIP.test(p.nodeName)||(p.closest&&p.closest('[data-noi18n],.job b,#hdrCase,.fname')))return;const v=n.nodeValue,r=trS(v);if(r!==v){if(!ORIG.has(n))ORIG.set(n,v);n.nodeValue=r}return}
+  if(n.nodeType!==1||SKIP.test(n.nodeName)||n.hasAttribute('data-noi18n'))return;
+  for(const a of ['title','aria-label','placeholder']){const v=n.getAttribute(a);if(v){const r=trS(v);if(r!==v){const o=ORIG.get(n)||{};if(!(a in o))o[a]=v;ORIG.set(n,o);n.setAttribute(a,r)}}}
+  for(const c of n.childNodes)trNode(c)}
+function setLang(l){LANG=l;try{localStorage.setItem('align_lang',l)}catch(e){}document.documentElement.lang=l;$('#bLang').textContent=l==='ru'?'RO':'RU';
+  if(l==='ru')trNode(document.body);
+  else{const w=document.createTreeWalker(document.body,5);let n;while((n=w.nextNode())){const o=ORIG.get(n);if(o===undefined)continue;if(n.nodeType===3)n.nodeValue=o;else for(const a in o)n.setAttribute(a,o[a]);ORIG.delete(n)}}}
+new MutationObserver(ms=>{if(LANG!=='ru')return;for(const m of ms){if(m.type==='characterData')trNode(m.target);else{for(const n of m.addedNodes)trNode(n);if(m.type==='attributes')trNode(m.target)}}})
+  .observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder']});
+{const A=window.alert.bind(window),C=window.confirm.bind(window);window.alert=s=>A(trS(String(s)));window.confirm=s=>C(trS(String(s)))}
+$('#bLang').onclick=()=>setLang(LANG==='ru'?'ro':'ru');
+{let l=null;try{l=localStorage.getItem('align_lang')}catch(e){}if((l||(document.documentElement.dataset.ulang==='ru'?'ru':'ro'))==='ru')setLang('ru')}
 </script>
 </body>
 </html>

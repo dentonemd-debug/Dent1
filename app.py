@@ -1443,7 +1443,7 @@ def lang_ru():
 def translate_ru(resp):
     """Tehnicienii care au ales rusa primesc paginile traduse (datele scrise de oameni rămân cum sunt)."""
     try:
-        if lang_ru() and request.endpoint not in ("cad_align", "cad_index") and resp.status_code < 400 and resp.mimetype == "text/html" and not resp.direct_passthrough:
+        if lang_ru() and request.endpoint not in ("cad_align", "cad_index", "cad_separare") and resp.status_code < 400 and resp.mimetype == "text/html" and not resp.direct_passthrough:
             resp.set_data(i18n_ru.translate_html(resp.get_data(as_text=True)))
     except Exception as e:  # traducerea nu trebuie să strice pagina
         app.logger.warning("ru translate: %s", e)
@@ -2737,6 +2737,8 @@ def cad_separare():
     with open(os.path.join(BASE_DIR, "templates", "cad", "separare.html"), encoding="utf-8") as fh:
         html = fh.read()
     html = html.replace("__CSRF__", csrf_token()).replace("__READY__", "1" if sep_ready() else "0")
+    if lang_ru():   # tehnicienii cu interfața în rusă pornesc Split Bar în rusă (se poate schimba din buton)
+        html = html.replace('<html lang="ro">', '<html lang="ro" data-ulang="ru">', 1)
     resp = Response(html, mimetype="text/html")
     resp.headers["Cache-Control"] = "private, no-cache"
     return resp
