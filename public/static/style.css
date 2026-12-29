@@ -1032,3 +1032,4 @@ tr.pr-miss td{background:#fdf1f3}.btn.dis{opacity:.5;cursor:not-allowed}
 .file.f-old{opacity:.5}.file.f-old .nm b{text-decoration:line-through}
 .file.f-new{background:#fdf1f3;border-left:3px solid #A8213F}
 .f-round{display:block;font-size:12px;font-weight:700;margin:2px 0}.f-round.new{color:#A8213F}.f-round.old{color:#6b6b6b;font-weight:500}
+.ph-it{position:relative}.ph-del{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:13px;cursor:pointer;line-height:26px;padding:0}.ph-del:hover{background:#A8213F}

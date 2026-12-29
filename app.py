@@ -3384,6 +3384,11 @@ def case_detail(case_id):
                     fgroups.append(dict(dest=d, label=FILE_GROUP_LABEL.get(d, d), files=fs,
                                         shades=sorted(shades.items()) if len(shades) > 1 else []))
             all_files, files = files, [f for f in files if f["id"] not in dm]
+    # pozele (clinice, de la lucrare) stau doar în galeria „Poze” de sus, nu și în lista de fișiere
+    files = [f for f in files if os.path.splitext(f["filename"])[1].lower() not in IMAGE_EXT]
+    if fgroups:
+        for gr in fgroups:
+            gr["files"] = [f for f in gr["files"] if os.path.splitext(f["filename"])[1].lower() not in IMAGE_EXT]
     comments = q("""SELECT m.*, u.name AS author, u.role AS author_role, f.id AS audio_id FROM comments m
                     JOIN users u ON u.id=m.user_id LEFT JOIN files f ON f.id=m.audio_file_id
                     WHERE m.case_id=? ORDER BY m.id""", (case_id,))
@@ -3859,8 +3864,9 @@ def file_delete(file_id):
     storage.delete_file(f["case_id"], f["stored_name"])
     ex("DELETE FROM files WHERE id=?", (file_id,))
     log_event(f["case_id"], f"Fișier șters: {f['filename']}")
-    flash("Fișier șters.", "ok")
-    return redirect(url_for("case_detail", case_id=f["case_id"]) + "#fisiere")
+    img = os.path.splitext(f["filename"])[1].lower() in IMAGE_EXT
+    flash("Poză ștearsă." if img else "Fișier șters.", "ok")
+    return redirect(url_for("case_detail", case_id=f["case_id"]) + ("#poze" if img else "#fisiere"))
 
 
 @app.route("/cazuri/<int:case_id>/arhiva")

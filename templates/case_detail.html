@@ -142,10 +142,13 @@
             {% if im.note %}<b>{{ im.note }}</b>{% endif %}
             <span class="muted">{% if is_lab() or im.uploader_role == 'doctor' %}{{ im.uploader }} · {% endif %}{{ im.created_at|dt }}</span>
           </span>
+          {% if im.uploader_id == g.user.id or g.user.role == 'admin' %}<button type="button" class="ph-del" title="Șterge poza"
+            onclick="event.preventDefault();event.stopPropagation();if(confirm('Ștergi poza {{ im.filename|e }}?')){var f=document.getElementById('phdel');f.action='{{ url_for('file_delete', file_id=im.id) }}';f.submit()}">✕</button>{% endif %}
         </a>
         {% endfor %}
       </div>
       {% endif %}
+      <form id="phdel" method="post" hidden><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
       {% if is_lab() %}<div style="margin-top:12px">{{ camera_block(c, tracks, request.path + '#poze') }}</div>{% endif %}
     </div>
     {% endif %}
