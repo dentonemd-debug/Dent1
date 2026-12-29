@@ -38,7 +38,10 @@ def _put(url, path, headers):
 
 
 def _run(args, timeout):
-    r = subprocess.run([sys.executable, '-I'] + args, capture_output=True, text=True, timeout=timeout)
+    # Pe Vercel, pachetele mari (numpy, scipy, trimesh…) se instalează la pornire într-un dosar aparte, adăugat
+    # doar în sys.path-ul procesului curent: subprocesul trebuie să primească același drum (fără -I, care îl ignoră).
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p), PYTHONNOUSERSITE='1')
+    r = subprocess.run([sys.executable, '-s'] + args, capture_output=True, text=True, timeout=timeout, env=env)
     if r.returncode != 0:
         raise RuntimeError((r.stdout[-1500:] + '\n' + r.stderr[-2500:]).strip())
     return r.stdout
