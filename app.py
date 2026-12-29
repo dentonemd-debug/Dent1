@@ -8019,6 +8019,10 @@ def redo_step(case_id, track, st, existing, reason, paid):
           VALUES (?,?,?,?,?,?,?,?,?)""", (case_id, item_id, step_id, st["name"], reason, paid,
                                           existing["done_by"] if existing else None, existing["done_at"] if existing else None, g.user["id"]))
     marks = ",".join("?" * len(later))
+    # plata deja înregistrată rămâne legată de etapă: la predarea din nou nu se mai plătește (doar dacă refacerea se plătește)
+    for d in q(f"SELECT work_id, step_id FROM step_done WHERE case_id=? AND item_id=? AND step_id IN ({marks}) AND work_id IS NOT NULL",
+               (case_id, item_id, *later)):
+        ex("UPDATE tech_work SET item_id=?, step_id=? WHERE id=? AND step_id IS NULL", (item_id, d["step_id"], d["work_id"]))
     ex(f"DELETE FROM step_done WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
     ex(f"DELETE FROM step_taken WHERE case_id=? AND item_id=? AND step_id IN ({marks})", (case_id, item_id, *later))
     label = track["name"] + (f" {track['teeth']}" if track["teeth"] else "")
@@ -8336,10 +8340,21 @@ def _case_step(case_id, item_override=None):
         ex("UPDATE step_redo SET closed=1 WHERE case_id=? AND item_id=? AND step_id=? AND closed=0", (case_id, item_id, step_id))
         if not redo["paid"]:
             rate = 0  # refacerea nu se plătește a doua oară
-    paid_before = rate > 0 and not (redo and redo["paid"]) and q(
-        "SELECT 1 FROM tech_work WHERE case_id=? AND item_id=? AND step_id=? AND amount>0 LIMIT 1", (case_id, item_id, step_id), one=True)
+    paid_before = False
+    if rate > 0 and not (redo and redo["paid"]):
+        prev = q("SELECT created_at FROM tech_work WHERE case_id=? AND item_id=? AND step_id=? AND amount>0 ORDER BY id DESC LIMIT 1",
+                 (case_id, item_id, step_id), one=True)
+        if not prev and q("SELECT 1 FROM step_redo WHERE case_id=? AND item_id=?", (case_id, item_id), one=True):
+            # plăți vechi (dinainte de legătura cu etapa), resetate de o refacere: le găsim după denumire
+            prev = q("""SELECT created_at FROM tech_work WHERE case_id=? AND step_id IS NULL AND op_name=? AND amount>0
+                        ORDER BY id DESC LIMIT 1""", (case_id, f"{track['name']}: {st['name']}"), one=True)
+        if prev:
+            # o refacere marcată „se plătește” după plata veche deschide din nou plata pentru etapele de după ea
+            later = q("SELECT paid FROM step_redo WHERE case_id=? AND item_id=? AND created_at>=? ORDER BY id DESC LIMIT 1",
+                      (case_id, item_id, prev["created_at"]), one=True)
+            paid_before = not (later and later["paid"])
     if paid_before:
-        rate = 0  # ajustări după probă / scanare nouă: etapa a fost deja plătită în acest caz
+        rate = 0  # refacere / ajustări după probă: etapa a fost deja plătită în acest caz
     if rate > 0:
         it = next((i for i in case_items(case_id) if i["id"] == item_id), None)
         if st["unit"] == "dinte":
@@ -8366,7 +8381,7 @@ def _case_step(case_id, item_override=None):
     nxt = next((x for x in track["steps"] if not x["done"] and x["id"] != step_id), None)
     log_event(case_id, f"Predat: {st['name']} → {nxt['name'] if nxt else 'lucrare finalizată'} ({label})")
     flash(f"✓ Predat: {st['name']}" + (f" → {nxt['name']}" if nxt else " · lucrare finalizată") + (f" · {fmt_money(round(qty * rate, 2), cur_step)} înregistrat pentru tine" if work_id else "")
-          + (" · etapa a fost deja plătită o dată în acest caz, ajustarea nu se plătește din nou" if paid_before else ""), "ok")
+          + (" · refacere: etapa a fost deja plătită o dată în acest caz, nu se plătește din nou" if paid_before or (redo and not redo["paid"]) else ""), "ok")
     return redirect(dest)
 
 
