@@ -2464,7 +2464,7 @@ def cam_lab_done_rows(exclude=(), days=None):
                 mat = special[1]
             else:
                 maps = cam_maps().get(wt_of.get(d["item_id"], c["work_type_id"]), [])
-                mat = (maps[0]["material"] or guess_material(maps[0]["cam_name"])) if maps else guess_material(d["step_name"])
+                mat = cam_mat(maps[0]["material"], maps[0]["cam_name"], d["step_name"]) if maps else guess_material(d["step_name"])
             when = fmt_dt(str(d["done_at"]))[:-5].rstrip(" .")[:5] + " " + fmt_dt(str(d["done_at"]))[-5:] if d["done_at"] else ""
             parts.append(f"✓ {mat or 'Altele'} predat" + (f" · {d['who']}" if d["who"] else "") + (f" · {when}" if when else ""))
             if d["who"]:
@@ -4332,6 +4332,19 @@ CAM_QTY = {"elem": "pe elemente (dinți)", "buc": "1 bucată pe caz", "platf": "
            "sup": "1 dacă e arcada superioară", "inf": "1 dacă e arcada inferioară"}
 
 
+def cam_mat(material, *names):
+    """Fila din Șarje: materialul setat la serviciu, dacă e unul cunoscut; altfel ghicit din denumiri
+    (ex. „Frezare disilicat de litiu” → Litiu disilicat, chiar dacă la serviciu scrie altceva)."""
+    m = (material or "").strip()
+    if m in CAM_MATERIALS and m != "Altele":
+        return m
+    for n in (m,) + names:
+        gm = guess_material(n)
+        if gm != "Altele":
+            return gm
+    return "Altele"
+
+
 def guess_material(name):
     n = (name or "").lower()
     if any(k in n for k in ("litiu", "lithium", "disilic", "emax", "e.max", "amber", "rosetta")):
@@ -4788,7 +4801,7 @@ def _lab_cases_at_cam():
                     parts = [dict(name=special[0], material=special[1], qty=arch_count(c, it), unit="buc")]
                 else:
                     maps = cam_maps().get(it["work_type_id"], [])
-                    parts = [dict(name=m["cam_name"], material=m["material"] or guess_material(m["cam_name"]),
+                    parts = [dict(name=m["cam_name"], material=cam_mat(m["material"], m["cam_name"]),
                                   qty=cam_qty(m["qty"], c, it), unit=m["unit"]) for m in maps]
                     n_cam = sum(1 for x in item_steps(it["work_type_id"]) if x["id"] in cams)
                     want = guess_material(step_suffix(st["name"]) or st["name"])
@@ -4828,7 +4841,7 @@ def batch_rows():
             rows.append(dict(key=f"{c['id']}:{it['id']}:{st['id']}", c=c, lab=False, client=cam_client_label(c),
                              taken=cs["taken"], taker=cs["taker"],
                              work=(it["name"] or "Lucrare") + (f" · {st['name']}" if n_steps > 1 else ""),
-                             qty=f"{it['quantity'] or 1}", materials=[it["material"] or guess_material(it["name"])]))
+                             qty=f"{it['quantity'] or 1}", materials=[cam_mat(it["material"], it["name"], st["name"])]))
     for r in lab_cases_at_cam():
         mats = []
         for p in r["parts"]:
@@ -4881,7 +4894,7 @@ def cam_production(start, end):
     svc = {w["id"]: dict(w, cam_qty=0.0, billed={}, lab_qty=0.0, internal=0.0, defects=0)
            for w in q("SELECT id, name, unit, price, currency, material, pos, category FROM work_types WHERE division='cam'")}
     for w in svc.values():
-        w["material"] = w["material"] or guess_material(w["name"])
+        w["material"] = cam_mat(w["material"], w["name"])
     last = {}
     for s_ in q("SELECT id, work_type_id FROM work_steps WHERE active=1 ORDER BY work_type_id, pos, id"):
         last[s_["work_type_id"]] = s_["id"]
@@ -5226,9 +5239,9 @@ def case_cam_parts(c):
         if c["division"] == "cam":
             w = q("SELECT name, material FROM work_types WHERE id=?", (it["work_type_id"],), one=True)
             if w:
-                mats.append(w["material"] or guess_material(w["name"]))
+                mats.append(cam_mat(w["material"], w["name"]))
         else:
-            mats += [m["material"] or guess_material(m["cam_name"]) for m in cam_maps().get(it["work_type_id"], [])]
+            mats += [cam_mat(m["material"], m["cam_name"]) for m in cam_maps().get(it["work_type_id"], [])]
             des = design_step_ids()
             cams = cam_step_ids()
             for st in item_steps(it["work_type_id"]):
