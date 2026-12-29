@@ -542,7 +542,10 @@ function showWax(f){clearWax();$('#vpMsg').innerHTML='<span style="font-size:13p
   f.arrayBuffer().then(buf=>{if(file!==f)return;const pos=parseSTL(buf);if(!pos.length){$('#vpMsg').textContent='Nu pot citi STL-ul.';return}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.computeBoundingBox();
     const c=new THREE.Vector3();g.boundingBox.getCenter(c);OFF={x:-c.x,y:-c.y,z:-c.z-2};g.translate(OFF.x,OFF.y,OFF.z);g.computeVertexNormals();if(gum)showGum(gum);
-    clearModel();WAX=solid(g,0xe8b37a,0);scene.add(WAX);$('#vpMsg').textContent='';setView('3d');objApply();setTimeout(()=>findPlats(pos),50)})
+    clearModel();WAX=solid(g,0xe8b37a,0);
+    // la trasare, chiar dacă wax-up-ul e transparent, partea din spate a liniei rămâne ascunsă (doar adâncime, fără culoare)
+    {const dm=new THREE.Mesh(g,new THREE.MeshBasicMaterial({colorWrite:false,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:6}));dm.renderOrder=-1;dm.userData.depthOnly=true;dm.visible=DRAW;dm.raycast=()=>{};WAX.add(dm)}
+    scene.add(WAX);$('#vpMsg').textContent='';setView('3d');objApply();setTimeout(()=>findPlats(pos),50)})
   .catch(()=>{$('#vpMsg').textContent='Nu pot citi STL-ul.'})}
 
 // ---------------- platformele implanturilor (multi-unit) = zone protejate: limita nu are voie să treacă pe ele
@@ -721,7 +724,7 @@ cv.addEventListener('click',e=>{if(!DRAW||e.button!==0)return;if(drag===-2){drag
   if(nearKey(e)>=0)return;
   {const sg=nearSeg(e);if(sg>=0){const h=pick3(e);if(h&&!inZone(h.point)){insKey(sg,h.point);return}}}   // click pe linie = punct intermediar
   const h=pick3(e);if(h){if(inZone(h.point)){status('⛔ Aici e platforma implantului — zonă protejată, limita nu poate trece pe ea.');return}LIM.sel=-1;addKey(h.point)}});
-function setDraw(on){DRAW=on;if(on&&GUM&&OBJ.gum.vis&&OBJ.gum.op>.4){OBJ.gum.op=.3;objApply()}vp.classList.toggle('draw',on);$('#vDraw').classList.toggle('on',on);$('#limDraw').classList.toggle('pri',on);LIM.sel=-1;limRedraw();
+function setDraw(on){DRAW=on;if(WAX)WAX.children.forEach(c=>{if(c.userData.depthOnly)c.visible=on});if(on&&GUM&&OBJ.gum.vis&&OBJ.gum.op>.4){OBJ.gum.op=.3;objApply()}vp.classList.toggle('draw',on);$('#vDraw').classList.toggle('on',on);$('#limDraw').classList.toggle('pri',on);LIM.sel=-1;limRedraw();
   $('#limDraw').textContent=on?'✓ Gata cu trasarea':'✏ Trasează';
   status(on?'Trasare: click stânga = punct nou · click pe linie = punct intermediar · click pe un punct = îl selectezi și îl tragi · Delete sau Shift+click = ștergi punctul · Ctrl+Z = ultimul punct · click dreapta = rotire':'')}
 $('#vDraw').addEventListener('click',()=>setDraw(!DRAW));$('#limDraw').addEventListener('click',()=>setDraw(!DRAW));
