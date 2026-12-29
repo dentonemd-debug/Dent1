@@ -353,7 +353,7 @@ details.adv{padding:10px 14px}
   <div class="vmsg"><div id="vpMsg"><b style="color:var(--ink);font-size:15px">1LAB CAD Split Bar</b><br>1. Încarcă wax-up-ul · 2. Alege tipul · 3. Apasă „Separă”.</div></div>
   <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axa de inserție a separării (click din nou: partea opusă)">Ax</button><button class="ibtn draw" id="vDraw" title="Trasează limita de separare">✏ Limită</button></div>
   <div class="objbar" id="objbar"></div>
-  <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint" id="mouseHint">click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent</span></div>
+  <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint" id="mouseHint">click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent · G gingie · W wax-up · H limită</span></div>
 </section>
 <aside id="right">
   <div class="pane on" style="display:grid">
@@ -641,7 +641,7 @@ const OBJ={wax:{nm:'Wax-up',c:'#e8b37a',g:()=>WAX,vis:true,op:1},gum:{nm:'Gingie
 const HID=[];
 function objApply(){for(const k in OBJ){const o=OBJ[k],g=o.g();if(!g)continue;g.visible=o.vis;if(k==='lim')continue;
     (g.userData.mats||[]).forEach(m=>{m.opacity=o.op;m.transparent=o.op<.999;m.depthWrite=o.op>=.999;m.needsUpdate=true})}
-  $('#objbar').innerHTML=Object.entries(OBJ).filter(([k,o])=>o.g()).map(([k,o])=>`<span class="ob${o.vis?'':' off'}" data-k="${k}"><span class="eye" title="Arată / ascunde (Ctrl + click cu rotița pe obiect)">${o.vis?'👁':'—'}</span><i class="sw" style="background:${o.c}"></i><span class="nm">${o.nm}</span>${k==='lim'?'':`<input type="range" min="10" max="100" value="${Math.round(o.op*100)}" title="Transparență (Shift + click cu rotița pe obiect)">`}</span>`).join('')}
+  $('#objbar').innerHTML=Object.entries(OBJ).filter(([k,o])=>o.g()).map(([k,o])=>`<span class="ob${o.vis?'':' off'}" data-k="${k}"><span class="eye" title="Arată / ascunde (Ctrl + click cu rotița pe obiect · tastele G / W / H)">${o.vis?'👁':'—'}</span><i class="sw" style="background:${o.c}"></i><span class="nm">${o.nm}</span>${k==='lim'?'':`<input type="range" min="10" max="100" value="${Math.round(o.op*100)}" title="Transparență (Shift + click cu rotița pe obiect)">`}</span>`).join('')}
 $('#objbar').addEventListener('click',e=>{const b=e.target.closest('.eye');if(!b)return;const k=b.closest('.ob').dataset.k;OBJ[k].vis=!OBJ[k].vis;if(!OBJ[k].vis)HID.push(k);objApply()});
 $('#objbar').addEventListener('input',e=>{if(e.target.type!=='range')return;const k=e.target.closest('.ob').dataset.k;OBJ[k].op=+e.target.value/100;
   const g=OBJ[k].g();if(g)(g.userData.mats||[]).forEach(m=>{m.opacity=OBJ[k].op;m.transparent=OBJ[k].op<.999;m.depthWrite=OBJ[k].op>=.999})});
@@ -652,6 +652,10 @@ cv.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.shiftKey||e.altKey))return;e.p
   if(e.ctrlKey){if(d>0){const k=objAt(e);if(k){OBJ[k].vis=false;HID.push(k);objApply();status(OBJ[k].nm+' ascuns · Ctrl + rotița în sus îl readuce')}}
     else{const k=HID.pop();if(k){OBJ[k].vis=true;objApply();status(OBJ[k].nm+' arătat din nou')}}return}
   const k=objAt(e);if(!k)return;OBJ[k].op=Math.min(1,Math.max(.1,OBJ[k].op+(d>0?-.1:.1)));objApply();status(OBJ[k].nm+': '+Math.round(OBJ[k].op*100)+'% opac')},{passive:false,capture:true});
+// taste: G = gingia, W = wax-up-ul, H = limita (linia) — arată / ascunde
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test((e.target&&e.target.tagName)||''))return;
+  const k={g:'gum',w:'wax',h:'lim'}[(e.key||'').toLowerCase()];if(!k||!OBJ[k].g())return;e.preventDefault();OBJ[k].vis=!OBJ[k].vis;objApply();
+  status(OBJ[k].nm+(OBJ[k].vis?' arătat':' ascuns')+' · '+e.key.toUpperCase()+' din nou = '+(OBJ[k].vis?'ascunde':'arată'))});
 // ca în exocad: Ctrl + click cu rotița apăsată = ascunde obiectul (pe fundal: le arată pe toate) · Shift + click cu rotița = transparent / opac
 let midMod=null;
 cv.addEventListener('mousedown',e=>{if(e.button!==1||!(e.ctrlKey||e.shiftKey))return;e.preventDefault();e.stopImmediatePropagation();midMod={x:e.clientX,y:e.clientY,c:e.ctrlKey}},{capture:true});
@@ -813,8 +817,8 @@ const RU={
 'Volum bară':'Объём балки','Volum zirconiu':'Объём циркония','Bară titan':'Балка титан','Zirconiu':'Цирконий','Gingie':'Десна','Limită':'Граница','✏ Limită':'✏ Граница',
 'Perspectivă 3D':'3D перспектива','Vedere ocluzală':'Окклюзионный вид','Vedere vestibulară':'Вестибулярный вид','Oc':'Ок','Ve':'Ве','Ax':'Ось',
 'Pe axa de inserție a separării (click din nou: partea opusă)':'По оси введения (повторный клик: противоположная сторона)',
-'Arată / ascunde (Ctrl + click cu rotița pe obiect)':'Показать / скрыть (Ctrl + клик колесом по объекту)','Transparență (Shift + click cu rotița pe obiect)':'Прозрачность (Shift + клик колесом по объекту)',
-'click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent':'правая кнопка: свободное вращение 360° · колесо: зум к курсору · нажатое колесо / Shift+правая: сдвиг · двойной клик: центрировать · Ctrl+клик колесом: скрыть · Shift+клик колесом: прозрачность',
+'Arată / ascunde (Ctrl + click cu rotița pe obiect · tastele G / W / H)':'Показать / скрыть (Ctrl + клик колесом по объекту · клавиши G / W / H)','Transparență (Shift + click cu rotița pe obiect)':'Прозрачность (Shift + клик колесом по объекту)',
+'click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent · G gingie · W wax-up · H limită':'правая кнопка: свободное вращение 360° · колесо: зум к курсору · нажатое колесо / Shift+правая: сдвиг · двойной клик: центрировать · Ctrl+клик колесом: скрыть · Shift+клик колесом: прозрачность · G десна · W wax-up · H граница',
 'Trasare: click stânga = punct nou · click pe linie = punct intermediar · click pe un punct = îl selectezi și îl tragi · Delete sau Shift+click = ștergi punctul · Ctrl+Z = ultimul punct · click dreapta = rotire':'Разметка: левый клик = новая точка · клик по линии = промежуточная точка · клик по точке = выбрать и тянуть · Delete или Shift+клик = удалить точку · Ctrl+Z = последняя точка · правая кнопка = вращение',
 '⛔ Aici e platforma implantului — zonă protejată, limita nu poate trece pe ea.':'⛔ Здесь платформа импланта — защищённая зона, граница не может проходить по ней.',
 'Caut linia gingiei pe wax-up…':'Ищу линию десны на wax-up…','Linia gingiei pe wax-up e prea fragmentată.':'Линия десны на wax-up слишком фрагментирована.',
@@ -839,7 +843,7 @@ const RUX=[
  [/^Vedere pe axa de inserție dinspre (gingie|ocluzal) \(media a (\d+) implanturi(?:, fără (\d+) înclinate)?\) · click din nou pe „Ax” = partea opusă$/,(m,a,b,c)=>`Вид по оси введения со стороны ${a==='gingie'?'десны':'окклюзии'} (среднее ${b} имплантов${c?', без '+c+' наклонных':''}) · повторный клик «Ось» = противоположная сторона`],
  [/^Secțiune prin implantul (.+)$/,'Сечение через имплант $1'],
  [/^(.+) ascuns · Ctrl \+ click cu rotița pe fundal le arată pe toate$/,(m,a)=>`${RU[a]||a} скрыт · Ctrl + клик колесом по фону показывает все`],
- [/^(.+) ascuns · Ctrl \+ rotița în sus îl readuce$/,(m,a)=>`${RU[a]||a} скрыт · Ctrl + колесо вверх возвращает`],[/^(.+) arătat din nou$/,(m,a)=>`${RU[a]||a} снова виден`],
+ [/^(.+) ascuns · Ctrl \+ rotița în sus îl readuce$/,(m,a)=>`${RU[a]||a} скрыт · Ctrl + колесо вверх возвращает`],[/^(.+) (arătat|ascuns) · (\w) din nou = (ascunde|arată)$/,(m,a,b,c,d)=>`${RU[a]||a} ${b==='arătat'?'показан':'скрыт'} · ${c} ещё раз = ${d==='ascunde'?'скрыть':'показать'}`],[/^(.+) arătat din nou$/,(m,a)=>`${RU[a]||a} снова виден`],
  [/^(.+) (transparent|opac)$/,(m,a,b)=>RU[a]?`${RU[a]} ${b==='opac'?'непрозрачный':'прозрачный'}`:null],[/^(.+): (\d+)% opac$/,(m,a,b)=>`${RU[a]||a}: ${b}% непрозр.`],
  [/^Ștergi separarea „(.+)” cu toate fișierele ei\?$/,'Удалить разделение «$1» со всеми файлами?'],
 ];
