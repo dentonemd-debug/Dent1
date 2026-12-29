@@ -1028,3 +1028,7 @@ tr.pr-miss td{background:#fdf1f3}.btn.dis{opacity:.5;cursor:not-allowed}
 .plat-bar .pr-fill{height:100%;width:0;border-radius:4px;transition:width .3s}
 .fd-reprint{display:inline-block;font-size:12px;font-weight:600;color:#A8213F;background:#fdf1f3;border-radius:6px;padding:3px 7px;margin-right:2px}
 .fd-reprint{border:0;cursor:pointer;white-space:nowrap}.fd-rp .btn{white-space:nowrap}
+
+.file.f-old{opacity:.5}.file.f-old .nm b{text-decoration:line-through}
+.file.f-new{background:#fdf1f3;border-left:3px solid #A8213F}
+.f-round{display:block;font-size:12px;font-weight:700;margin:2px 0}.f-round.new{color:#A8213F}.f-round.old{color:#6b6b6b;font-weight:500}

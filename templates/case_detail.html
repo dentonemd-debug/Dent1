@@ -154,11 +154,13 @@
       <h2>Fișiere</h2>
       {% macro frow(f, drag=false) %}
         {% set ext = f.filename.rsplit('.',1)[-1]|upper if '.' in f.filename else '—' %}
-        <div class="file {{ 'fd-item' if drag }}" data-fid="{{ f.id }}" {% if drag %}draggable="true" data-id="{{ f.id }}"{% endif %}>
+        {% set fr = frounds.get(f.id) if frounds else none %}
+        <div class="file {{ 'fd-item' if drag }} {{ 'f-old' if fr and fr.state == 'old' }} {{ 'f-new' if fr and fr.state == 'new' }}" data-fid="{{ f.id }}" {% if drag %}draggable="true" data-id="{{ f.id }}"{% endif %}>
           <input type="checkbox" class="fsel" value="{{ f.id }}" title="Selectează" {% if not (f.uploader_id == g.user.id or g.user.role == 'admin') %}data-nodel{% endif %}>
           {% if drag %}<span class="fd-handle" title="Trage în alt grup">⠿</span>{% endif %}
           <div class="ic">{{ ext[:4] }}</div>
           <div class="nm"><b title="{{ f.filename }}">{% if f.shade %}{% set sc = f.shade|shade_chip %}{% if sc %}<span class="fd-shade" style="background:{{ sc.color }}" title="Culoarea după comandă / constructionInfo">{{ f.shade }}</span> {% endif %}{% endif %}{{ f.filename }}</b>
+            {% if fr %}<span class="f-round {{ fr.state }}">{% if fr.state == 'new' %}● NOU · după {{ fr.label|lower }} din {{ fr.at|dt }} — doar acesta se produce{% else %}VECHI · runda {{ fr.n }}, înlocuit după {{ fr.label|lower }} din {{ fr.at|dt }} — nu se mai produce{% endif %}</span>{% endif %}
             <span class="muted small"><span class="badge {{ 'k-design' if f.kind == 'design' }}">{{ FILE_KIND_LABEL.get(f.kind, f.kind) }}</span>
               {{ f.size|size }} · {{ f.uploader }} · {{ f.created_at|dt }}{% if drag and f.why %} · <span class="fd-why {{ 'man' if f.why == 'mutat manual' }}">{{ f.why }}</span>{% endif %}</span></div>
           {% if drag %}<form class="inline fd-move" method="post" action="{{ url_for('file_group', file_id=f.id) }}">

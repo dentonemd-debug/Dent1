@@ -3320,7 +3320,8 @@ def case_detail(case_id):
     reopens = q("""SELECT r.*, u.name AS who, u.role AS who_role FROM case_reopens r LEFT JOIN users u ON u.id=r.requested_by
                    WHERE r.case_id=? ORDER BY r.id""", (case_id,))
     reprints = {r["file_id"]: r for r in q("SELECT p.*, u.name AS req_name FROM print_redo p LEFT JOIN users u ON u.id=p.requested_by WHERE p.case_id=? AND p.status='open'", (case_id,))} if is_lab() else {}
-    return render_template("case_detail.html", c=c, reprints=reprints, mods_new=mods_new, qc_who=qc_who, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
+    frounds = file_rounds(c) if is_lab() else {}
+    return render_template("case_detail.html", c=c, reprints=reprints, frounds=frounds, mods_new=mods_new, qc_who=qc_who, files=all_files, rest_files=files, fgroups=fgroups, FILE_GROUPS=FILE_GROUPS, FILE_GROUP_LABEL=FILE_GROUP_LABEL, comments=comments, events=events, reopens=reopens,
                            techs=techs, stock=stock, models=models, tex_files=tex_files, images=images, dicoms=dicoms,
                            work_types=work_types, prices=prices, items=items, tooth_color=tooth_color,
                            conns={p.strip() for p in (c["connectors"] or "").split(",")}, splints=splint_groups(c["connectors"]),
@@ -5310,6 +5311,72 @@ def design_step_windows(c):
     return out
 
 
+def case_rounds(c):
+    """Momentele după care designul se reface: „Adaugă informații” (probă, scanare nouă, ajustări…) și refacerile trimise înapoi."""
+    labels = CASE_UPDATES
+    like = " OR ".join("body LIKE ?" for _ in labels)
+    out = [(r["created_at"], next((lb for lb in labels if (r["body"] or "").startswith(lb)), "actualizare"))
+           for r in q(f"SELECT body, created_at FROM comments WHERE case_id=? AND ({like})", (c["id"], *[x + "%" for x in labels]))]
+    out += [(r["created_at"], "refacere " + (r["step_name"] or "")) for r in q("SELECT step_name, created_at FROM step_redo WHERE case_id=?", (c["id"],))]
+    return sorted(out)
+
+
+def file_rounds(c, files=None):
+    """Fișierele de design pe „runde”: după o probă / ajustare se încarcă fișiere noi. Un fișier e VECHI dacă în aceeași
+    destinație (Printare, Sinter…) există unul încărcat după o probă ulterioară; cele din ultima rundă sunt NOI.
+    Întoarce {file_id: dict(state='old'|'new', label, at)} doar pentru fișierele afectate."""
+    key = ("_rounds", c["id"])
+    cache = g.setdefault("_rounds", {}) if has_request_context() else {}
+    if key in cache:
+        return cache[key]
+    res = {}
+    rounds = case_rounds(c)
+    if rounds:
+        files = files if files is not None else q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
+        des = [f for f in files if f["kind"] == "design"]
+        if des:
+            dm = sort_case_files(c, files)
+
+            def rnd(f):
+                return sum(1 for t, _ in rounds if (f["created_at"] or "") > (t or ""))
+            by = {}
+            for f in des:
+                by.setdefault(dm.get(f["id"], (file_dest.UNSORTED,))[0], []).append(f)
+            for dest, fs in by.items():
+                if dest == file_dest.REF:
+                    continue
+                top = max(rnd(f) for f in fs)
+                if top == 0 or all(rnd(f) == top for f in fs):
+                    continue        # nimic nou după probă în această destinație, sau totul e din aceeași rundă
+                t, lb = rounds[top - 1]
+                new = [f for f in fs if rnd(f) == top]
+                old = [f for f in fs if rnd(f) < top]
+                nk = {file_key(f["filename"]) for f in new}
+                # dacă numele se potrivesc (aceiași dinți / același tip), se înlocuiesc doar acelea; altfel toată destinația
+                matched = [f for f in old if file_key(f["filename"]) in nk]
+                gone = matched if matched else old
+                for f in new:
+                    res[f["id"]] = dict(state="new", label=lb, at=t, n=top + 1)
+                for f in gone:
+                    res[f["id"]] = dict(state="old", label=lb, at=t, n=rnd(f) + 1)
+    cache[key] = res
+    return res
+
+
+def file_key(name):
+    """Numele fișierului fără data / numărul exportului exocad și fără versiune: „36-45-46-modelbase”."""
+    stem = os.path.splitext((name or "").lower())[0]
+    stem = re.sub(r"^\d{4}-\d{2}-\d{2}[_-]\d+[_-]\d+[_-]?", "", stem)
+    stem = re.sub(r"(^|[_\- ])(v\d+|nou|new|final|after|dupa|proba\d*|\d{5,})(?=$|[_\- ])", " ", stem)
+    return re.sub(r"[^a-z0-9]+", "-", stem).strip("-")
+
+
+def drop_old_files(c, files):
+    """Fără fișierele de design înlocuite după probă (ca să nu se pună la print / sinter și cele vechi)."""
+    fr = file_rounds(c)
+    return [f for f in files if fr.get(f["id"], {}).get("state") != "old"]
+
+
 def sort_case_files(c, files=None):
     """Pune fiecare fișier de producție la destinația lui (fără cele mutate cu mâna). Întoarce {file_id: (dest, motiv)}."""
     files = files if files is not None else q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
@@ -5464,6 +5531,7 @@ def _case_stl_files(c):
     fără modele/antagoniști."""
     fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
           if (f["filename"] or "").lower().endswith((".stl", ".zip"))]
+    fs = drop_old_files(c, fs)
     des = [f for f in fs if f["kind"] == "design" and f["filename"].lower().endswith(".stl")]
     pool = des or fs
     return [f for f in pool if not PLAT_SKIP.search(f["filename"])] or pool
@@ -5723,6 +5791,7 @@ def shift_files_zip():
                 continue
             kinds = ("design",) if c["division"] == "lab" else ("design", "scan", "other", "stl")
             fl = q(f"SELECT * FROM files WHERE case_id=? AND kind IN ({','.join('?' * len(kinds))}) ORDER BY id", (cid, *kinds))
+            fl = drop_old_files(q("SELECT * FROM cases WHERE id=?", (cid,), one=True), fl)
             dm = sort_case_files(q("SELECT * FROM cases WHERE id=?", (cid,), one=True)) if dest else {}
             if dm:    # doar ce merge la utilajul turei (și ce n-a putut fi împărțit)
                 fl = [f for f in fl if f["id"] not in dm or dm[f["id"]][0] in (dest, file_dest.UNSORTED)]
@@ -5829,7 +5898,7 @@ def print_parts(rows):
     ids = sorted({r["c"]["id"] for r in rows})
     files = {}
     if ids:
-        for f in q(f"SELECT case_id, filename, kind FROM files WHERE case_id IN ({','.join('?' * len(ids))})", ids):
+        for f in q(f"SELECT id, case_id, filename, kind FROM files WHERE case_id IN ({','.join('?' * len(ids))})", ids):
             if os.path.splitext(f["filename"] or "")[1].lower() in (".stl", ".ply", ".obj", ".3mf", ".zip"):
                 files.setdefault(f["case_id"], []).append(f)
     rel = {r["key"] for r in q("SELECT key FROM print_rel")}
@@ -5838,7 +5907,7 @@ def print_parts(rows):
         if r.get("reprint"):
             out.append(dict(r, pool="gingie" if GUM_RE.search(r["reprint"]["filename"]) else "model", base=r["key"], files_n=1))
             continue
-        fs = files.get(r["c"]["id"], [])
+        fs = drop_old_files(r["c"], files.get(r["c"]["id"], []))
         if r["lab"]:
             fs = [f for f in fs if f["kind"] == "design"] or fs
         gum = [f for f in fs if GUM_RE.search(f["filename"] or "")]
@@ -5891,6 +5960,7 @@ def print_pieces(part, ci):
     c = part["c"]
     fs = [f for f in q("SELECT * FROM files WHERE case_id=? ORDER BY id", (c["id"],))
           if (f["filename"] or "").lower().endswith((".stl", ".zip"))]
+    fs = drop_old_files(c, fs)
     des = [f for f in fs if f["kind"] == "design"]
     fs = des or fs
     gum = part["key"].endswith(":g")
