@@ -524,8 +524,11 @@ function resize(){const r=vp.getBoundingClientRect();R3.setSize(r.width,r.height
 new ResizeObserver(resize).observe(vp);resize();
 function geom(d,s){const q=new Int16Array(Uint8Array.from(atob(d.v),c=>c.charCodeAt(0)).buffer);const f=new Uint32Array(Uint8Array.from(atob(d.f),c=>c.charCodeAt(0)).buffer);
   const p=new Float32Array(q.length);for(let i=0;i<q.length;i++)p[i]=q[i]*s;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setIndex(new THREE.BufferAttribute(f,1));g.computeVertexNormals();return g}
-function solid(g,color,metal){const grp=new THREE.Group();const front=new THREE.MeshStandardMaterial({color,roughness:.55,metalness:metal||0,clippingPlanes:[clip]});
-  const back=new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(.62),clippingPlanes:[clip],side:THREE.BackSide});
+// polygonOffset: suprafețele se „retrag” un pic în adâncime, ca linia limitei (care stă pe suprafață) să se vadă pe partea dinspre tine
+// și să fie ascunsă de model pe partea opusă (ca în exocad)
+function solid(g,color,metal){const grp=new THREE.Group();const PO={polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:6};
+  const front=new THREE.MeshStandardMaterial({color,roughness:.55,metalness:metal||0,clippingPlanes:[clip],...PO});
+  const back=new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(.62),clippingPlanes:[clip],side:THREE.BackSide,...PO});
   if(window.MeshBVHLib&&!g.boundsTree)try{g.computeBoundsTree()}catch(e){}   // căutare rapidă pe plase mari (click-uri instantanee)
   grp.add(new THREE.Mesh(g,back),new THREE.Mesh(g,front));grp.userData.mats=[front,back];return grp}
 // previzualizare instantanee a wax-up-ului încărcat (citit în browser, fără să aștepte serverul)
@@ -655,14 +658,16 @@ function seq(){const K=LIM.keys,out=[];K.forEach((k,i)=>{out.push({v:k,k:1,i});i
   if(LIM.closed&&K.length>2)out.push({v:K[0],k:1,i:0});return out}
 function limRedraw(){if(LIM.obj){scene.remove(LIM.obj);LIM.obj.traverse(o=>o.geometry&&o.geometry.dispose())}
   const grp=new THREE.Group();const P=seq();
-  if(P.length>1)grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.map(p=>p.v)),new THREE.LineBasicMaterial({color:0xff2d55,depthTest:false})));
-  const sg=new THREE.SphereGeometry(1,12,9),sm=new THREE.MeshBasicMaterial({color:0xff2d55,depthTest:false}),ym=new THREE.MeshBasicMaterial({color:0xffd400,depthTest:false}),wm=new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false});
+  if(P.length>1)grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.map(p=>p.v)),new THREE.LineBasicMaterial({color:0xff2d55})));
+  const sg=new THREE.SphereGeometry(1,12,9),sm=new THREE.MeshBasicMaterial({color:0xff2d55}),ym=new THREE.MeshBasicMaterial({color:0xffd400,depthTest:false}),wm=new THREE.MeshBasicMaterial({color:0xffffff,depthWrite:false});
   P.forEach(p=>{if(!p.k||(p.i===0&&LIM.closed&&P.indexOf(p)>0))return;const sel=p.i===LIM.sel;const m=new THREE.Mesh(sg,sel?ym:sm);m.userData.px=sel?7:5;m.position.copy(p.v);grp.add(m);
     if(!sel){const r=new THREE.Mesh(sg,wm);r.userData.px=6.5;r.position.copy(p.v);r.renderOrder=9;grp.add(r)}});   // puncte de mărime fixă pe ecran, cu contur alb
   grp.children.forEach(c=>{if(!c.renderOrder)c.renderOrder=10});LIM.obj=grp;grp.visible=OBJ.lim.vis;scene.add(grp);if(!$('#objbar .ob[data-k=lim]')&&LIM.keys.length)objApply();let L=0;for(let i=1;i<P.length;i++)L+=P[i].v.distanceTo(P[i-1].v);
   $('#limInfo').textContent=LIM.keys.length?`${LIM.keys.length} puncte · ${L.toFixed(1)} mm${LIM.closed?' · închisă':''}${LIM.sel>=0?' · punct selectat':''}`:''}
 function nearKey(e){const r=cv.getBoundingClientRect();let best=-1,bd=16;LIM.keys.forEach((k,i)=>{const p=k.clone().project(cam);
-  const x=(p.x+1)/2*r.width+r.left,y=(1-p.y)/2*r.height+r.top;const d=Math.hypot(x-e.clientX,y-e.clientY);if(d<bd){bd=d;best=i}});return best}
+  const x=(p.x+1)/2*r.width+r.left,y=(1-p.y)/2*r.height+r.top;const d=Math.hypot(x-e.clientX,y-e.clientY);if(d<bd&&keyVis(k)){bd=d;best=i}});return best}
+// punct vizibil = nu e ascuns de model (cele de pe partea opusă nu se pot apuca din greșeală)
+function keyVis(k){const dir=new THREE.Vector3();cam.getWorldDirection(dir);const dist=300;RC.set(k.clone().addScaledVector(dir,-dist),dir);const h=RC.intersectObjects(meshes().filter(m=>{const o=m.parent;return !(o===GUM&&OBJ.gum.op<.95)}),false)[0];return !h||h.distance>dist-0.4}
 function segFix(i){const K=LIM.keys,n=K.length;   // recalculează segmentele din jurul punctului i
   for(const j of [i-1,i]){const jj=(j+n)%n;if(n<2)continue;const last=jj===n-1;if(last&&!LIM.closed){LIM.segs[jj]=null;continue}if(j<0&&!LIM.closed)continue;
     LIM.segs[jj]=interp(K[jj],K[(jj+1)%n])}}
