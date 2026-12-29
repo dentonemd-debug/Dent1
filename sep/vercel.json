@@ -1,7 +1,11 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["fra1"],
+  "regions": [
+    "fra1"
+  ],
   "functions": {
-    "api/sep_*.py": { "memory": 4096, "maxDuration": 800, "includeFiles": "sepcore/**" }
+    "api/*.py": {
+      "memory": 4096,
+      "maxDuration": 800
+    }
   }
 }
