@@ -482,3 +482,13 @@ CREATE TABLE IF NOT EXISTS print_redo (
   done_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   done_at TEXT
 );
+
+-- Încercări greșite de autentificare (blocare temporară contra ghicirii parolei)
+CREATE TABLE IF NOT EXISTS login_fail (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_login_fail_email ON login_fail(email, at);
+CREATE INDEX IF NOT EXISTS idx_login_fail_ip ON login_fail(ip, at);

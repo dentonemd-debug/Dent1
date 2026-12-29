@@ -15,6 +15,7 @@ import re
 import mimetypes
 import secrets
 import shutil
+import random
 import time
 import uuid
 import zipfile
@@ -1165,6 +1166,23 @@ def perf_start():
 
 
 @app.after_request
+def security_headers(resp):
+    """Antete de siguranță: pagina nu poate fi încadrată de alte site-uri (clickjacking), browserul nu ghicește
+    tipul fișierelor, linkurile nu trimit adresa completă în afară, camera/microfonul doar pentru 1lab."""
+    h = resp.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault("Permissions-Policy", "camera=(self), microphone=(self), geolocation=()")
+    if not (request.path.startswith("/tv/") or request.path.startswith("/ecran/") or request.path.startswith("/static/")):
+        h.setdefault("X-Frame-Options", "SAMEORIGIN")
+    if ON_VERCEL:
+        h.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+    if g.get("user") and request.endpoint not in ("static",) and (resp.mimetype or "").startswith("text/html"):
+        h.setdefault("Cache-Control", "no-store")     # paginile cu date nu rămân în cache-ul browserului / proxy
+    return resp
+
+
+@app.after_request
 def perf_log(resp):
     """Jurnal de viteză: durata cererii și câte interogări a făcut (vizibil în logurile Vercel și în DevTools)."""
     t0 = g.get("_t0")
@@ -1952,6 +1970,10 @@ def forgot_password():
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()[:160]
         user = q("SELECT * FROM users WHERE email=? AND active=1", (email,), one=True) if email else None
+        if login_blocked("", client_ip()):
+            user = None
+        else:
+            login_fail_add("reset:" + email, client_ip())   # contează la limita pe adresa IP
         if user and user["role"] in STAFF_ROLES:
             key = f"pwreset:{user['id']}"
             last = q("SELECT v FROM app_meta WHERE k=?", (key,), one=True)
@@ -1991,17 +2013,57 @@ def reset_password(token):
     return render_template("reset_password.html", invalid=False, error=error, email=user["email"])
 
 
+LOGIN_MAX_EMAIL, LOGIN_MAX_IP, LOGIN_WINDOW_MIN = 5, 30, 15   # tot laboratorul iese pe aceeași adresă IP
+
+
+def client_ip():
+    return (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()[:60]
+
+
+def login_blocked(email, ip):
+    """Contra ghicirii parolei: după 5 încercări greșite pe un cont (sau 30 de pe aceeași adresă IP)
+    în 15 minute, autentificarea se blochează temporar."""
+    since = (datetime.utcnow() - timedelta(minutes=LOGIN_WINDOW_MIN)).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        ne = q("SELECT COUNT(*) AS n FROM login_fail WHERE email=? AND at>?", (email, since), one=True)["n"] if email else 0
+        ni = q("SELECT COUNT(*) AS n FROM login_fail WHERE ip=? AND at>?", (ip, since), one=True)["n"] if ip else 0
+    except Exception:  # noqa: BLE001
+        get_db().rollback()
+        return False
+    return ne >= LOGIN_MAX_EMAIL or ni >= LOGIN_MAX_IP
+
+
+def login_fail_add(email, ip):
+    try:
+        ex("INSERT INTO login_fail (email, ip) VALUES (?,?)", (email[:160], ip))
+        if random.random() < 0.05:   # curățenie din când în când
+            ex("DELETE FROM login_fail WHERE at<?", ((datetime.utcnow() - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S"),))
+        since = (datetime.utcnow() - timedelta(minutes=LOGIN_WINDOW_MIN)).strftime("%Y-%m-%d %H:%M:%S")
+        n = q("SELECT COUNT(*) AS n FROM login_fail WHERE email=? AND at>?", (email, since), one=True)["n"]
+        if n == LOGIN_MAX_EMAIL:
+            print(f"securitate: cont blocat temporar după {n} parole greșite: {email} ip={ip}", flush=True)
+    except Exception:  # noqa: BLE001
+        get_db().rollback()
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         pw = request.form.get("password", "")
+        ip = client_ip()
+        if login_blocked(email, ip):
+            flash(f"Prea multe încercări greșite. Din motive de siguranță, autentificarea e blocată {LOGIN_WINDOW_MIN} minute. "
+                  "Dacă ți-ai uitat parola, folosește „Am uitat parola”.", "error")
+            return render_template("login.html"), 429
         user = q("SELECT * FROM users WHERE email=?", (email,), one=True)
         if user and user["active"] and check_password_hash(user["password_hash"], pw):
+            ex("DELETE FROM login_fail WHERE email=?", (email,))
             session.clear()
             session["uid"] = user["id"]
             nxt = request.args.get("next", "")
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
+        login_fail_add(email, ip)
         flash("Email sau parolă greșită.", "error")
     return render_template("login.html")
 
