@@ -350,7 +350,7 @@ details.adv{padding:10px 14px}
 <section id="vp">
   <canvas id="gl" tabindex="0"></canvas>
   <div class="vmsg"><div id="vpMsg"><b style="color:var(--ink);font-size:15px">1LAB CAD Split Bar</b><br>1. Încarcă wax-up-ul · 2. Alege tipul · 3. Apasă „Separă”.</div></div>
-  <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axul de inserție">Ax</button><button class="ibtn draw" id="vDraw" title="Trasează limita de separare">✏ Limită</button></div>
+  <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axa de inserție a separării (click din nou: partea opusă)">Ax</button><button class="ibtn draw" id="vDraw" title="Trasează limita de separare">✏ Limită</button></div>
   <div class="objbar" id="objbar"></div>
   <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint" id="mouseHint">click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează · Ctrl+click rotiță: ascunde · Shift+click rotiță: transparent</span></div>
 </section>
@@ -594,7 +594,20 @@ $('#imps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
   if(i<0){clipOn=false;clip.set(new THREE.Vector3(0,0,-1),1000);setView('3d');return}
   const m=INFO.implants[i],n=new THREE.Vector3(...m.n),p=new THREE.Vector3(...m.p);clip.setFromNormalAndCoplanarPoint(n,p);clipOn=true;
   cam.up.set(...m.u);cam.position.copy(p.clone().add(n.clone().multiplyScalar(-60)));ctl.target.copy(p);ctl.update();status('Secțiune prin implantul '+m.name)});
-function setView(k){const d=70,T=[0,0,-2];let V={'3d':[-30,-55,40],oc:[0,0,d],ve:[0,-d,0],ax:[0,0,d]}[k];
+// axa de inserție a viitoarei separări pe wax-up: media axelor implanturilor drepte (fără cele înclinate tip pterigoidian)
+function insAxis(){if(!ZONES.length)return null;let u=new THREE.Vector3();ZONES.forEach(z=>u.add(z.u));u.normalize();
+  for(let it=0;it<3;it++){const v=new THREE.Vector3();let n=0;ZONES.forEach(z=>{if(z.u.angleTo(u)<THREE.MathUtils.degToRad(22)){v.add(z.u);n++}});if(n)u=v.normalize()}return u}
+let axSide=1;
+function setView(k){const A=k==='ax'&&WAX&&!G.bar?insAxis():null;
+  if(A){const c=new THREE.Vector3();if(WAX.children[0].geometry.boundingBox)WAX.children[0].geometry.boundingBox.getCenter(c);
+    // 1 = dinspre gingie (vezi linia de separare și retentivitățile ei), apoi la al doilea click: dinspre ocluzal
+    const wasOn=$('.vtools .ibtn[data-v=ax]').classList.contains('on');if(wasOn)axSide=-axSide;else axSide=1;
+    const up=Math.abs(A.z)<.9?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0);up.projectOnPlane(A).normalize();
+    cam.up.copy(up);cam.position.copy(c).addScaledVector(A,-70*axSide);cam.zoom=1;cam.updateProjectionMatrix();ctl.target.copy(c);ctl.update();cam.updateMatrixWorld();
+    $$('.vtools .ibtn[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===k));
+    const tilt=ZONES.filter(z=>z.u.angleTo(A)>=THREE.MathUtils.degToRad(22)).length;
+    status('Vedere pe axa de inserție '+(axSide>0?'dinspre gingie':'dinspre ocluzal')+' (media a '+(ZONES.length-tilt)+' implanturi'+(tilt?', fără '+tilt+' înclinate':'')+') · click din nou pe „Ax” = partea opusă');return}
+  const d=70,T=[0,0,-2];let V={'3d':[-30,-55,40],oc:[0,0,d],ve:[0,-d,0],ax:[0,0,d]}[k];
   cam.up.set(0,0,1);if(k==='oc'||k==='ax')cam.up.set(0,1,0);cam.position.set(V[0]+T[0],V[1]+T[1],V[2]+T[2]);cam.zoom=1;cam.updateProjectionMatrix();ctl.target.set(...T);ctl.update();cam.updateMatrixWorld();
   $$('.vtools .ibtn[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===k))}
 $$('.vtools .ibtn[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
@@ -675,7 +688,7 @@ function limUndo(){if(LIM.closed){LIM.closed=false;LIM.segs[LIM.keys.length-1]=n
 $('#limUndo').addEventListener('click',()=>{LIM.sel>=0?delKey(LIM.sel):limUndo()});
 addEventListener('keydown',e=>{if(!DRAW||e.target.closest('input'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();limUndo()}
   else if((e.key==='Delete'||e.key==='Backspace')&&LIM.sel>=0){e.preventDefault();delKey(LIM.sel)}else if(e.key==='Escape'){if(LIM.sel>=0){LIM.sel=-1;limRedraw()}else setDraw(false)}});
-$('#limClose').addEventListener('click',()=>{const n=LIM.keys.length;if(n<3)return;LIM.closed=true;LIM.segs[n-1]=interp(LIM.keys[n-1],LIM.keys[0]);limRedraw()});
+$('#limClose').addEventListener('click',()=>{const n=LIM.keys.length;if(n<3)return;LIM.closed=true;LIM.segs[n-1]=interp(LIM.keys[n-1],LIM.keys[0]);limRedraw();if(ZONES.length)setView('ax')});
 $('#limClear').addEventListener('click',()=>{if(LIM.keys.length&&!confirm('Ștergi linia trasată?'))return;LIM.keys=[];LIM.segs=[];LIM.closed=false;LIM.sel=-1;limRedraw()});
 function limData(){const o=OFF||{x:0,y:0,z:0};return{label:$('#label').value.trim(),wax:file?file.name:'',gum:gum?gum.name:'',closed:LIM.closed,
   points:seq().map(p=>[+(p.v.x-o.x).toFixed(3),+(p.v.y-o.y).toFixed(3),+(p.v.z-o.z).toFixed(3),p.k]),settings:paramVals()}}
