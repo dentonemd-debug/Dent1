@@ -718,6 +718,16 @@ if MODE == 'assemble':
         m.merge_vertices(digits_vertex=6); m.update_faces(m.nondegenerate_faces()); m.update_faces(m.unique_faces()); m.remove_unreferenced_vertices()
         if len(m.faces) and m.volume < 0: m.invert()
         log('  stitched %s: %d faces, watertight %s' % (key, len(m.faces), m.is_watertight))
+        if len(m.faces) and not m.is_watertight:
+            # valori exact pe nivel (float16) / cusături între felii -> refacem dintr-o bucată, cu nivel ușor decalat
+            f = np.concatenate([full_y(np.load(os.path.join(a.out, 'tile_%d.npz' % k_)), key) for k_ in range(NT)], 0)
+            f = np.pad(f, 1, constant_values=1.0)
+            v_, f_ = mc_slab(f, np.array([tiles[0]['c0'] - 1, -1, -1], float), level=0.003); del f
+            m2 = trimesh.Trimesh(v_, f_, process=False)
+            m2.merge_vertices(digits_vertex=6); m2.update_faces(m2.nondegenerate_faces()); m2.update_faces(m2.unique_faces()); m2.remove_unreferenced_vertices()
+            if len(m2.faces) and m2.volume < 0: m2.invert()
+            log('  re-meshed %s in one piece: %d faces, watertight %s' % (key, len(m2.faces), m2.is_watertight))
+            if m2.is_watertight or not m.is_watertight: m = m2
         return m
     Emesh = stitch('E'); Cmesh = stitch('C'); Smesh = stitch('S')
     if len(Smesh.faces):
@@ -728,7 +738,32 @@ if MODE == 'assemble':
     if Smesh is not None:
         trimesh.smoothing.filter_taubin(Smesh, iterations=30)
         log('zirconia added outside the wax: %.1f mm3' % Smesh.volume)
-    def tm(m): return mf.Manifold(mf.Mesh(vert_properties=np.asarray(m.vertices, np.float32), tri_verts=np.asarray(m.faces, np.uint32)))
+    def _mk(m): return mf.Manifold(mf.Mesh(vert_properties=np.asarray(m.vertices, np.float32), tri_verts=np.asarray(m.faces, np.uint32)))
+    def tm(m):
+        """Manifold din trimesh; o plasă „aproape închisă” (găuri mici, vârfuri dublate) se repară înainte, nu oprește separarea."""
+        try:
+            return _mk(m)
+        except Exception as e_:                      # noqa: BLE001
+            log('   mesh not manifold (%s) -> repair' % e_)
+        r = m.copy(); r.merge_vertices(); r.update_faces(r.nondegenerate_faces()); r.update_faces(r.unique_faces())
+        r.remove_unreferenced_vertices(); trimesh.repair.fill_holes(r); trimesh.repair.fix_normals(r)
+        try:
+            return _mk(r)
+        except Exception:                            # noqa: BLE001
+            pass
+        parts = [p_ for p_ in r.split(only_watertight=False) if len(p_.faces) > 20]
+        out = None
+        for p_ in sorted(parts, key=lambda x: -len(x.faces)):
+            trimesh.repair.fill_holes(p_)
+            try:
+                M_ = _mk(p_)
+            except Exception:                        # noqa: BLE001
+                continue
+            out = M_ if out is None else out + M_
+        if out is None:
+            raise RuntimeError('mesh could not be repaired into a closed solid')
+        log('   repaired from %d watertight part(s)' % len(parts))
+        return out
     def back(M):
         g = M.to_mesh(); return trimesh.Trimesh(g.vert_properties[:, :3], g.tri_verts, process=True)
 
