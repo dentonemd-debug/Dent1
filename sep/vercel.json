@@ -5,7 +5,8 @@
   "functions": {
     "api/*.py": {
       "memory": 4096,
-      "maxDuration": 800
+      "maxDuration": 800,
+      "includeFiles": "sepcore/**"
     }
   }
 }
