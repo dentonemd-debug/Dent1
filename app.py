@@ -1237,7 +1237,15 @@ def boot_and_sync():
         return
     if dbmod.IS_PG:
         if not _booted:
-            boot_pg()
+            for attempt in range(3):
+                try:
+                    boot_pg()
+                    break
+                except Exception as e:  # noqa: BLE001 - la publicare, două servere pornesc deodată: blocaj reciproc → reîncercăm
+                    if attempt == 2 or not any(t in type(e).__name__ for t in ("Deadlock", "LockNotAvailable", "SerializationFailure")):
+                        raise
+                    get_db().rollback()
+                    time.sleep(0.6 + attempt)
             _booted = True
         return
     try:
