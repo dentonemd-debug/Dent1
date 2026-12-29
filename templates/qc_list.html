@@ -2,7 +2,7 @@
 {% block title %}Control calitate{% endblock %}
 {% block content %}
 <div class="head"><div><h1>Control calitate final</h1>
-  <p class="muted" style="margin:0">Lucrările 1LAB gata de livrare care așteaptă verificarea. Fără „✓ Verificat calitate” nu se pot elibera.</p></div></div>
+  <p class="muted" style="margin:0">Lucrările 1LAB gata de livrare care așteaptă verificarea. Fără „✓ Verificat calitate” nu se pot elibera.{% if not qc_full() %} Tu vezi doar lucrările cu <b>termenul depășit</b> (închiderea din urmă).{% endif %}</p></div></div>
 <div class="card">
   {% if rows %}<table><thead><tr><th>Caz</th><th>Lucrare</th><th>Client</th><th>Termen</th><th></th></tr></thead><tbody>
   {% for c in rows %}<tr>

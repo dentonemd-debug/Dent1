@@ -83,6 +83,7 @@ PERMISSIONS = [
         ("stock", "Stoc materiale"),
         ("cad", "1LAB CAD (suprapunere scanări)"),
         ("qc", "Control calitate final 1LAB (verifică lucrarea înainte de eliberare)"),
+        ("qc_late", "Control calitate doar la lucrările cu termen depășit (închiderea din urmă, de la Control zilnic)"),
     ]),
     ("Clienți", [
         ("crm", "Clinici (CRM)"),
@@ -710,6 +711,21 @@ def migrate():
     if not db.execute("SELECT 1 FROM app_meta WHERE k='mods_since'").fetchone():
         # de când se numără „Modificări la cazuri” (ce era înainte nu apare ca nou)
         db.execute("INSERT INTO app_meta (k, v) VALUES ('mods_since', ?)", (datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"),))
+        changed = True
+    if not db.execute("SELECT 1 FROM app_meta WHERE k='qc_late_vc_v1'").fetchone():
+        # Control calitate pentru lucrările cu termen depășit: Cosnicean Veaceslav (cerut de proprietar)
+        for u in db.execute("SELECT id, name, role, perms FROM users WHERE active=1").fetchall():
+            nm = (u["name"] or "").lower()
+            if "cosnicean" not in nm or "veaceslav" not in nm:
+                continue
+            try:
+                cur = set(json.loads(u["perms"])) if u["perms"] else set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            except ValueError:
+                cur = set(ROLE_DEFAULT_PERMS.get(u["role"], []))
+            cur.add("qc_late")
+            db.execute("UPDATE users SET perms=? WHERE id=?", (json.dumps(sorted(cur)), u["id"]))
+            print("qc_late_vc_v1: granted to user", u["id"])
+        db.execute("INSERT INTO app_meta (k, v) VALUES ('qc_late_vc_v1', '1')")
         changed = True
     if not db.execute("SELECT 1 FROM app_meta WHERE k='qc_dorin_v1'").fetchone():
         # Control calitate final 1LAB: dreptul „qc” pentru Munteanu Dorin (cerut de proprietar)
@@ -1662,8 +1678,14 @@ def qc_needed(c):
 def move_case(c, new_status, new_stage, note=""):
     """Schimbă statusul (vizibil doctorului) și etapa internă, cu istoric și notificări."""
     if new_status == "livrat" and c["status"] != "livrat" and qc_needed(c):
-        flash(f"{c['code']}: nu se poate elibera înainte de controlul calitate final (Dorin).", "error")
-        return False
+        if has_request_context() and g.get("user") and case_late(c) and qc_can(c):
+            # închidere din urmă: lucrare cu termen depășit, deja livrată fizic — se marchează și verificată
+            ex("UPDATE cases SET qc_status='ok', qc_by=?, qc_at=datetime('now'), qc_note=? WHERE id=?",
+               (g.user["id"], "închis din urmă (termen depășit)", c["id"]))
+            log_event(c["id"], "Control calitate: închis din urmă (termen depășit, deja livrată)")
+        else:
+            flash(f"{c['code']}: nu se poate elibera înainte de controlul calitate final (Dorin).", "error")
+            return False
     old_status, old_stage = c["status"], c["stage"]
     ex("UPDATE cases SET status=?, stage=?, updated_at=datetime('now') WHERE id=?", (new_status, new_stage, c["id"]))
     if new_status not in ("gata", "livrat") and "qc_status" in c.keys() and c["qc_status"] == "ok":
@@ -2073,7 +2095,7 @@ def legal_settings():
 
 @app.context_processor
 def inject_legal():
-    return dict(daily_left=daily_left, qc_can=qc_can, qc_left=qc_left, mods_left=mods_left, mods_scope=mods_scope, legal_published=lambda: bool(legal_settings().get("published")))
+    return dict(daily_left=daily_left, qc_can=qc_can, qc_full=qc_full, qc_left=qc_left, mods_left=mods_left, mods_scope=mods_scope, legal_published=lambda: bool(legal_settings().get("published")))
 
 
 def _legal_page(kind):
@@ -4034,27 +4056,52 @@ BOARD_SQL = """SELECT c.*, d.name AS doctor_name, d.clinic AS clinic, t.name AS 
 
 
 # ---------------------------------------------------------------- control calitate final (1LAB)
-def qc_can():
+def qc_full():
     return bool(g.get("user")) and (is_owner(g.user) or "qc" in user_perms(g.user))
 
 
+def case_late(c):
+    """Termenul de fixare a trecut (data de ieri sau mai veche, ori azi după ora fixării)."""
+    d = (c["due_date"] or "")[:10]
+    if not d:
+        return False
+    now = now_local()
+    today = now.strftime("%Y-%m-%d")
+    return d < today or (d == today and bool(c["due_time"]) and c["due_time"] <= now.strftime("%H:%M"))
+
+
+def qc_can(c=None):
+    """Dorin / proprietarul: orice lucrare. Cu dreptul „qc_late” (ex. administratorul de la Control zilnic):
+    doar lucrările cu termenul depășit, ca să se poată închide din urmă cele deja livrate."""
+    if qc_full():
+        return True
+    if not (g.get("user") and "qc_late" in user_perms(g.user)):
+        return False
+    return True if c is None else case_late(c)
+
+
 def qc_rows():
-    return q(BOARD_SQL + """ WHERE c.division='lab' AND c.status='gata' AND c.qc_status!='ok'
+    rows = q(BOARD_SQL + """ WHERE c.division='lab' AND c.status='gata' AND c.qc_status!='ok'
                             ORDER BY c.due_date='', c.due_date, c.id""")
+    return rows if qc_full() else [r for r in rows if case_late(r)]
 
 
-_QC_LEFT = {"t": 0.0, "v": 0}
+_QC_LEFT = {}
 
 
 def qc_left():
     if not qc_can():
         return 0
-    if time.time() - _QC_LEFT["t"] > 120:
+    k = "full" if qc_full() else "late"
+    v = _QC_LEFT.get(k)
+    if not v or time.time() - v[0] > 120:
         try:
-            _QC_LEFT.update(v=len(qc_rows()), t=time.time())
+            v = (time.time(), len(qc_rows()))
+            _QC_LEFT[k] = v
         except Exception:  # noqa: BLE001
             get_db().rollback()
-    return _QC_LEFT["v"]
+            return 0
+    return v[1]
 
 
 # ---------- Modificări la cazuri: scanări, probe, mesaje noi de la clinică după ultima vizită ----------
@@ -4154,9 +4201,9 @@ def mods_list():
 @app.route("/cazuri/<int:case_id>/control-calitate", methods=["POST"])
 @login_required
 def case_qc(case_id):
-    if not qc_can():
-        abort(403)
     c = get_case_or_404(case_id)
+    if not qc_can(c):
+        abort(403)
     act, note = request.form.get("act"), request.form.get("note", "").strip()[:500]
     if act == "ok":
         ex("UPDATE cases SET qc_status='ok', qc_by=?, qc_at=datetime('now'), qc_note=? WHERE id=?", (g.user["id"], note, case_id))

@@ -347,7 +347,7 @@
       {% else %}
         <p class="muted" style="margin:0">{{ 'Lucrarea e gata — așteaptă verificarea lui Dorin înainte de eliberare.' if c.status == 'gata' else 'Se verifică după ce lucrarea e gata. Fără verificare nu se poate elibera.' }}</p>
       {% endif %}
-      {% if qc_can() %}
+      {% if qc_can(c) %}
       <form method="post" action="{{ url_for('case_qc', case_id=c.id) }}" class="qc-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if c.qc_status == 'ok' %}<button class="btn sm link" name="act" value="anuleaza">Anulează verificarea</button>
