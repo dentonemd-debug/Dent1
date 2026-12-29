@@ -36,7 +36,10 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 main{display:grid;grid-template-columns:310px minmax(0,1fr) 330px;min-height:0}
 aside{background:var(--bg1);overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#33373f transparent}
 #left{border-right:1px solid var(--line)}
-#right{border-left:1px solid var(--line);display:flex;flex-direction:column}
+#right{border-left:1px solid var(--line);display:flex;flex-direction:column;overflow-y:auto}
+.sethd{cursor:pointer;user-select:none}
+#vp.draw canvas{cursor:crosshair}
+.vtools .ibtn.draw{width:auto;padding:0 9px}
 .grp{padding:14px 14px 10px;border-bottom:1px solid var(--line);display:grid;gap:8px}
 .gh{display:flex;align-items:center;gap:8px}
 .gh b{font-size:13px}
@@ -244,6 +247,14 @@ details.adv{padding:10px 14px}
 .opt b{white-space:nowrap}.soon{font-size:10px;font-weight:600;padding:1px 6px;border-radius:8px;background:#22262c;color:#c9ccd1;margin-left:6px}
 .fld{display:grid;gap:5px}.fld label{font-size:11.5px;color:var(--mute)}
 .fld input{height:32px;border-radius:8px;border:1px solid #3a3e46;background:var(--bg0);color:var(--ink);padding:0 10px;font:inherit}
+.gumrow{display:flex;gap:6px;align-items:center}.gumrow .drop{flex:1;padding:8px;font-size:11.5px}
+.set{display:grid;gap:9px}.set .r{display:grid;grid-template-columns:1fr 64px;gap:8px;align-items:center}
+.set .r label{font-size:11.5px;color:var(--ink2);line-height:1.3}.set .r label small{display:block;color:var(--mute);font-size:10.5px}
+.set .r input{height:28px;border-radius:7px;border:1px solid #3a3e46;background:var(--bg0);color:var(--ink);padding:0 6px;font:inherit;font-size:12px;text-align:right}
+.set .r input.chg{border-color:var(--acc2);color:#ffd6dd}
+.sethd{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}.sethd .sh{margin-left:auto}
+.set[hidden],.gumrow[hidden],.file[hidden]{display:none}
+#setRows{display:grid;gap:8px}
 #vp{position:relative;background:var(--bg0);overflow:hidden;display:grid;place-items:center}
 #vp img{max-width:94%;max-height:88%;object-fit:contain}
 .vtools{position:absolute;top:12px;left:12px;display:flex;gap:4px;background:var(--bg1);border:1px solid var(--line);border-radius:10px;padding:4px}
@@ -303,6 +314,10 @@ details.adv{padding:10px 14px}
     <div class="state" data-s="0 3"><div class="drop" id="drop">Trage aici fișierul STL al wax-up-ului<br><span class="hint">sau apasă pentru a-l alege</span></div></div>
     <div class="state" data-s="1 2"><div class="file"><span class="ic">STL</span><span><b id="fName"></b><small id="fSize"></small></span><button class="ibtn" id="fClear" title="Schimbă fișierul">×</button></div></div>
     <div class="fld"><label for="label">Lucrarea (pentru numele fișierelor)</label><input id="label" maxlength="80" placeholder="ex. 2026-12-17_00004 17-27"></div>
+    <div class="fld"><label>Gingia <span class="hint">(opțional · STL din exocad, în aceleași coordonate)</span></label>
+      <div class="gumrow" id="gumEmpty"><div class="drop" id="gumDrop">+ Adaugă gingia</div></div>
+      <div class="file" id="gumFile" hidden><span class="ic" style="background:#2a1620;color:#f0a0b8">GUM</span><span><b id="gName"></b><small id="gSize"></small></span><button class="ibtn" id="gClear" title="Scoate gingia">×</button></div>
+      <input type="file" id="fGum" hidden accept=".stl"></div>
   </section>
   <section class="sec">
     <div class="step"><i>2</i>Tipul separării</div>
@@ -328,11 +343,28 @@ details.adv{padding:10px 14px}
 <section id="vp">
   <canvas id="gl" tabindex="0"></canvas>
   <div class="vmsg"><div id="vpMsg"><b style="color:var(--ink);font-size:15px">1LAB CAD Split Bar</b><br>1. Încarcă wax-up-ul · 2. Alege tipul · 3. Apasă „Separă”.</div></div>
-  <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axul de inserție">Ax</button></div>
-  <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint">click dreapta: rotire · rotița: zoom · rotița apăsată: mutare</span></div>
+  <div class="vtools"><button class="ibtn on" data-v="3d" title="Perspectivă 3D">3D</button><button class="ibtn" data-v="oc" title="Vedere ocluzală">Oc</button><button class="ibtn" data-v="ve" title="Vedere vestibulară">Ve</button><button class="ibtn" data-v="ax" title="Pe axul de inserție">Ax</button><button class="ibtn draw" id="vDraw" title="Trasează limita de separare">✏ Limită</button></div>
+  <div class="legend"><span><i style="background:#d6a848"></i>Bară titan</span><span><i style="background:#ece8de"></i>Zirconiu</span><span class="hint">5 mm<span id="sbl"></span></span><span class="hint" id="mouseHint">click dreapta: rotire liberă 360° · rotița: zoom spre cursor · rotița apăsată / Shift+click dreapta: mutare · dublu-click: centrează</span></div>
 </section>
 <aside id="right">
   <div class="pane on" style="display:grid">
+    <div class="card"><h3 class="sethd" id="setHd">Setări separare <span class="sh" id="setSum" style="text-transform:none;letter-spacing:0">standard</span></h3>
+      <div class="set" id="setBox">
+        <div id="setRows"></div>
+        <button class="btn sm" type="button" id="setStd">↺ Înapoi la standard</button>
+        <span class="hint">Standardul = „separare de tip blender simplă”. Valorile schimbate apar cu roșu și se salvează cu lucrarea.</span>
+      </div>
+    </div>
+    <div class="card"><h3>Limita de separare <span class="hint" id="limInfo" style="text-transform:none;letter-spacing:0"></span></h3>
+      <span class="hint">Trasează pe wax-up / gingie unde trebuie să fie hotarul zirconiu–titan: click stânga pune puncte, linia urmează suprafața.</span>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <button class="btn sm" type="button" id="limDraw">✏ Trasează</button><button class="btn sm" type="button" id="limUndo">↶ Anulează punct</button>
+        <button class="btn sm" type="button" id="limClose">⟲ Închide bucla</button><button class="btn sm" type="button" id="limClear">Șterge linia</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <button class="btn sm pri" type="button" id="limSave">Salvează limita</button><button class="btn sm" type="button" id="limDl">⬇ .json</button>
+      </div>
+    </div>
     <div class="card"><h3>Vizualizare</h3>
       <div class="seg" id="show"><button class="on" data-m="both">Ambele</button><button data-m="bar">Bară</button><button data-m="zr">Zirconiu</button></div>
       <div class="fld"><label for="lift">Ridică zirconiul de pe bară</label><input type="range" id="lift" min="0" max="12" step="0.1" value="0"></div>
@@ -352,12 +384,25 @@ details.adv{padding:10px 14px}
 </main>
 <footer class="status" id="status"><span id="stL">Separare simplă (Blender)</span><span></span><span class="r">mm</span></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 const CSRF='__CSRF__', READY='__READY__'==='1';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let file=null, job=null, running=false, files=null;
+let file=null, job=null, running=false, files=null, gum=null, PARAMS=[];
+function paramVals(){const o={};$$('#setRows input').forEach(i=>{const v=parseFloat(String(i.value).replace(',','.'));if(!isNaN(v)&&Math.abs(v-(+i.dataset.std))>1e-9)o[i.dataset.k]=v});return o}
+function setSum(){const n=Object.keys(paramVals()).length;$('#setSum').textContent=n?n+' modificat'+(n>1?'e':'ă'):'standard';
+  $$('#setRows input').forEach(i=>i.classList.toggle('chg',Math.abs(parseFloat(String(i.value).replace(',','.'))-(+i.dataset.std))>1e-9))}
+function buildSet(P){PARAMS=P||[];$('#setRows').innerHTML=PARAMS.map(p=>{const m=p.label.match(/^(.*?)\s*\((.*)\)$/);
+  return `<div class="r"><label>${esc(m?m[1]:p.label)}<small>${esc(m?m[2]:'')} · standard ${p.std} · ${p.min}–${p.max}</small></label><input type="number" step="0.01" min="${p.min}" max="${p.max}" value="${p.std}" data-k="${p.k}" data-std="${p.std}"></div>`}).join('');setSum()}
+$('#setHd').addEventListener('click',()=>{$('#setBox').hidden=!$('#setBox').hidden});
+document.addEventListener('input',e=>{if(e.target.closest('#setRows'))setSum()});
+document.addEventListener('change',e=>{const i=e.target.closest('#setRows input');if(!i)return;let v=parseFloat(String(i.value).replace(',','.'));if(isNaN(v))v=+i.dataset.std;i.value=Math.min(+i.max,Math.max(+i.min,v));setSum()});
+$('#setStd').addEventListener('click',()=>{$$('#setRows input').forEach(i=>i.value=i.dataset.std);setSum()});
+function pickGum(f){if(!f)return;if(!/\.stl$/i.test(f.name)){alert('Alege un fișier STL.');return}gum=f;$('#gName').textContent=f.name;$('#gSize').textContent=(f.size/1e6).toFixed(1).replace('.',',')+' MB';
+  $('#gumEmpty').hidden=true;$('#gumFile').hidden=false;showGum(f)}
+$('#gumDrop').addEventListener('click',()=>$('#fGum').click());$('#fGum').addEventListener('change',()=>pickGum($('#fGum').files[0]));
+$('#gumDrop').addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation()});$('#gumDrop').addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();if(!running)pickGum(e.dataTransfer.files[0])});
+$('#gClear').addEventListener('click',()=>{gum=null;$('#fGum').value='';$('#gumEmpty').hidden=false;$('#gumFile').hidden=true;clearGum()});
 function show(st){$$('.state').forEach(e=>e.classList.toggle('on',e.dataset.s.split(' ').includes(String(st))));}
 function post(url,data){const fd=new FormData();fd.append('csrf_token',CSRF);for(const k in data)fd.append(k,data[k]);
   return fetch(url,{method:'POST',body:fd,credentials:'same-origin'}).then(async r=>{let j={};try{j=await r.json()}catch(e){}if(!r.ok&&!j.error)j.error='HTTP '+r.status;if(!r.ok)j.ok=false;return j})}
@@ -367,9 +412,9 @@ const fin=$('#fWax');
 function pick(f){if(!f)return;if(!/\.stl$/i.test(f.name)){alert('Alege un fișier STL.');return}file=f;job=null;
   $('#fName').textContent=f.name;$('#fSize').textContent=(f.size/1e6).toFixed(1).replace('.',',')+' MB';
   if(!$('#label').value.trim())$('#label').value=f.name.replace(/\.stl$/i,'').replace(/[-_](waxup|wax)[-_]?(cad|slm)?$/i,'').slice(0,60);
-  show(1);$('#bRun').disabled=!READY;$('#runHint').textContent=READY?'Durează ~3–4 minute. Nu închide pagina până se termină.':'Serviciul de calcul nu e configurat încă.';}
+  show(1);showWax(f);$('#bRun').disabled=!READY;$('#runHint').textContent=READY?'Durează ~3–4 minute. Nu închide pagina până se termină.':'Serviciul de calcul nu e configurat încă.';}
 $('#drop').addEventListener('click',()=>fin.click());fin.addEventListener('change',()=>pick(fin.files[0]));
-$('#fClear').addEventListener('click',()=>{file=null;fin.value='';show(0)});
+$('#fClear').addEventListener('click',()=>{file=null;fin.value='';clearWax();show(0)});
 for(const el of [$('#drop'),$('#vp')]){el.addEventListener('dragover',e=>{e.preventDefault();$('#drop').classList.add('over')});
   el.addEventListener('dragleave',()=>$('#drop').classList.remove('over'));
   el.addEventListener('drop',e=>{e.preventDefault();$('#drop').classList.remove('over');if(!running)pick(e.dataTransfer.files[0])});}
@@ -389,11 +434,11 @@ function upload(url,headers,f){return new Promise((res,rej)=>{const x=new XMLHtt
   x.upload.onprogress=e=>{if(e.lengthComputable){setStep('up','run',null,Math.round(e.loaded/e.total*100)+'%');pct(e.loaded/e.total*8)}};
   x.onload=()=>x.status<300?res():rej(new Error('Încărcarea a eșuat (HTTP '+x.status+')'));x.onerror=()=>rej(new Error('Încărcarea a eșuat (rețea)'));x.send(f)})}
 async function run(){if(running||!file)return;running=true;show(2);resetSteps();T0=Date.now();tick=setInterval(()=>status('Se separă… '+el()),1000);
-  $('#vpMsg').textContent='Se separă…';files=null;clearModel();
+  $('#vpMsg').textContent=WAX?'':'Se separă…';files=null;clearModel();
   try{
-    setStep('up','run');const n=await post('/cad/separare/api/nou',{label:$('#label').value.trim(),name:file.name});
+    setStep('up','run');const n=await post('/cad/separare/api/nou',{label:$('#label').value.trim(),name:file.name,gum:gum?gum.name:'',params:JSON.stringify(paramVals())});
     if(!n.ok)throw new Error(n.error||'Nu am putut crea lucrarea');job=n.job;
-    await upload(n.put,n.headers,file);setStep('up','ok',null,el());pct(8);
+    await upload(n.put,n.headers,file);if(gum&&n.gum_put)await upload(n.gum_put,n.headers,gum);setStep('up','ok',null,el());pct(8);
     setStep('an','run');const a=await stage(job,'analyze');setStep('an','ok','Analiză: '+a.implants+' implanturi detectate',el());pct(18);
     let done=0;setStep('tl','run');
     await Promise.all([0,1,2,3].map(k=>stage(job,'tile',k).then(()=>{done++;setStep('tl',done<4?'run':'ok','Segmente '+done+' / 4 (în paralel)',done<4?'':el());pct(18+done*16)})));
@@ -408,6 +453,7 @@ async function run(){if(running||!file)return;running=true;show(2);resetSteps();
 $('#bRun').addEventListener('click',run);$('#bRun2').addEventListener('click',()=>{if(file){$('#bRun2').hidden=true;run()}else{show(0)}});
 // ---------------- lista
 async function loadJobs(){const r=await fetch('/cad/separare/api/lista',{credentials:'same-origin'}).then(r=>r.json()).catch(()=>null);if(!r)return;
+  if(r.params&&!PARAMS.length)buildSet(r.params);
   const L=$('#jobs');const lab={gata:'gata',lucru:'în lucru',eroare:'eroare',nou:'nou'};
   L.innerHTML=r.jobs.length?r.jobs.map(j=>`<button class="job${j.id===job?' act':''}" data-id="${j.id}" data-st="${j.status}"><b>${esc(j.label)}</b><i class="${j.status}">${lab[j.status]||j.status}</i><small>${esc((j.created||'').slice(0,16).replace('T',' '))} UTC</small><small></small></button>`).join(''):'<span class="hint">Nicio separare încă.</span>';}
 $('#jobs').addEventListener('click',e=>{const b=e.target.closest('.job');if(!b||running)return;if(b.dataset.st!=='gata'){alert(b.dataset.st==='eroare'?'Separarea aceasta s-a oprit cu o eroare. Încarcă din nou wax-up-ul.':'Separarea nu e gata.');return}openJob(b.dataset.id)});
@@ -429,8 +475,36 @@ $('#bZip').addEventListener('click',()=>{if(files)location.href=files.zip});
 // ---------------- vizualizare 3D (ortogonal 1:1, mouse ca în exocad)
 const vp=$('#vp'),cv=$('#gl');const R3=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R3.setPixelRatio(Math.min(2,devicePixelRatio));R3.localClippingEnabled=true;
 const scene=new THREE.Scene();const FH=34;const cam=new THREE.OrthographicCamera(-FH,FH,FH,-FH,-1000,1000);
-const ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.dampingFactor=.14;ctl.rotateSpeed=.8;ctl.screenSpacePanning=true;ctl.mouseButtons={LEFT:-1,MIDDLE:THREE.MOUSE.PAN,RIGHT:THREE.MOUSE.ROTATE};
-cv.addEventListener('contextmenu',e=>e.preventDefault());
+// control liber (ca în exocad): click dreapta = rotire în orice direcție (360°, fără limite), rotița = zoom spre cursor,
+// rotița apăsată sau Shift + click dreapta = mutare, dublu-click = centrează pe punctul de pe model. Pe telefon: 1 deget rotire, 2 degete zoom/mutare.
+const ctl={target:new THREE.Vector3(),update(){cam.lookAt(this.target)}};
+(function(){let mode=null,lx=0,ly=0,vel=null;const tmp=new THREE.Vector3();
+  function rot(dx,dy){const off=cam.position.clone().sub(ctl.target);const right=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0);
+    const up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);const k=0.006;
+    const q=new THREE.Quaternion().setFromAxisAngle(up,-dx*k).multiply(new THREE.Quaternion().setFromAxisAngle(right,-dy*k));
+    off.applyQuaternion(q);cam.up.applyQuaternion(q);cam.position.copy(ctl.target).add(off);cam.lookAt(ctl.target);cam.updateMatrixWorld()}
+  function pan(dx,dy){const r=cv.getBoundingClientRect();const w=(cam.right-cam.left)/cam.zoom/r.width,h=(cam.top-cam.bottom)/cam.zoom/r.height;
+    const right=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+    tmp.copy(right).multiplyScalar(-dx*w).add(up.multiplyScalar(dy*h));cam.position.add(tmp);ctl.target.add(tmp)}
+  function zoomAt(f,cx,cy){const r=cv.getBoundingClientRect();const nx=(cx-r.left)/r.width*2-1,ny=-(cy-r.top)/r.height*2+1;
+    const before=new THREE.Vector3(nx,ny,0).unproject(cam);
+    cam.zoom=Math.min(40,Math.max(.15,cam.zoom*f));cam.updateProjectionMatrix();const after=new THREE.Vector3(nx,ny,0).unproject(cam);
+    tmp.copy(before).sub(after);cam.position.add(tmp);ctl.target.add(tmp)}
+  cv.addEventListener('contextmenu',e=>e.preventDefault());
+  cv.addEventListener('mousedown',e=>{if(e.button===2)mode=e.shiftKey?'pan':'rot';else if(e.button===1){mode='pan';e.preventDefault()}else return;lx=e.clientX;ly=e.clientY;vel=null});
+  addEventListener('mousemove',e=>{if(!mode)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;if(mode==='rot'){rot(dx,dy);vel=[dx,dy]}else pan(dx,dy)});
+  addEventListener('mouseup',()=>{mode=null});
+  cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.pow(1.0018,-e.deltaY),e.clientX,e.clientY)},{passive:false});
+  cv.addEventListener('dblclick',e=>{const h=pick3(e);if(h){tmp.copy(h.point).sub(ctl.target);cam.position.add(tmp);ctl.target.copy(h.point)}});
+  let T=null;cv.addEventListener('touchstart',e=>{const t=[...e.touches].map(x=>[x.clientX,x.clientY]);T={t,d:t.length>1?Math.hypot(t[0][0]-t[1][0],t[0][1]-t[1][1]):0}},{passive:true});
+  cv.addEventListener('touchmove',e=>{if(!T)return;e.preventDefault();const t=[...e.touches].map(x=>[x.clientX,x.clientY]);
+    if(t.length===1&&T.t.length===1&&!DRAW){rot(t[0][0]-T.t[0][0],t[0][1]-T.t[0][1])}
+    else if(t.length>1&&T.t.length>1){const d=Math.hypot(t[0][0]-t[1][0],t[0][1]-t[1][1]);const cx=(t[0][0]+t[1][0])/2,cy=(t[0][1]+t[1][1])/2,px=(T.t[0][0]+T.t[1][0])/2,py=(T.t[0][1]+T.t[1][1])/2;
+      if(T.d)zoomAt(d/T.d,cx,cy);pan(cx-px,cy-py);T.d=d}
+    T.t=t},{passive:false});
+  cv.addEventListener('touchend',()=>{T=null});
+  window.__inertia=()=>{if(!mode&&vel&&(Math.abs(vel[0])+Math.abs(vel[1])>0.3)){rot(vel[0],vel[1]);vel=[vel[0]*.85,vel[1]*.85]}else if(!mode)vel=null};
+})();
 scene.add(new THREE.HemisphereLight(0xffffff,0x445566,.75));const dl=new THREE.DirectionalLight(0xffffff,.65);cam.add(dl);dl.position.set(20,30,40);scene.add(cam);
 const clip=new THREE.Plane(new THREE.Vector3(0,0,-1),1000);let clipOn=false;
 const G={bar:null,zr:null};let INFO=null;
@@ -441,8 +515,27 @@ function geom(d,s){const q=new Int16Array(Uint8Array.from(atob(d.v),c=>c.charCod
 function solid(g,color,metal){const grp=new THREE.Group();const front=new THREE.MeshStandardMaterial({color,roughness:.55,metalness:metal||0,clippingPlanes:[clip]});
   const back=new THREE.MeshBasicMaterial({color:new THREE.Color(color).multiplyScalar(.62),clippingPlanes:[clip],side:THREE.BackSide});
   grp.add(new THREE.Mesh(g,back),new THREE.Mesh(g,front));grp.userData.mats=[front,back];return grp}
+// previzualizare instantanee a wax-up-ului încărcat (citit în browser, fără să aștepte serverul)
+let WAX=null;
+function parseSTL(buf){const dv=new DataView(buf);const n=buf.byteLength>=84?dv.getUint32(80,true):0;
+  if(n>0&&84+n*50===buf.byteLength){const p=new Float32Array(n*9);for(let i=0;i<n;i++){const o=84+i*50+12;for(let j=0;j<9;j++)p[i*9+j]=dv.getFloat32(o+j*4,true)}return p}
+  const t=new TextDecoder().decode(buf),out=[];const re=/vertex\s+([-+\d.eE]+)\s+([-+\d.eE]+)\s+([-+\d.eE]+)/g;let m;while((m=re.exec(t)))out.push(+m[1],+m[2],+m[3]);return new Float32Array(out)}
+function clearWax(){if(WAX){scene.remove(WAX);WAX.children.forEach(m=>m.geometry.dispose());WAX=null}}
+function showWax(f){clearWax();$('#vpMsg').innerHTML='<span style="font-size:13px">Se deschide wax-up-ul…</span>';
+  f.arrayBuffer().then(buf=>{if(file!==f)return;const pos=parseSTL(buf);if(!pos.length){$('#vpMsg').textContent='Nu pot citi STL-ul.';return}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.computeBoundingBox();
+    const c=new THREE.Vector3();g.boundingBox.getCenter(c);OFF={x:-c.x,y:-c.y,z:-c.z-2};g.translate(OFF.x,OFF.y,OFF.z);g.computeVertexNormals();if(gum)showGum(gum);
+    clearModel();WAX=solid(g,0xe8b37a,0);scene.add(WAX);$('#vpMsg').textContent='';setView('3d')})
+  .catch(()=>{$('#vpMsg').textContent='Nu pot citi STL-ul.'})}
+let GUM=null;
+function clearGum(){if(GUM){scene.remove(GUM);GUM.children.forEach(m=>m.geometry.dispose());GUM=null}}
+let OFF=null;   // aceeași centrare pentru wax-up și gingie (sunt în aceleași coordonate)
+function showGum(f){clearGum();f.arrayBuffer().then(buf=>{if(gum!==f)return;const pos=parseSTL(buf);if(!pos.length)return;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  if(OFF)g.translate(OFF.x,OFF.y,OFF.z);else{g.computeBoundingBox();const c=new THREE.Vector3();g.boundingBox.getCenter(c);g.translate(-c.x,-c.y,-c.z-2)}
+  g.computeVertexNormals();GUM=solid(g,0xd98a9a,0);GUM.userData.mats.forEach(m=>{m.transparent=true;m.opacity=.55;m.depthWrite=false});scene.add(GUM);$('#vpMsg').textContent=''})}
 function clearModel(){for(const k of ['bar','zr'])if(G[k]){scene.remove(G[k]);G[k].children.forEach(m=>m.geometry.dispose());G[k]=null}}
-async function loadModel(url){clearModel();const D=await fetch(url).then(r=>r.json());INFO=D;
+async function loadModel(url){clearModel();clearWax();const D=await fetch(url).then(r=>r.json());INFO=D;
   G.bar=solid(geom(D.bar,D.scale),0xd6a848,.25);G.zr=solid(geom(D.zr,D.scale),0xece8de,0);scene.add(G.bar,G.zr);
   $('#imps').innerHTML='<button class="on" data-i="-1">Fără</button>'+D.implants.map((m,i)=>`<button data-i="${i}">${m.name}</button>`).join('');
   $('#vpMsg').textContent='';setView('3d');applyVis()}
@@ -457,10 +550,42 @@ $('#imps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
   const m=INFO.implants[i],n=new THREE.Vector3(...m.n),p=new THREE.Vector3(...m.p);clip.setFromNormalAndCoplanarPoint(n,p);clipOn=true;
   cam.up.set(...m.u);cam.position.copy(p.clone().add(n.clone().multiplyScalar(-60)));ctl.target.copy(p);ctl.update();status('Secțiune prin implantul '+m.name)});
 function setView(k){const d=70,T=[0,0,-2];let V={'3d':[-30,-55,40],oc:[0,0,d],ve:[0,-d,0],ax:[0,0,d]}[k];
-  cam.up.set(0,0,1);if(k==='oc'||k==='ax')cam.up.set(0,1,0);cam.position.set(V[0]+T[0],V[1]+T[1],V[2]+T[2]);cam.zoom=1;cam.updateProjectionMatrix();ctl.target.set(...T);ctl.update();
-  $$('.vtools .ibtn').forEach(b=>b.classList.toggle('on',b.dataset.v===k))}
-$$('.vtools .ibtn').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
-R3.setAnimationLoop(()=>{ctl.update();R3.render(scene,cam);const h=cv.clientHeight||1;$('#sbl').style.width=(5*cam.zoom*h/(2*FH))+'px'});
+  cam.up.set(0,0,1);if(k==='oc'||k==='ax')cam.up.set(0,1,0);cam.position.set(V[0]+T[0],V[1]+T[1],V[2]+T[2]);cam.zoom=1;cam.updateProjectionMatrix();ctl.target.set(...T);ctl.update();cam.updateMatrixWorld();
+  $$('.vtools .ibtn[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===k))}
+$$('.vtools .ibtn[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+R3.setAnimationLoop(()=>{window.__inertia&&window.__inertia();R3.render(scene,cam);const h=cv.clientHeight||1;$('#sbl').style.width=(5*cam.zoom*h/(2*FH))+'px'});
+// ---------------- limita de separare desenată de tehnician (puncte pe suprafață, în coordonatele STL-ului)
+const RC=new THREE.Raycaster();let DRAW=false;const LIM={pts:[],closed:false,obj:null};
+function meshes(){const out=[];for(const o of [WAX,GUM,G.bar,G.zr])if(o&&o.visible)out.push(o.children[1]);return out}
+function pick3(e){const r=cv.getBoundingClientRect();RC.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
+  const h=RC.intersectObjects(meshes(),false);return h[0]||null}
+function surfAt(p){const dir=new THREE.Vector3();cam.getWorldDirection(dir);RC.set(p.clone().sub(dir.clone().multiplyScalar(200)),dir);
+  const h=RC.intersectObjects(meshes(),false);if(!h.length)return p;let best=h[0];for(const x of h)if(x.point.distanceTo(p)<best.point.distanceTo(p))best=x;return best.point.distanceTo(p)<3?best.point:p}
+function limRedraw(){if(LIM.obj){scene.remove(LIM.obj);LIM.obj.traverse(o=>o.geometry&&o.geometry.dispose())}
+  const grp=new THREE.Group();const P=LIM.pts.concat(LIM.closed&&LIM.pts.length>2?[LIM.pts[0]]:[]);
+  if(P.length>1){const g=new THREE.BufferGeometry().setFromPoints(P.map(p=>p.v));grp.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0xff2d55,depthTest:false})))}
+  const sg=new THREE.SphereGeometry(.22,10,8),sm=new THREE.MeshBasicMaterial({color:0xff2d55,depthTest:false});
+  const dg=new THREE.SphereGeometry(.12,6,5);LIM.pts.forEach(p=>{const m=new THREE.Mesh(p.k?sg:dg,sm);m.position.copy(p.v);grp.add(m)});grp.renderOrder=10;grp.children.forEach(c=>c.renderOrder=10);
+  LIM.obj=grp;scene.add(grp);let L=0;for(let i=1;i<P.length;i++)L+=P[i].v.distanceTo(P[i-1].v);
+  $('#limInfo').textContent=LIM.pts.length?`${LIM.pts.filter(p=>p.k).length} puncte · ${L.toFixed(1)} mm${LIM.closed?' · închisă':''}`:''}
+function limAdd(h){const k={v:h.point.clone(),k:1};const last=[...LIM.pts].reverse().find(p=>p.k);
+  if(last){const n=Math.max(1,Math.ceil(last.v.distanceTo(k.v)/0.5));for(let i=1;i<n;i++){const q=last.v.clone().lerp(k.v,i/n);LIM.pts.push({v:surfAt(q),k:0})}}
+  LIM.pts.push(k);LIM.closed=false;limRedraw()}
+function setDraw(on){DRAW=on;vp.classList.toggle('draw',on);$('#vDraw').classList.toggle('on',on);$('#limDraw').classList.toggle('pri',on);
+  $('#limDraw').textContent=on?'✓ Gata cu trasarea':'✏ Trasează';status(on?'Trasare limită: click stânga pe suprafață pune un punct · click dreapta rotește · Ctrl+Z anulează':'')}
+cv.addEventListener('click',e=>{if(!DRAW||e.button!==0)return;const h=pick3(e);if(h)limAdd(h)});
+$('#vDraw').addEventListener('click',()=>setDraw(!DRAW));$('#limDraw').addEventListener('click',()=>setDraw(!DRAW));
+function limUndo(){if(LIM.closed){LIM.closed=false}else{while(LIM.pts.length&&!LIM.pts[LIM.pts.length-1].k)LIM.pts.pop();LIM.pts.pop();while(LIM.pts.length&&!LIM.pts[LIM.pts.length-1].k)LIM.pts.pop()}limRedraw()}
+$('#limUndo').addEventListener('click',limUndo);addEventListener('keydown',e=>{if(DRAW&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();limUndo()}if(e.key==='Escape'&&DRAW)setDraw(false)});
+$('#limClose').addEventListener('click',()=>{const K=LIM.pts.filter(p=>p.k);if(K.length<3)return;const a=K[K.length-1].v,b=K[0].v;const n=Math.max(1,Math.ceil(a.distanceTo(b)/0.5));
+  for(let i=1;i<n;i++)LIM.pts.push({v:surfAt(a.clone().lerp(b,i/n)),k:0});LIM.closed=true;limRedraw()});
+$('#limClear').addEventListener('click',()=>{if(LIM.pts.length&&!confirm('Ștergi linia trasată?'))return;LIM.pts=[];LIM.closed=false;limRedraw()});
+function limData(){const o=OFF||{x:0,y:0,z:0};return{label:$('#label').value.trim(),wax:file?file.name:'',gum:gum?gum.name:'',closed:LIM.closed,
+  points:LIM.pts.map(p=>[+(p.v.x-o.x).toFixed(3),+(p.v.y-o.y).toFixed(3),+(p.v.z-o.z).toFixed(3),p.k]),settings:paramVals()}}
+$('#limDl').addEventListener('click',()=>{if(!LIM.pts.length)return alert('Trasează întâi limita.');const d=limData();
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download=(d.label||'limita').replace(/[^\w.-]+/g,'_')+'_limita.json';a.click()});
+$('#limSave').addEventListener('click',async()=>{if(!LIM.pts.length)return alert('Trasează întâi limita.');const r=await post('/cad/separare/api/limita',{data:JSON.stringify(limData())}).catch(()=>null);
+  status(r&&r.ok?'Limita a fost salvată ('+r.n+' puncte).':'Nu am putut salva limita.')});
 // ---------------- start
 show(0);loadJobs();if(!READY)status('Serviciul de calcul nu e configurat încă (SEP_URL / SEP_SECRET).');
 

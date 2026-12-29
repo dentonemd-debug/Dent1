@@ -62,6 +62,7 @@ ap.add_argument('--mocc', type=float, default=1.5, help='min zr over bar from oc
 ap.add_argument('--smooth', type=float, default=0.8)
 ap.add_argument('--flip', action='store_true', help='force flip occlusal/tissue')
 ap.add_argument('--frame', default=None, help='optional 4x4 .npy transform wax->work frame (occlusal +z)')
+ap.add_argument('--gum', default=None, help='optional gingiva STL (same coordinates as the wax-up) to place the separation limit')
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 log = lambda *x: print(*x, flush=True)

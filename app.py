@@ -303,7 +303,8 @@ def init_db():
 
 MIGRATIONS = {
     "inbox_files": [("link_url", "TEXT")],  # fișier descărcat dintr-un link din email (pentru vizualizare)
-    "machines": [("pool", "TEXT NOT NULL DEFAULT ''")],   # printere 3D: 'model' (rășină V3) sau 'gingie'
+    "machines": [("pool", "TEXT NOT NULL DEFAULT ''")],
+    "sep_jobs": [("params", "TEXT NOT NULL DEFAULT ''"), ("gum_name", "TEXT NOT NULL DEFAULT ''")],   # Split Bar: setări + gingia   # printere 3D: 'model' (rășină V3) sau 'gingie'
     "machine_shifts": [("extra", "INTEGER NOT NULL DEFAULT 0"), ("note", "TEXT NOT NULL DEFAULT ''"),
                        ("sinter_end", "TEXT"), ("oven_start", "TEXT"), ("oven_end", "TEXT"),
                        ("oven_by", "INTEGER"), ("oven_out_at", "TEXT"), ("oven_out_by", "INTEGER"),
@@ -2662,6 +2663,37 @@ SEP_STAGES = ("analyze", "tile", "assemble")
 SEP_TMP = ["ctx.pkl", "_w.stl"] + [f"tile_{i}.npz" for i in range(4)]
 
 
+# Setările reglabile din Split Bar (cheie motor: (eticheta, min, max, implicit = standardul „separare de tip blender simplă”))
+SEP_PARAMS = {
+    "gap": ("Spațiu de cementare (mm)", 0.03, 0.25, 0.10),
+    "taper": ("Conicitatea barei (° pe perete)", 1.0, 10.0, 5.0),
+    "zmin": ("Grosime minimă zirconiu (mm)", 0.6, 2.5, 1.2),
+    "zmin_ling": ("Zirconiu minim pe lingual (mm)", 0.5, 2.0, 0.9),
+    "minw": ("Lățimea minimă a barei la gingie (mm)", 2.0, 7.0, 3.2),
+    "lip": ("Prăguleț titan (mm)", 0.0, 0.6, 0.30),
+    "crest_off": ("Limita vestibulară față de creastă (mm, + spre lingual)", -2.0, 2.0, -0.3),
+    "mz": ("Înălțimea limitei deasupra gingiei (mm)", 0.3, 3.0, 1.0),
+}
+
+
+def sep_params(raw):
+    """Doar cheile cunoscute, în limitele permise (restul rămân pe standard)."""
+    try:
+        d = json.loads(raw or "{}")
+    except ValueError:
+        d = {}
+    out = {}
+    for k, (_, lo, hi, dflt) in SEP_PARAMS.items():
+        try:
+            v = float(d.get(k, dflt))
+        except (TypeError, ValueError):
+            v = dflt
+        v = min(hi, max(lo, v))
+        if abs(v - dflt) > 1e-9:
+            out[k] = round(v, 3)
+    return out
+
+
 def sep_now(minutes=0):
     return (datetime.utcnow() + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -2694,7 +2726,8 @@ def sep_row(r):
     except ValueError:
         rep = None
     return dict(id=r["id"], label=r["label"], status=r["status"], stage=r["stage"], wax=r["wax_name"],
-                created=r["created_at"], updated=r["updated_at"], report=rep)
+                created=r["created_at"], updated=r["updated_at"], report=rep,
+                params=sep_params(r["params"]) if "params" in r.keys() else {}, gum=r["gum_name"] if "gum_name" in r.keys() else "")
 
 
 @app.route("/cad/separare")
@@ -2713,7 +2746,8 @@ def cad_separare():
 @perm_required("cad")
 def cad_sep_list():
     rows = q("SELECT * FROM sep_jobs ORDER BY created_at DESC LIMIT 30")
-    return jsonify(ok=True, ready=sep_ready(), jobs=[sep_row(r) for r in rows])
+    return jsonify(ok=True, ready=sep_ready(), jobs=[sep_row(r) for r in rows],
+                   params=[dict(k=k, label=v[0], min=v[1], max=v[2], std=v[3]) for k, v in SEP_PARAMS.items()])
 
 
 @app.route("/cad/separare/api/nou", methods=["POST"])
@@ -2732,10 +2766,14 @@ def cad_sep_new():
     wax_name = secure_filename(request.form.get("name") or "waxup.stl")[:160] or "waxup.stl"
     job = uuid.uuid4().hex[:20]
     lbl = label or os.path.splitext(wax_name)[0]
-    ex("INSERT INTO sep_jobs (id, label, wax_name, status, stage, user_id, zip_name, created_at, updated_at) VALUES (?, ?, ?, 'nou', '', ?, ?, ?, ?)",
-       (job, lbl, wax_name, g.user["id"], sep_safe(lbl) + "_separare_AUTO.zip", sep_now(), sep_now()))
+    gum_name = secure_filename(request.form.get("gum") or "")[:160]
+    params = sep_params(request.form.get("params"))
+    ex("""INSERT INTO sep_jobs (id, label, wax_name, status, stage, user_id, zip_name, created_at, updated_at, params, gum_name)
+          VALUES (?, ?, ?, 'nou', '', ?, ?, ?, ?, ?, ?)""",
+       (job, lbl, wax_name, g.user["id"], sep_safe(lbl) + "_separare_AUTO.zip", sep_now(), sep_now(), json.dumps(params), gum_name))
     url = blobsign.presign_put(sep_key(job, "in.stl"), 2 * 3600)
-    return jsonify(ok=True, job=job, put=url, headers=blobsign.PUT_HEADERS)
+    gum = blobsign.presign_put(sep_key(job, "gum.stl"), 2 * 3600) if gum_name else None
+    return jsonify(ok=True, job=job, put=url, gum_put=gum, headers=blobsign.PUT_HEADERS)
 
 
 @app.route("/cad/separare/api/<job>/bilet", methods=["POST"])
@@ -2755,12 +2793,15 @@ def cad_sep_ticket(job):
     W = lambda n: blobsign.presign_put(sep_key(job, n), 3600, tok)          # noqa: E731
     if stage == "analyze":
         get, put = {"wax": G("in.stl")}, {"ctx.pkl": W("ctx.pkl"), "_w.stl": W("_w.stl")}
+        if r["gum_name"]:
+            get["gum"] = G("gum.stl")
     elif stage == "tile":
         get, put = {"ctx.pkl": G("ctx.pkl"), "_w.stl": G("_w.stl")}, {"tile": W(f"tile_{k}.npz")}
     else:
         get = {n: G(n) for n in SEP_TMP}
         put = {"result.zip": W(r["zip_name"]), "preview.json": W("preview.json"), "report.json": W("report.json")}
     payload = json.dumps(dict(job=job, stage=stage, k=k, exp=int(time.time()) + 1200, label=r["label"],
+                              params=sep_params(r["params"]) if stage == "analyze" else {},
                               get=get, put=put, headers=blobsign.PUT_HEADERS), separators=(",", ":"))
     sig = hmac.new(SEP_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
     ex("UPDATE sep_jobs SET status='lucru', stage=?, updated_at=? WHERE id=?",
@@ -2778,7 +2819,7 @@ def cad_sep_state(job):
     if st == "gata":
         rep = request.form.get("report", "")[:20000]
         ex("UPDATE sep_jobs SET status='gata', stage='', report=?, updated_at=? WHERE id=?", (rep, sep_now(), job))
-        for n in SEP_TMP:
+        for n in SEP_TMP + ["gum.stl"]:
             storage.delete(f"sep/{job}/{n}")
     elif st == "eroare":
         msg = request.form.get("error", "")[:2000]
@@ -2787,6 +2828,43 @@ def cad_sep_state(job):
     else:
         abort(400)
     return jsonify(ok=True)
+
+
+@app.route("/cad/separare/api/limita", methods=["POST"])
+@perm_required("cad")
+def cad_sep_mark():
+    """Salvează limita de separare trasată manual (pentru învățarea regulii de separare)."""
+    raw = request.form.get("data", "")
+    if len(raw) > 3_000_000:
+        abort(413)
+    try:
+        d = json.loads(raw)
+        pts = [[float(p[0]), float(p[1]), float(p[2]), int(p[3])] for p in d.get("points", [])][:40000]
+    except (ValueError, TypeError, IndexError):
+        return jsonify(ok=False, error="date invalide"), 400
+    if len(pts) < 2:
+        return jsonify(ok=False, error="prea puține puncte"), 400
+    d["points"] = pts
+    mid = ex("INSERT INTO sep_marks (label, wax_name, gum_name, data, user_id) VALUES (?,?,?,?,?)",
+             (str(d.get("label", ""))[:120], str(d.get("wax", ""))[:160], str(d.get("gum", ""))[:160], json.dumps(d), g.user["id"]))
+    print(f"split-bar: limită salvată #{mid} ({d.get('label', '')}, {len(pts)} puncte)", flush=True)
+    return jsonify(ok=True, id=mid, n=sum(1 for p in pts if p[3]))
+
+
+@app.route("/cad/separare/api/limite")
+@perm_required("cad")
+def cad_sep_marks():
+    rows = q("SELECT id, label, wax_name, gum_name, created_at FROM sep_marks ORDER BY id DESC LIMIT 50")
+    return jsonify(ok=True, marks=[dict(r) for r in rows])
+
+
+@app.route("/cad/separare/api/limita/<int:mid>.json")
+@perm_required("cad")
+def cad_sep_mark_get(mid):
+    r = q("SELECT * FROM sep_marks WHERE id=?", (mid,), one=True) or abort(404)
+    resp = Response(r["data"], mimetype="application/json")
+    resp.headers["Content-Disposition"] = f'attachment; filename="{sep_safe(r["label"])}_limita_{mid}.json"'
+    return resp
 
 
 @app.route("/cad/separare/api/<job>/fisiere")

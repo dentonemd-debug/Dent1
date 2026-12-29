@@ -37,6 +37,9 @@ def _put(url, path, headers):
         r.read()
 
 
+PARAM_KEYS = {'gap', 'taper', 'zmin', 'zmin_ling', 'minw', 'lip', 'crest_off', 'mz'}
+
+
 def _run(args, timeout):
     # Pe Vercel, pachetele mari (numpy, scipy, trimesh…) se instalează la pornire într-un dosar aparte, adăugat
     # doar în sys.path-ul procesului curent: subprocesul trebuie să primească același drum (fără -I, care îl ignoră).
@@ -56,7 +59,14 @@ def run_stage(stage, k, p):
     try:
         if stage == 'analyze':
             _get(G['wax'], os.path.join(work, 'in.stl'))
-            log = _run([eng, 'analyze', os.path.join(work, 'in.stl'), work, '--tiles', '4'], TIMEOUT['analyze'])
+            extra = []
+            for k_, v_ in (p.get('params') or {}).items():      # setările din Split Bar (validate și în 1lab)
+                if k_ in PARAM_KEYS:
+                    extra += ['--' + k_, '%g' % float(v_)]
+            if G.get('gum'):
+                _get(G['gum'], os.path.join(work, 'gum.stl'))
+                extra += ['--gum', os.path.join(work, 'gum.stl')]
+            log = _run([eng, 'analyze', os.path.join(work, 'in.stl'), work, '--tiles', '4'] + extra, TIMEOUT['analyze'])
             for nm in ('ctx.pkl', '_w.stl'):
                 _put(P[nm], os.path.join(work, nm), H)
             out['implants'] = sum(1 for l in log.splitlines() if l.strip().startswith('platform at'))

@@ -508,3 +508,14 @@ CREATE TABLE IF NOT EXISTS sep_jobs (
   report TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_sep_jobs_created ON sep_jobs(created_at);
+
+-- Split Bar: limita de separare trasată manual de tehnician (puncte în coordonatele STL-ului), ca model pentru separarea automată
+CREATE TABLE IF NOT EXISTS sep_marks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  label TEXT NOT NULL DEFAULT '',
+  wax_name TEXT NOT NULL DEFAULT '',
+  gum_name TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL DEFAULT '',
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
