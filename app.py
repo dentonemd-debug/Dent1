@@ -3143,24 +3143,94 @@ def case_edit(case_id):
             kept_ids.append(ex("""INSERT INTO case_items (case_id, pos, work_type_id, teeth, quantity, variant, price, currency)
                                   VALUES (?,?,?,?,?,?,?,?)""", (case_id, pos, it["wt"]["id"], ", ".join(it["teeth"]), it["qty"],
                                                                 it["variant"], it["price"], it["wt"]["currency"])))
-    # Etapele deja făcute din lucrările scoase trec pe lucrarea nouă, dacă acolo există o etapă cu același nume.
-    moved, dropped = [], []
-    new_steps = {}
-    for iid, it in zip(kept_ids, items):
-        for st in q("SELECT id, name FROM work_steps WHERE work_type_id=? AND active=1", (it["wt"]["id"],)):
-            new_steps.setdefault(st["name"].strip().lower(), []).append((iid, st["id"]))
+    # Etapele deja făcute din lucrările scoase trec pe lucrarea nouă: întâi pe etapa cu același nume, apoi pe etapa
+    # din același departament (CAD → CAD, CAM → CAM, Ceramică → Ceramică…). Plata tehnicianului se recalculează
+    # după tariful etapei noi; etapele noi în plus dintr-un departament deja făcut se bifează pe același tehnician.
+    moved, dropped, repaid = [], [], []
+    new_by_item = {}
+    for npos, (iid, it) in enumerate(zip(kept_ids, items)):
+        new_by_item[iid] = (npos, it, q("SELECT * FROM work_steps WHERE work_type_id=? AND active=1 ORDER BY pos, id", (it["wt"]["id"],)))
     for o in unused:
-        for tbl in ("step_done", "step_taken"):
-            for r in q(f"SELECT r.*, s.name AS sname FROM {tbl} r JOIN work_steps s ON s.id=r.step_id WHERE r.case_id=? AND r.item_id=?",
-                       (case_id, o["id"])):
-                target = next(((iid, sid) for iid, sid in new_steps.get(r["sname"].strip().lower(), [])
-                               if not q(f"SELECT 1 FROM {tbl} WHERE case_id=? AND item_id=? AND step_id=?", (case_id, iid, sid), one=True)), None)
-                if target:
-                    ex(f"UPDATE {tbl} SET item_id=?, step_id=? WHERE id=?", (target[0], target[1], r["id"]))
-                    if tbl == "step_done":
-                        moved.append(r["sname"])
-                elif tbl == "step_done" and not ("skipped" in r.keys() and r["skipped"]):
-                    dropped.append(r["sname"])
+        opos = o["pos"] if "pos" in o.keys() and o["pos"] is not None else 0
+        cands = sorted(new_by_item.items(), key=lambda kv: abs(kv[1][0] - opos))   # întâi lucrarea de pe aceeași poziție
+        old_steps = q("SELECT * FROM work_steps WHERE work_type_id=? ORDER BY pos, id", (o["work_type_id"],))
+        old_rank = {}
+        for st0 in old_steps:
+            old_rank[st0["id"]] = sum(1 for x in old_steps if x["dept_id"] == st0["dept_id"] and (x["pos"], x["id"]) < (st0["pos"], st0["id"]))
+        taken_new = set()
+
+        def pick(sid, sname, dept):
+            for iid, (_, _, nst) in cands:          # 1) același nume
+                for x in nst:
+                    if (iid, x["id"]) not in taken_new and x["name"].strip().lower() == (sname or "").strip().lower():
+                        return iid, x
+            for iid, (_, _, nst) in cands:          # 2) același departament, aceeași poziție în departament
+                same = [x for x in nst if dept and x["dept_id"] == dept]
+                free = [x for x in same if (iid, x["id"]) not in taken_new]
+                if free:
+                    rk = old_rank.get(sid, 0)
+                    return iid, (same[rk] if rk < len(same) and (iid, same[rk]["id"]) not in taken_new else free[0])
+            return None
+        done_rows = q("""SELECT r.*, s.name AS sname, s.dept_id AS sdept FROM step_done r JOIN work_steps s ON s.id=r.step_id
+                         WHERE r.case_id=? AND r.item_id=? ORDER BY r.done_at, r.id""", (case_id, o["id"]))
+        dept_last = {}
+        for r in done_rows:
+            tgt = pick(r["step_id"], r["sname"], r["sdept"])
+            if tgt and not q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, tgt[0], tgt[1]["id"]), one=True):
+                iid, nst = tgt
+                taken_new.add((iid, nst["id"]))
+                ex("UPDATE step_done SET item_id=?, step_id=?, step_name=? WHERE id=?", (iid, nst["id"], nst["name"], r["id"]))
+                moved.append(nst["name"])
+                if r["work_id"]:
+                    w = q("SELECT * FROM tech_work WHERE id=?", (r["work_id"],), one=True)
+                    tech = q("SELECT * FROM users WHERE id=?", (w["tech_id"],), one=True) if w else None
+                    if w and tech:
+                        nit = new_by_item[iid][1]
+                        rate = step_rate(tech, nst) if (w["rate"] or 0) > 0 else 0.0
+                        qty = edit_step_qty(nst, nit, before, w["qty"])
+                        ex("""UPDATE tech_work SET op_name=?, unit=?, qty=?, rate=?, amount=?, item_id=?, step_id=? WHERE id=?""",
+                           (f"{nit['wt']['name']}: {nst['name']}", nst["unit"], qty, rate, round(qty * rate, 2), iid, nst["id"], w["id"]))
+                        if round(qty * rate, 2) != round(w["amount"] or 0, 2):
+                            repaid.append(f"{tech['name']}: {w['amount']:g} → {round(qty * rate, 2):g}")
+                if not r["skipped"] and r["sdept"]:
+                    dept_last[(iid, r["sdept"])] = r
+            elif not r["skipped"]:
+                # etapa nu mai există în tipul nou: dacă departamentul ei există, plata se scoate (s-a recalculat pe etapele noi)
+                in_new = any(r["sdept"] and any(x["dept_id"] == r["sdept"] for x in nst) for _, (_, _, nst) in cands)
+                if in_new and r["work_id"]:
+                    ex("DELETE FROM tech_work WHERE id=?", (r["work_id"],))
+                dropped.append(r["sname"] + ("" if in_new else " (plata rămâne)"))
+        # etapele noi în plus dintr-un departament deja terminat: făcute de același tehnician, plătite după tariful nou
+        for (iid, dept), r in dept_last.items():
+            nit, nst_all = new_by_item[iid][1], new_by_item[iid][2]
+            for x in nst_all:
+                if x["dept_id"] != dept or (iid, x["id"]) in taken_new:
+                    continue
+                if q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, iid, x["id"]), one=True):
+                    continue
+                taken_new.add((iid, x["id"]))
+                tech = q("SELECT * FROM users WHERE id=?", (r["done_by"],), one=True)
+                wid = None
+                old_w = q("SELECT rate FROM tech_work WHERE id=?", (r["work_id"],), one=True) if r["work_id"] else None
+                if tech and old_w and (old_w["rate"] or 0) > 0:
+                    rate = step_rate(tech, x)
+                    if rate > 0:
+                        qty = edit_step_qty(x, nit, before, 1)
+                        cur_x = x["currency"] if "currency" in x.keys() and x["currency"] in CURRENCIES else "MDL"
+                        wid = ex("""INSERT INTO tech_work (case_id, tech_id, operation_id, op_name, unit, qty, rate, amount, currency, created_by, done_on, item_id, step_id)
+                                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                 (case_id, tech["id"], None, f"{nit['wt']['name']}: {x['name']}", x["unit"], qty, rate, round(qty * rate, 2),
+                                  cur_x, g.user["id"], (r["done_at"] or "")[:10] or today_local().isoformat(), iid, x["id"]))
+                        repaid.append(f"{tech['name']}: + {x['name']} {round(qty * rate, 2):g}")
+                ex("""INSERT INTO step_done (case_id, item_id, step_id, step_name, done_by, done_at, work_id, skipped, skip_reason)
+                      VALUES (?,?,?,?,?,?,?,0,'')""", (case_id, iid, x["id"], x["name"], r["done_by"], r["done_at"], wid))
+                moved.append(x["name"])
+        for r in q("""SELECT r.*, s.name AS sname, s.dept_id AS sdept FROM step_taken r JOIN work_steps s ON s.id=r.step_id
+                      WHERE r.case_id=? AND r.item_id=?""", (case_id, o["id"])):
+            tgt = pick(r["step_id"], r["sname"], r["sdept"])
+            if tgt and not q("SELECT 1 FROM step_taken WHERE case_id=? AND item_id=? AND step_id=?", (case_id, tgt[0], tgt[1]["id"]), one=True) \
+                    and not q("SELECT 1 FROM step_done WHERE case_id=? AND item_id=? AND step_id=?", (case_id, tgt[0], tgt[1]["id"]), one=True):
+                ex("UPDATE step_taken SET item_id=?, step_id=? WHERE id=?", (tgt[0], tgt[1]["id"], r["id"]))
         for tbl in ("step_done", "step_taken", "step_redo"):
             ex(f"DELETE FROM {tbl} WHERE case_id=? AND item_id=?", (case_id, o["id"]))
         ex("DELETE FROM case_items WHERE id=?", (o["id"],))
@@ -3205,7 +3275,9 @@ def case_edit(case_id):
     if moved:
         changes.append("etape păstrate: " + ", ".join(dict.fromkeys(moved)))
     if dropped:
-        changes.append("bife scoase (plata rămâne): " + ", ".join(dict.fromkeys(dropped)))
+        changes.append("bife scoase: " + ", ".join(dict.fromkeys(dropped)))
+    if repaid:
+        changes.append("salarizare recalculată: " + "; ".join(repaid))
     ex("UPDATE cases SET edit_req_by=NULL, edit_req_note='', edit_req_at=NULL WHERE id=?", (case_id,))
     log_event(case_id, f"Caz modificat de {g.user['name']} — {reason}" + (" · " + " · ".join(changes) if changes else ""))
     flash("Cazul a fost modificat." if changes else "Nu s-a schimbat nimic în afară de motiv.", "ok")
@@ -7708,6 +7780,17 @@ def case_work(case_id):
 # --------------------------------------------------------------------------
 # Etapele lucrărilor dintr-un caz: ce e bifat, ce urmează
 # --------------------------------------------------------------------------
+def edit_step_qty(st, it, c, prev_qty):
+    """Cantitatea plătită pentru o etapă după schimbarea tipului de lucrare (ca la predare)."""
+    if st["unit"] == "dinte":
+        return float(len(it.get("teeth") or []) or it.get("qty") or (c["quantity"] if c else 1) or 1)
+    if st["unit"] == "platforma":
+        return float(it.get("qty") or 1)
+    if st["unit"] == "model":
+        return float(prev_qty or 1)
+    return 1.0
+
+
 def step_rate(user, st):
     """Cât primește tehnicianul pentru o etapă, pe unitate: 0 dacă e la salariu fix;
     altfel tariful lui personal, dacă există, sau tariful de bază × coeficientul lui."""
